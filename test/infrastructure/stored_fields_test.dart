@@ -154,7 +154,8 @@ Map<String, Set<String>> _written() {
   for (final file in Directory(
     'lib/domain',
   ).listSync().whereType<File>().where((f) => f.path.endsWith('.dart'))) {
-    final source = file.readAsStringSync();
+    // A Windows checkout ends its lines in \r\n.
+    final source = file.readAsStringSync().replaceAll('\r\n', '\n');
     for (final m in RegExp(
       r'(?:Json|Map<String, \w+\??>) toJson\(\)\s*(=>|\{)',
     ).allMatches(source)) {
