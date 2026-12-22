@@ -85,22 +85,40 @@ class WorkspacePageRow extends StatelessWidget {
           // The three page buttons leave the rest of their line free. In a
           // window too narrow even for that, the notice lies over them
           // rather than over the boards.
-          final beside = layout.maxWidth - 260 * scale;
+          final beside = layout.maxWidth / scale >= 560;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Stack(
-                children: [
-                  SizedBox(width: layout.maxWidth, child: pages),
-                  Positioned.fill(
-                    left: beside >= 240 ? 260 * scale : 0,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: notice,
+              if (beside)
+                Row(
+                  children: [
+                    pages,
+                    const SizedBox(width: 12),
+                    // No taller than the page buttons, so the line keeps its
+                    // height as a notice comes.
+                    Expanded(
+                      child: SizedBox(
+                        height: 32 * scale,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: notice,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                )
+              else
+                Stack(
+                  children: [
+                    SizedBox(width: layout.maxWidth, child: pages),
+                    Positioned.fill(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: notice,
+                      ),
+                    ),
+                  ],
+                ),
               if (view == TaskView.results && reserveAction)
                 ConstrainedBox(
                   key: const ValueKey('page-action-line'),
