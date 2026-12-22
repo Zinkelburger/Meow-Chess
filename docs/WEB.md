@@ -47,9 +47,22 @@ do it after each round, as the status bar says.
   by a lost connection, but reloading the page without one may not bring the
   app back until the connection returns.
 
-Each save is written to that storage a few milliseconds after it is made, and
-finished at once when the page is hidden or left. If the tab is closed in the
-instant a save is still on its way, the browser asks whether to leave.
+Each save is written to that storage just after it is made: usually within
+milliseconds, longer on a busy computer. The status bar says **Saving…** until
+the browser confirms it is stored and only then **Event saved**. If the tab is
+closed while a save is still on its way, the browser asks whether to leave.
+
+When the browser refuses to store a save, usually because the site is out of
+space, the status bar says **Not saved** and a banner stays until it is solved.
+The work goes on in the tab, and **Download a copy** still gets all of it. The
+app tries again every few seconds, so once there is room (deleting old events
+from the start screen makes some) everything is stored without anything being
+entered again. Until then what is stored is the last state stored in full.
+
+The start screen lists every event in storage, even if its own list of them is
+damaged, with when it was last saved, its players, round and revision, and, for
+one brought in with **Upload event**, the file it came from. It says so if the
+browser has not promised to keep the events when it runs short of space.
 
 Deleting an event from the start screen asks in its own row (**Delete** or
 **Keep**), not in a window over the list.
@@ -62,9 +75,17 @@ since browsers have no isolates; a large section can pause the page briefly.
 - **Entry point.** `lib/main_web.dart` replaces the desktop start screen (file
   pickers, recent files) with one over the browser's stored events, then opens
   the same `Workspace` the desktop app uses.
-- **Storage.** `package:sqlite3`'s WebAssembly build over an IndexedDB file
-  system (`lib/infrastructure/sqlite_platform_web.dart`), so
-  `SqliteEventRepository` is unchanged apart from where files live.
+- **Storage.** `package:sqlite3`'s WebAssembly build over the app's own file
+  system (`lib/infrastructure/browser_files.dart`), which keeps files in memory
+  and stores each change in IndexedDB (`indexed_db_files.dart`), so
+  `SqliteEventRepository` is unchanged apart from where files live. The
+  package's own IndexedDB file system is not used, because it counts an aborted
+  transaction as done: with storage full it dropped results without a word and
+  later wrote on top of the gap. Here a save and its journal are one
+  transaction with `strict` durability, counted as stored only at its
+  `complete` event; a refused one is kept and tried again together with
+  everything since. The layout in IndexedDB is the package's, so events stored
+  by earlier versions open.
   `sqlite3.wasm` is fetched by the build script, pinned to the `sqlite3`
   version in `pubspec.lock` and checked against a SHA-256. Uploaded desktop
   events are switched from WAL to rollback-journal mode in their header, since
