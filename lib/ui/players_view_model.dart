@@ -325,10 +325,14 @@ RosterLayout layoutRoster(
 
   List<Player> ordered(Section s) {
     final table = ranked ? tables[s.id] : null;
-    final players = s.players.map(e.player).toList();
     // Numbers and places cover the whole section, whatever a search or
     // the order held during result entry shows of it.
     final numbered = pairingNumbers(e, s);
+    // By pairing number, so posting round 1 moves nobody on the list. A
+    // FIDE order leaves its numbers beside the section's own list.
+    final players = (numbersByRating(s) ? numbered.keys : s.players)
+        .map(e.player)
+        .toList();
     numbers.addAll(numbered);
     final listing = <String, int>{};
     if (table != null) {

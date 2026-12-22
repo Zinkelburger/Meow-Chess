@@ -352,8 +352,8 @@ void main() {
       );
       expect(idsOf(layout(allowed).order), [
         'top',
-        'low',
         'mid',
+        'low',
         'unr',
         'over',
         'fits',
@@ -467,7 +467,23 @@ void main() {
       expect(CrosstableOrder.values.first, CrosstableOrder.rating);
       expect(order(e, 'open', CrosstableOrder.rating), byRating);
       expect(order(e, 'open', CrosstableOrder.standings), byRating);
-      expect(order(e, 'open', CrosstableOrder.pairingNumber), [
+      // Pairing numbers go by rating too until round 1 fixes them.
+      expect(order(e, 'open', CrosstableOrder.pairingNumber), byRating);
+      final paired = e.copy(
+        sections: [
+          e.sections.single.copy(
+            rounds: [
+              Round(
+                number: 1,
+                games: const [
+                  Game(id: 'g', white: 'zed', black: 'amy', board: 1),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(order(paired, 'open', CrosstableOrder.pairingNumber), [
         'zed',
         'unr',
         'amy',

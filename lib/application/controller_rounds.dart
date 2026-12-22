@@ -185,6 +185,10 @@ mixin _RoundCommands on _CommandContext {
         // Record the format actually paired, so an odd-sized quad stays
         // a Swiss once play begins.
         format: pairingFormat(s),
+        // Round 1 fixes the pairing numbers.
+        players: s.rounds.isEmpty && numbersByRating(s)
+            ? ratingNumbering(e, s)
+            : null,
         rounds: [
           ...s.rounds,
           r.copy(postedAt: now),

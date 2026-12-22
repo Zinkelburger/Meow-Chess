@@ -112,14 +112,40 @@ int? _pointsIn(Round round, String playerId) {
   return total;
 }
 
+/// Whether [s] numbers its players by rating as round 1 is posted (rule
+/// 28A): a US Chess Swiss that is not a side-game pool. A round robin's
+/// numbers are its schedule and a ladder's are its order, so those keep the
+/// section's own list, as a bughouse section does.
+bool numbersByRating(Section s) =>
+    pairingFormat(s) == Format.swiss && !s.sideGames && !s.fideRated;
+
+/// The section's players highest rated first, the unrated last, and equal
+/// ratings in the order they stand on the list: how the pairing engine ranks
+/// them, so numbering a section this way pairs it no differently.
+List<String> ratingNumbering(Event e, Section s) {
+  final rating = {
+    for (final id in s.players) id: e.player(id).effectivePairingRating,
+  };
+  final listed = {for (final (i, id) in s.players.indexed) id: i};
+  return [...s.players]..sort((a, b) {
+    final c = rating[b]!.compareTo(rating[a]!);
+    return c != 0 ? c : listed[a]!.compareTo(listed[b]!);
+  });
+}
+
 /// Each player's pairing number in [s]: their place on the section's list,
 /// which is what the pairing engine, the wall chart and the printed player
-/// list number them by. A FIDE-rated Swiss numbers by its FIDE pairing order
-/// instead (C.04.2). Results, sorting and searching never change it.
+/// list number them by. A US Chess Swiss is listed by rating until round 1
+/// is posted; posting puts the section's list in that order, so the numbers
+/// then stay as they are and later entries follow at the end (rule 28B). A
+/// FIDE-rated Swiss numbers by its FIDE pairing order instead (C.04.2).
+/// Results, sorting and searching never change a number.
 Map<String, int> pairingNumbers(Event e, Section s) => {
   for (final (i, id)
       in (s.fideRated && pairingFormat(s) == Format.swiss
               ? [for (final p in fidePairingOrder(e, s)) p.id]
+              : s.rounds.isEmpty && numbersByRating(s)
+              ? ratingNumbering(e, s)
               : s.players)
           .indexed)
     id: i + 1,

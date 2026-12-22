@@ -63,19 +63,26 @@ Finder cell(String column, String id, String text) => find.descendant(
 );
 
 void expectNumbers(TournamentController c) {
-  final section = c.event!.sections.single;
-  for (final (i, id) in section.players.indexed) {
-    expect(cell('number', id, '${i + 1}'), findsOneWidget, reason: id);
+  final numbers = pairingNumbers(c.event!, c.event!.sections.single);
+  expect(numbers.values, [for (var i = 1; i <= numbers.length; i++) i]);
+  for (final MapEntry(key: id, value: n) in numbers.entries) {
+    expect(cell('number', id, '$n'), findsOneWidget, reason: id);
   }
 }
 
 void main() {
-  test('pairing numbers are the place on the section list, or FIDE order', () {
+  test('pairing numbers go by rating before round 1, or by FIDE order', () {
     final c = swiss();
     addTearDown(c.dispose);
     final e = c.event!, s = e.sections.single;
+    expect(s.players.first, 'p0');
     expect(pairingNumbers(e, s), {
-      for (final (i, id) in s.players.indexed) id: i + 1,
+      'p1': 1, // 2100
+      'p3': 2,
+      'p5': 3,
+      'p0': 4,
+      'p2': 5,
+      'p4': 6, // 1100
     });
     // A FIDE-rated Swiss numbers by C.04.2's ranking instead.
     final fide = s.copy(fideRated: true);
@@ -99,7 +106,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('player-p0')), findsNothing);
-    expect(cell('number', 'p4', '5'), findsOneWidget);
+    expect(cell('number', 'p4', '6'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

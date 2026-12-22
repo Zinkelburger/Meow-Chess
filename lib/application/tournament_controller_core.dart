@@ -26,6 +26,7 @@ import '../domain/rating_choice.dart';
 import '../domain/rating_update.dart';
 import '../domain/ladder.dart';
 import '../domain/pairing.dart';
+import '../domain/round_facts.dart' show numbersByRating, ratingNumbering;
 import '../domain/trf.dart' show bakuGroupLast;
 import '../domain/us_chess.dart';
 import 'event_repository.dart';
