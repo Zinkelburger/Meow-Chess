@@ -92,10 +92,15 @@ class HistoryPanel extends StatefulWidget {
     required this.controller,
     required this.onClose,
     this.review,
+    this.takeFocus = false,
     super.key,
   });
   final TournamentController controller;
   final VoidCallback onClose;
+
+  /// Whether the changes take the keyboard as the panel opens, so ↑ and ↓
+  /// choose at once. False when it is only put back with the workspace.
+  final bool takeFocus;
 
   /// A step Undo or Redo stopped at so its consequences can be read first.
   final int? review;
@@ -137,7 +142,13 @@ class _HistoryPanelState extends State<HistoryPanel> {
   void initState() {
     super.initState();
     shownHead = c.graph.head;
-    if (widget.review != null) select(widget.review);
+    // The row the keys act on is ringed while they do.
+    focus.addListener(() => setState(() {}));
+    if (widget.review != null) {
+      select(widget.review);
+    } else if (widget.takeFocus) {
+      focus.requestFocus();
+    }
   }
 
   @override
@@ -558,9 +569,12 @@ class _HistoryPanelState extends State<HistoryPanel> {
         : style == NodeStyle.past
         ? null
         : 'Undone';
+    final ringed =
+        focus.hasPrimaryFocus && (selected == null ? isHead : isSelected);
     return Material(
       color: isSelected ? colors.surfaceContainerHigh : Colors.transparent,
       child: CustomPaint(
+        foregroundPainter: ringed ? _FocusRing(focusRing(colors)) : null,
         painter: _Rail(
           colors: colors,
           kind: e.aside
@@ -683,7 +697,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     try {
       items = parent == null
           ? []
-          : describeChanges(snapshot(parent), snapshot(id));
+          : describeChanges(snapshot(parent), snapshot(id), wholeNotes: true);
       fix = parent == null
           ? null
           : reversibleResult(snapshot(parent), snapshot(id), c.event!);
@@ -1037,4 +1051,22 @@ class _Rail extends CustomPainter {
       old.below != below ||
       old.dotY != dotY ||
       old.open != open;
+}
+
+/// The keyboard's place in the list, drawn over the row so it takes no room.
+class _FocusRing extends CustomPainter {
+  const _FocusRing(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    (Offset.zero & size).deflate(focusRingWidth / 2),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = focusRingWidth
+      ..color = color,
+  );
+
+  @override
+  bool shouldRepaint(_FocusRing old) => old.color != color;
 }

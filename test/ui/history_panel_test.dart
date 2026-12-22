@@ -425,4 +425,69 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets('Ctrl+H lets the arrows choose a change at once, and returns the '
+      'cursor as it closes', (tester) async {
+    final c = fixture();
+    addTearDown(c.dispose);
+    c.post((await tester.runAsync(() => c.propose()))!);
+    final games = c.event!.games.toList();
+    c.recordResult(games[0].id, Outcome.whiteWin);
+    c.recordResult(games[1].id, Outcome.draw);
+    await mount(tester, c);
+    await tester.tap(find.text('Pairings').first);
+    await tester.pumpAndSettle();
+    final box = find.byKey(ValueKey('score-${games[2].id}-w'));
+    await tester.tap(box);
+    await tester.pumpAndSettle();
+    final cursor = FocusManager.instance.primaryFocus;
+    Future<void> history() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    await history();
+    final head = c.graph.head!, before = c.event!.encode();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(ValueKey('history-details-${c.graph.nodes[head]!.parent}')),
+      findsOneWidget,
+    );
+    expect(c.event!.encode(), before);
+    // Esc leaves the choice, then the panel.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(HistoryPanel), findsNothing);
+    expect(FocusManager.instance.primaryFocus, same(cursor));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a correction shows its whole note once chosen', (tester) async {
+    const note =
+        'Both players confirmed that Black had claimed a draw by repetition '
+        'before the flag fell.';
+    final c = fixture();
+    addTearDown(c.dispose);
+    c.post((await tester.runAsync(() => c.propose()))!);
+    final g = c.event!.games.first;
+    c.recordResult(g.id, Outcome.whiteWin);
+    c.correctResult(c.reviewResult(g.id), Outcome.draw, reason: note);
+    await mount(tester, c);
+    await tester.tap(find.byTooltip('History (Ctrl+H)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('history-${c.graph.head}')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(ValueKey('history-details-${c.graph.head}')),
+        matching: find.textContaining(note),
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 }

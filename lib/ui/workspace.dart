@@ -95,6 +95,10 @@ class _WorkspaceState extends State<Workspace> {
   /// The Undo or Redo step History was opened to review, if any.
   int? historyReview;
 
+  /// Whether the director opened History just now, rather than finding it
+  /// open with the event.
+  bool historyAsked = false;
+
   /// Event details, backups and copies, docked at the right.
   bool eventOpen = false;
 
@@ -544,6 +548,7 @@ class _WorkspaceState extends State<Workspace> {
     if (historyOpen) {
       dock.close();
     } else {
+      historyAsked = true;
       dock.claim('history');
     }
   }
@@ -558,7 +563,10 @@ class _WorkspaceState extends State<Workspace> {
 
   void dockChanged() {
     historyOpen = dock.id == 'history';
-    if (!historyOpen) historyReview = null;
+    if (!historyOpen) {
+      historyReview = null;
+      historyAsked = false;
+    }
     eventOpen = dock.id == 'event';
     c.workspaceState.write('historyPanel', historyOpen ? 'open' : 'closed');
     refresh();
@@ -931,6 +939,7 @@ class _WorkspaceState extends State<Workspace> {
                                                   HistoryPanel(
                                                     controller: c,
                                                     review: historyReview,
+                                                    takeFocus: historyAsked,
                                                     onClose: toggleHistory,
                                                   ),
                                                 ),

@@ -432,13 +432,17 @@ bool _entered(Round r) =>
     r.hasPlay || r.games.any((g) => g.pairingAssumption != null);
 
 /// Plain-language list of what differs from [before] to [after], for
-/// reviewing a history step or what a restore would change.
+/// reviewing a history step or what a restore would change. Notes are cut
+/// to a line unless [wholeNotes]: a correction's note is why it was made.
 List<String> describeChanges(
   Event before,
   Event after, {
   bool includePrevious = true,
+  bool wholeNotes = false,
 }) {
   final out = <String>[];
+  String quoted(String note) =>
+      wholeNotes && note.trim().isNotEmpty ? '“${note.trim()}”' : _short(note);
   String value(Object before, Object after) =>
       includePrevious ? '$before → $after' : '$after';
   String name(String id) => _name(before, after, id);
@@ -512,7 +516,7 @@ List<String> describeChanges(
     final added = after.rulings.length - before.rulings.length;
     out.add(
       added > 0
-          ? 'Logged ${added == 1 ? 'a' : '$added'} ${after.rulings.last['kind'] ?? 'ruling'}${added == 1 ? '' : 's'}: ${_short('${after.rulings.last['text'] ?? ''}')}'
+          ? 'Logged ${added == 1 ? 'a' : '$added'} ${after.rulings.last['kind'] ?? 'ruling'}${added == 1 ? '' : 's'}: ${quoted('${after.rulings.last['text'] ?? ''}')}'
           : 'Removed ${-added == 1 ? 'a log entry' : '${-added} log entries'}',
     );
   } else if (jsonEncode(before.rulings) != jsonEncode(after.rulings)) {
@@ -609,9 +613,9 @@ List<String> describeChanges(
         'do not pair with ${_name(before, after, id)}',
       for (final id in o.avoid.difference(p.avoid))
         'may pair with ${_name(before, after, id)} again',
-      if (o.notes != p.notes) 'notes ${_short(p.notes)}',
+      if (o.notes != p.notes) 'notes ${quoted(p.notes)}',
       if (o.registrationNote != p.registrationNote)
-        'registration note ${_short(p.registrationNote)}',
+        'registration note ${quoted(p.registrationNote)}',
       if (o.noteWaiting != p.noteWaiting &&
           o.registrationNote == p.registrationNote)
         p.noteWaiting
@@ -784,7 +788,7 @@ List<String> describeChanges(
       }
       if (old.postedAt != r.postedAt) out.add('$prefix posting time changed');
       if (old.policy != r.policy) out.add('$prefix pairing policy changed');
-      if (old.note != r.note) out.add('$prefix note ${_short(r.note)}');
+      if (old.note != r.note) out.add('$prefix note ${quoted(r.note)}');
       if (_otherwiseChanged(old.toJson(), r.toJson(), _toldRound)) {
         out.add('$prefix other details changed');
       }
@@ -827,7 +831,7 @@ List<String> describeChanges(
           );
         }
         if (x.note != g.note) {
-          out.add('$prefix board ${g.board} note ${_short(g.note)}');
+          out.add('$prefix board ${g.board} note ${quoted(g.note)}');
         }
         if (x.prizeOutcome != g.prizeOutcome) {
           out.add(
