@@ -1741,6 +1741,11 @@ class _ScoreBox extends StatelessWidget {
       ),
       _ => (scoreMark(g.outcome, white: white), null),
     };
+    final width = _scoreWidth(context);
+    final height = math.max(
+      24.0,
+      MediaQuery.textScalerOf(context).scale(14) + 8,
+    );
     final odd = g.outcome == Outcome.disputed;
     final spoken = switch (g.outcome) {
       Outcome.unreported when assumed =>
@@ -1779,46 +1784,66 @@ class _ScoreBox extends StatelessWidget {
               child: GestureDetector(
                 key: ValueKey('score-${g.id}-${white ? 'w' : 'b'}'),
                 onTap: onTap,
-                child: Container(
-                  width: _scoreWidth(context),
-                  constraints: const BoxConstraints(minHeight: 24),
-                  padding: EdgeInsets.symmetric(
-                    vertical: caption == null ? 3 : 2,
-                  ),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: lock ? colors.surfaceContainerLow : colors.surface,
-                    border: node.hasFocus
-                        ? Border.all(color: colors.primary, width: 2)
-                        : Border.all(color: colors.outline),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        mark,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          height: 1,
-                          color: odd
-                              ? colors.error
-                              : assumed
-                              ? colors.onSurfaceVariant
-                              : colors.onSurface,
-                        ),
+                // A word under the mark, such as "disputed", takes the room
+                // around the box, not more of the row: the boards stay where
+                // they are as games are marked.
+                child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: OverflowBox(
+                    minWidth: width,
+                    maxWidth: width + 16,
+                    minHeight: height,
+                    maxHeight: double.infinity,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      decoration: BoxDecoration(
+                        color: lock
+                            ? colors.surfaceContainerLow
+                            : colors.surface,
+                        border: node.hasFocus
+                            ? Border.all(color: colors.primary, width: 2)
+                            : Border.all(color: colors.outline),
+                        borderRadius: BorderRadius.circular(4),
                       ),
-                      if (caption != null)
-                        Text(
-                          caption,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.1,
-                            color: odd ? colors.error : colors.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (mark.isNotEmpty || caption == null)
+                            Text(
+                              mark,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                height: 1,
+                                color: odd
+                                    ? colors.error
+                                    : assumed
+                                    ? colors.onSurfaceVariant
+                                    : colors.onSurface,
+                              ),
+                            ),
+                          // One line whatever the font: a word broken in two
+                          // reads badly and makes the row taller.
+                          if (caption != null)
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                caption,
+                                softWrap: false,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1,
+                                  color: odd
+                                      ? colors.error
+                                      : colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
