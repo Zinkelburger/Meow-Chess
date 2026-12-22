@@ -267,8 +267,10 @@ class PlayerPanelState extends State<PlayerPanel> {
     return attempt(() => save(player));
   }
 
-  /// The last player added, confirmed under the add form.
-  String? added;
+  /// The last player added, confirmed under the add form, and what about
+  /// it needs a second look: no section, a rating outside the range, a quad
+  /// no longer of four.
+  String? added, addedNote;
 
   /// The section a new player joins; null leaves them unsectioned.
   late String? joinSection = widget.sectionId;
@@ -618,7 +620,11 @@ class PlayerPanelState extends State<PlayerPanel> {
       return false;
     }
     if (!_fields.any((field) => draft.isEdited(field.$1))) return true;
-    ({String? into, String? problem}) joined = (into: null, problem: null);
+    ({String? into, String? problem, String? note}) joined = (
+      into: null,
+      problem: null,
+      note: null,
+    );
     final ok = attempt(() {
       final saved = editedPlayer(v, adding ? null : fresh);
       c.savePlayer(saved);
@@ -639,6 +645,7 @@ class PlayerPanelState extends State<PlayerPanel> {
     // The add form clears for the next player.
     if (ok && adding) {
       setState(() {
+        addedNote = joined.note;
         added = joined.into == null
             ? v['name']!.trim()
             : '${v['name']!.trim()} to ${joined.into}';
@@ -652,9 +659,19 @@ class PlayerPanelState extends State<PlayerPanel> {
 
   /// Puts a walk-up straight into [joinSection]. Returns where they went,
   /// or, when that cannot happen yet, why; the player stays added either way.
-  ({String? into, String? problem}) joinNew(Player p) {
-    final s = c.event!.sections.where((s) => s.id == joinSection).firstOrNull;
-    if (s == null) return (into: null, problem: null);
+  ({String? into, String? problem, String? note}) joinNew(Player p) {
+    final before = c.event!;
+    final s = before.sections.where((s) => s.id == joinSection).firstOrNull;
+    if (s == null) {
+      return (
+        into: null,
+        problem: null,
+        note: before.sections.isEmpty
+            ? null
+            : '${p.name} is in no section yet, so no round will pair them. '
+                  'Choose Move… on their card.',
+      );
+    }
     try {
       c.movePlayers(
         [p.id],
@@ -664,10 +681,20 @@ class PlayerPanelState extends State<PlayerPanel> {
             for (var r = 1; r <= s.rounds.length; r++) r: 0,
         },
       );
-      return (into: s.name, problem: null);
+      final now = c.event!;
+      final note = [
+        ?eligibilityProblem(
+          now,
+          p,
+          now.sections.firstWhere((x) => x.id == s.id),
+        ),
+        ?rosterNote(now, {s.id}, before: before),
+      ].join(' ');
+      return (into: s.name, problem: null, note: note.isEmpty ? null : note);
     } catch (error) {
       return (
         into: null,
+        note: null,
         problem:
             'Added ${p.name}, but not to ${s.name} yet. ${plainMessage(error)}',
       );
@@ -1180,6 +1207,16 @@ class PlayerPanelState extends State<PlayerPanel> {
                 ),
               ),
             if (c.event!.sections.where((s) => s.id == joinSection).firstOrNull
+                case final s? when fifthPlayerNote(s) != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  '${fifthPlayerNote(s)}',
+                  key: const ValueKey('panel-join-fifth'),
+                  style: TextStyle(fontSize: 13, color: attentionColor(colors)),
+                ),
+              ),
+            if (c.event!.sections.where((s) => s.id == joinSection).firstOrNull
                 case final s? when walkUpRangeProblem(s) != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -1245,6 +1282,15 @@ class PlayerPanelState extends State<PlayerPanel> {
               child: Text(
                 'Added $added. Enter the next player, or close.',
                 style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+            ),
+          if (addedNote case final note? when added != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                note,
+                key: const ValueKey('panel-added-note'),
+                style: TextStyle(color: attentionColor(colors)),
               ),
             ),
         ],

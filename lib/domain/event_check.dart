@@ -5,6 +5,7 @@ import 'model.dart';
 import 'name_match.dart' show nearlySameName;
 import 'pairing.dart' show pairingRestricted;
 import 'prizes.dart';
+import 'section_placement.dart' show unplacedNote, unplacedPlayers;
 import 'us_chess.dart' show isMemberId, nameKey;
 
 /// How much a finding matters to the director.
@@ -740,11 +741,7 @@ CheckLine _twoSections(Event event, String Function(String) name) {
 String _pair(String a, String b) => ([a, b]..sort()).join('|');
 
 CheckLine _noSection(Event event) {
-  final placed = event.sections.expand((s) => s.players).toSet();
-  final loose = [
-    for (final p in event.players)
-      if (!p.withdrawn && !placed.contains(p.id)) p,
-  ];
+  final loose = unplacedPlayers(event);
   return CheckLine(
     'Players in no section',
     examined: _count(event.players.length, 'player'),
@@ -753,9 +750,7 @@ CheckLine _noSection(Event event) {
       if (loose.isNotEmpty)
         CheckFinding(
           CheckLevel.note,
-          '${_count(loose.length, 'player is', 'players are')} in no section: '
-          '${loose.take(8).map((p) => p.name).join(', ')}'
-          '${loose.length > 8 ? ', and ${loose.length - 8} more' : ''}.',
+          unplacedNote(loose),
           players: [for (final p in loose) p.id],
         ),
     ],

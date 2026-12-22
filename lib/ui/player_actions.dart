@@ -88,6 +88,15 @@ String statusLabel(Event e, StatusAction action, List<String> ids) {
   }
 }
 
+/// What one more player does to the quad [s], said before it is done; null
+/// when it is not a full quad waiting to be paired.
+String? fifthPlayerNote(Section s) =>
+    s.format == Format.quad && s.rounds.isEmpty && s.players.length == 4
+    ? '${s.name} is full. With a fifth player it is paired as a small Swiss '
+          'and its quad pairings are dropped'
+          '${s.quadPairings.isEmpty ? '' : ', edits included'}.'
+    : null;
+
 /// What a roster change did to the sections it touched, so the TD reads it
 /// beside the change that caused it: unpaired quads among [sectionIds] that
 /// no longer have four players and, given the event [before] the change,
@@ -188,7 +197,10 @@ bool swapNeeded(Event e, Section? from, Section to) {
   if (from == null || !swapAllowed(from, to)) return false;
   final others = swapCandidates(e, to).length;
   if (others == 0) return false;
-  if (from.format == Format.quad) return true;
+  // A quad that is not four already is put right by a plain move out.
+  if (from.format == Format.quad && swapCandidates(e, from).length == 4) {
+    return true;
+  }
   return to.format == Format.quad && others >= 4;
 }
 

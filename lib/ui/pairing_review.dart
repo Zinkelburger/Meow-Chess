@@ -1,5 +1,6 @@
 import '../application/tournament_controller.dart' show PairingBatch;
 import '../domain/model.dart';
+import '../domain/section_placement.dart';
 
 /// The pairing decisions a director checks as soon as a round is posted
 /// (rule 29E TIP: the director reviews what the pairer did). Routine
@@ -36,7 +37,8 @@ enum PairingReview {
 
 /// What to show after posting [batch]: each section's pairing problem,
 /// then each posted round's explanations worth checking, prefixed with the
-/// section name. Sections no longer in [event] are left out.
+/// section name, and, when the batch started a section, who is in none and
+/// so was not paired. Sections no longer in [event] are left out.
 List<String> postReviewNotes(Event event, PairingBatch batch) {
   Section? sectionOf(String id) =>
       event.sections.where((s) => s.id == id).firstOrNull;
@@ -47,5 +49,8 @@ List<String> postReviewNotes(Event event, PairingBatch batch) {
       if (sectionOf(id) case final s?)
         for (final line in round.explanations)
           if (PairingReview.of(line) != null) '${s.name}: $line',
+    if (batch.rounds.values.any((r) => r.number == 1))
+      if (unplacedPlayers(event) case final loose when loose.isNotEmpty)
+        '${unplacedNote(loose)} They were not paired.',
   ];
 }
