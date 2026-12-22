@@ -12,6 +12,31 @@ double _scoreWidth(BuildContext context) =>
 double _boardWidth(BuildContext context) =>
     math.max(_board, MediaQuery.textScalerOf(context).scale(_board));
 
+/// The width of a rating beside a name on the boards.
+double _ratingWidth(BuildContext context) =>
+    math.max(44, MediaQuery.textScalerOf(context).scale(44));
+
+/// Whether the board sheet is wide enough for a rating beside each name.
+/// The sheet's width decides, once for all its rows, so a rating never
+/// comes or goes with a result.
+class _BoardRatings extends InheritedWidget {
+  _BoardRatings({
+    required this.shown,
+    required double width,
+    required Widget child,
+  }) : super(
+         child: SizedBox(width: width, child: child),
+       );
+  final bool shown;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_BoardRatings>()?.shown ??
+      false;
+
+  @override
+  bool updateShouldNotify(_BoardRatings old) => shown != old.shown;
+}
+
 /// The boards and the crosstable: side by side in a wide window, with their
 /// headings and toolbars sharing rows, and one above the other otherwise.
 class _PairingsLayout extends StatelessWidget {
@@ -1047,7 +1072,8 @@ class _BoardFrame extends StatelessWidget {
         );
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: SizedBox(
+          child: _BoardRatings(
+            shown: width >= 640 * scale,
             width: width,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
@@ -1222,6 +1248,14 @@ class _BoardColumns extends StatelessWidget {
             SizedBox(width: 12),
             Expanded(child: Text('White')),
             SizedBox(width: 12),
+            if (_BoardRatings.of(context))
+              for (var side = 0; side < 2; side++) ...[
+                SizedBox(
+                  width: _ratingWidth(context),
+                  child: Text('Rating', textAlign: TextAlign.right),
+                ),
+                SizedBox(width: 12),
+              ],
             Expanded(child: Text('Black', textAlign: TextAlign.right)),
             SizedBox(width: 12),
             SizedBox(
@@ -1615,6 +1649,27 @@ class _GameRow extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(child: name(white, right: false)),
               const SizedBox(width: 12),
+              if (_BoardRatings.of(context))
+                for (final p in [white, black]) ...[
+                  SizedBox(
+                    width: _ratingWidth(context),
+                    child: Text(
+                      // A bughouse side is two players.
+                      row.section.format == Format.bughouse
+                          ? ''
+                          : chartRating(e, row.section, p),
+                      key: ValueKey('board-rating-${g.id}-${p.id}'),
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
               Expanded(child: name(black, right: true)),
               const SizedBox(width: 12),
               blackBox,
