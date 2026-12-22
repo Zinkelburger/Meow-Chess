@@ -88,7 +88,7 @@ void main() {
             .text,
         'not yet known',
       );
-      expect(find.text('Draft saved · not applied'), findsOneWidget);
+      expect(find.text('Player not added yet'), findsOneWidget);
       expect(c.event!.revision, revision);
       await tester.ensureVisible(find.text('Discard draft'));
       await tester.tap(find.text('Discard draft'));
@@ -224,66 +224,68 @@ void main() {
     },
   );
 
-  testWidgets('results restore the board and historical rounds reopen locked', (
-    tester,
-  ) async {
-    final c = fixture(count: 4, format: Format.swiss);
-    addTearDown(c.dispose);
-    c.post((await tester.runAsync(() => c.propose()))!);
-    for (final g in c.event!.games.toList()) {
-      c.recordResult(g.id, Outcome.draw);
-    }
-    c.post((await tester.runAsync(() => c.propose()))!);
-    await mount(tester, workspace(c));
-    await tester.tap(find.text('Pairings').first);
-    await tester.pumpAndSettle();
-    final game = c.event!.sections.single.rounds.last.games.last;
-    await tester.ensureVisible(find.byKey(ValueKey('score-${game.id}-b')));
-    await tester.tap(find.byKey(ValueKey('score-${game.id}-b')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Export').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pairings').first);
-    await tester.pumpAndSettle();
-    expect(
-      FocusManager.instance.primaryFocus!.debugLabel,
-      // The board comes back, but in White's column, where slips are read.
-      'score ${game.id} white',
-    );
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('round-selector')),
-        matching: find.text('1'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('correct-round')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Export').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pairings').first);
-    await tester.pumpAndSettle();
-    final state = tester.state<ResultsViewState>(find.byType(ResultsView));
-    expect(state.selection.selectedRound, 1);
-    expect(state.selection.correcting, false);
-    await tester.tap(find.byKey(const ValueKey('print-round')));
-    await tester.pump();
-    final preview = tester.widget<PrintPanel>(find.byType(PrintPanel));
-    expect(preview.roundNumber, 1);
-    expect(preview.roundNumbers, {c.event!.sections.single.id: 1});
-    state.showPlayer(game.white);
-    await tester.pumpAndSettle();
-    expect(find.byType(PrintPanel), findsNothing);
-    expect(find.byType(PlayerPanel), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('event-details')));
-    await tester.pumpAndSettle();
-    expect(find.byType(PlayerPanel), findsNothing);
-    state.showPlayer(game.white);
-    await tester.pumpAndSettle();
-    expect(find.byType(PlayerPanel), findsOneWidget);
-    expect(find.byKey(const ValueKey('event-name')), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'results come back to the board, at White, and historical rounds reopen locked',
+    (tester) async {
+      final c = fixture(count: 4, format: Format.swiss);
+      addTearDown(c.dispose);
+      c.post((await tester.runAsync(() => c.propose()))!);
+      for (final g in c.event!.games.toList()) {
+        c.recordResult(g.id, Outcome.draw);
+      }
+      c.post((await tester.runAsync(() => c.propose()))!);
+      await mount(tester, workspace(c));
+      await tester.tap(find.text('Pairings').first);
+      await tester.pumpAndSettle();
+      final game = c.event!.sections.single.rounds.last.games.last;
+      await tester.ensureVisible(find.byKey(ValueKey('score-${game.id}-b')));
+      await tester.tap(find.byKey(ValueKey('score-${game.id}-b')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Export').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pairings').first);
+      await tester.pumpAndSettle();
+      // Black's box was for the one entry it was chosen for: slips are read
+      // White first, so coming back is to White's box on the same board.
+      expect(
+        FocusManager.instance.primaryFocus!.debugLabel,
+        'score ${game.id} white',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('round-selector')),
+          matching: find.text('1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('correct-round')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Export').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pairings').first);
+      await tester.pumpAndSettle();
+      final state = tester.state<ResultsViewState>(find.byType(ResultsView));
+      expect(state.selection.selectedRound, 1);
+      expect(state.selection.correcting, false);
+      await tester.tap(find.byKey(const ValueKey('print-round')));
+      await tester.pump();
+      final preview = tester.widget<PrintPanel>(find.byType(PrintPanel));
+      expect(preview.roundNumber, 1);
+      expect(preview.roundNumbers, {c.event!.sections.single.id: 1});
+      state.showPlayer(game.white);
+      await tester.pumpAndSettle();
+      expect(find.byType(PrintPanel), findsNothing);
+      expect(find.byType(PlayerPanel), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('event-details')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlayerPanel), findsNothing);
+      state.showPlayer(game.white);
+      await tester.pumpAndSettle();
+      expect(find.byType(PlayerPanel), findsOneWidget);
+      expect(find.byKey(const ValueKey('event-name')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'report repair opens the named player field and retains Reports',
