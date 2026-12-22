@@ -39,7 +39,7 @@ const _keys = <String, Map<int, String>>{
         'quadPairings accelerated avoidTeammates variations byeRules prizes '
         'rrTable doubleCycle homeTeam holland bracket partners unrated '
         'fideRated fideRanking fideOrder pabPoints bakuLast',
-    4: 'roundsUnset',
+    4: 'roundsUnset startDate endDate',
   },
   'Round': {
     2:
@@ -151,10 +151,9 @@ Map<String, Set<String>> _written() {
     multiLine: true,
   );
   final keys = RegExp(r"'(\w+)'\s*:");
-  for (final file
-      in Directory('lib/domain').listSync().whereType<File>().where(
-        (f) => f.path.endsWith('.dart'),
-      )) {
+  for (final file in Directory(
+    'lib/domain',
+  ).listSync().whereType<File>().where((f) => f.path.endsWith('.dart'))) {
     final source = file.readAsStringSync();
     for (final m in RegExp(
       r'(?:Json|Map<String, \w+\??>) toJson\(\)\s*(=>|\{)',

@@ -399,6 +399,7 @@ const _toldGame = {
   'blackPartner',
   'shortGame',
 };
+
 /// Whether round [r] of [after] was, in [before], only on the section's
 /// fixed quad schedule. Its boards were on screen all along; entering its
 /// first result is what saved it.
