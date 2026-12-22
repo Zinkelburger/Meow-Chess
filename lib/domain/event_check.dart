@@ -2,6 +2,7 @@ import 'eligibility.dart';
 import 'fixed_schedule.dart';
 import 'membership.dart';
 import 'model.dart';
+import 'name_match.dart' show nearlySameName;
 import 'pairing.dart' show pairingRestricted;
 import 'prizes.dart';
 import 'us_chess.dart' show isMemberId, nameKey;
@@ -644,6 +645,7 @@ CheckLine _twoSections(Event event, String Function(String) name) {
   // Side games and re-entries are meant to repeat a person.
   final main = event.sections.where((s) => !s.sideGames).toList();
   final seen = <String, (String, Section)>{};
+  final named = <String>{};
   var players = 0;
   for (final s in main) {
     for (final id in s.players) {
@@ -687,7 +689,43 @@ CheckLine _twoSections(Event event, String Function(String) name) {
             players: [otherId, id],
           ),
         );
+        named.add(_pair(id, otherId));
         break;
+      }
+    }
+  }
+  // One person entered twice often has a typo in one of the names, and in
+  // its ID. The same rating beside a name that close is worth asking about.
+  final byRating = <int, List<(Player, Section)>>{};
+  for (final s in main) {
+    for (final id in s.players) {
+      final p = event.player(id);
+      if (p.withdrawn || p.house || p.rating == 0) continue;
+      (byRating[p.rating] ??= []).add((p, s));
+    }
+  }
+  for (final same in byRating.values) {
+    for (final (i, (p, s)) in same.indexed) {
+      for (final (other, otherSection) in same.take(i)) {
+        if (named.contains(_pair(p.id, other.id)) ||
+            sameReentryChain(event, p, other) ||
+            (p.personId ?? p.id) == (other.personId ?? other.id) ||
+            !nearlySameName(p.name, other.name)) {
+          continue;
+        }
+        findings.add(
+          CheckFinding(
+            CheckLevel.look,
+            '${other.name}'
+            '${otherSection.id == s.id ? '' : ' (${otherSection.name})'} and '
+            '${p.name} (${s.name}) are both rated ${p.rating}. If they are '
+            'one person, open the extra entry\'s card and choose Remove from '
+            'event, or, once the section is paired, Duplicate of under '
+            'Pairing requests.',
+            sectionId: s.id,
+            players: [other.id, p.id],
+          ),
+        );
       }
     }
   }
@@ -698,6 +736,8 @@ CheckLine _twoSections(Event event, String Function(String) name) {
     findings: findings,
   );
 }
+
+String _pair(String a, String b) => ([a, b]..sort()).join('|');
 
 CheckLine _noSection(Event event) {
   final placed = event.sections.expand((s) => s.players).toSet();

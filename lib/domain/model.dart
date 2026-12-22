@@ -1323,7 +1323,9 @@ String tournamentContent(Event event) => jsonEncode(
 String? removeBlocker(Event e, String playerId) {
   final p = e.player(playerId), s = e.sectionOf(playerId);
   if (s != null && s.rounds.isNotEmpty) {
-    return '${s.name} has been paired. Withdraw ${p.name} instead.';
+    return '${s.name} has been paired. Withdraw ${p.name} instead, or, for an '
+        'entry made twice, choose Duplicate of under Pairing requests on '
+        'their card.';
   }
   final named = e.sections
       .expand((s) => s.rounds)
@@ -1339,6 +1341,32 @@ String? removeBlocker(Event e, String playerId) {
   );
   if (named || transferred) {
     return '${p.name} has played in this event. Withdraw them instead.';
+  }
+  return null;
+}
+
+/// Starts the note on an entry set aside as a second one for somebody.
+const duplicateNote = 'Duplicate entry for';
+
+/// Why [playerId] cannot be set aside as a second entry for somebody already
+/// here, or null when it can: nobody ever sat down to play as them.
+String? duplicateBlocker(Event e, String playerId) {
+  final p = e.player(playerId);
+  for (final s in e.sections) {
+    for (final r in s.rounds) {
+      for (final g in r.games) {
+        if (g.white != playerId && g.black != playerId) continue;
+        if (g.outcome.played) {
+          return '${p.name} played in round ${r.number} of ${s.name}, so this '
+              'entry is not a spare one. Correct that game first.';
+        }
+        if (!g.outcome.resolved) {
+          return '${p.name} is on board ${g.board} in round ${r.number} of '
+              '${s.name}. Record the forfeit, or re-pair the boards not '
+              'started, first.';
+        }
+      }
+    }
   }
   return null;
 }

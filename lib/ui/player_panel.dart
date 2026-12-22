@@ -8,6 +8,7 @@ import '../application/failures.dart';
 import '../application/tournament_controller.dart';
 import '../domain/model.dart';
 import '../domain/membership.dart';
+import '../domain/name_match.dart' show nearlySameName;
 import 'membership_style.dart';
 import '../domain/eligibility.dart';
 import '../domain/fide.dart';
@@ -1820,6 +1821,41 @@ class PlayerPanelState extends State<PlayerPanel> {
               }),
             ),
             const SizedBox(height: 8),
+            // One person entered twice, noticed once the section was paired:
+            // before that, Remove from event is the whole answer.
+            if (removeBlocker(e, p.id) != null &&
+                !p.notes.contains(duplicateNote))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: PlainSelect<String>(
+                  key: const ValueKey('panel-duplicate'),
+                  label: 'Duplicate of',
+                  value: '',
+                  options: [
+                    const SelectOption('', 'Not a duplicate entry'),
+                    for (final other in [
+                      ...e.players.where((x) => nearlySameName(x.name, p.name)),
+                      ...e.players.where(
+                        (x) => !nearlySameName(x.name, p.name),
+                      ),
+                    ])
+                      if (other.id != p.id && !other.withdrawn)
+                        SelectOption(other.id, other.name),
+                  ],
+                  onChanged: (v) {
+                    if (v.isEmpty) return;
+                    if (attempt(() => c.markDuplicate(p.id, v))) {
+                      showUndoNotice(
+                        context,
+                        c,
+                        '${p.name} is set aside as a duplicate of '
+                        '${e.player(v).name}: withdrawn, and left out of the '
+                        'rating report.',
+                      );
+                    }
+                  },
+                ),
+              ),
             for (final other in avoided)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),

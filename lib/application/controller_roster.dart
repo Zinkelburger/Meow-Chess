@@ -389,6 +389,46 @@ mixin _RosterCommands on _CommandContext {
     );
   }
 
+  /// Sets [playerId] aside as a second entry for [realId], who is one person
+  /// entered twice. An entry no round names is removed. One that has been
+  /// paired stays, withdrawn and without a US Chess ID, so the forfeits it
+  /// gave stand and the rating report leaves it out.
+  void markDuplicate(String playerId, String realId) {
+    final e = event!, spare = e.player(playerId), real = e.player(realId);
+    if (playerId == realId) {
+      throw const TournamentException('Choose the entry that is to stay.');
+    }
+    if (removeBlocker(e, playerId) == null) {
+      removePlayers([playerId]);
+      return;
+    }
+    if (duplicateBlocker(e, playerId) case final problem?) {
+      throw TournamentException(problem);
+    }
+    final note = [
+      '$duplicateNote ${real.name}.',
+      if (spare.memberId.isNotEmpty) 'Entered with ID ${spare.memberId}.',
+    ].join(' ');
+    change(
+      'Mark ${spare.name} as a duplicate of ${real.name}',
+      e.copy(
+        players: [
+          for (final p in e.players)
+            p.id == playerId
+                ? p.copy(
+                    withdrawn: true,
+                    memberId: '',
+                    notes: [
+                      if (p.notes.trim().isNotEmpty) p.notes.trim(),
+                      note,
+                    ].join('\n'),
+                  )
+                : p,
+        ],
+      ),
+    );
+  }
+
   /// Takes entries that never played out of the event entirely, along with
   /// every reference to them. Played entries are withdrawn instead.
   void removePlayers(Iterable<String> ids) {

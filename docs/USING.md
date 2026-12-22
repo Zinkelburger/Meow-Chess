@@ -172,6 +172,18 @@ Shift+F10 on the focused row). The selected section tab has a **Section
 actions** button for printing, **Rename / section settings**, **Combine
 sections** and **Delete section**; right-clicking any tab opens the same menu.
 
+A move waits for the round being played, and says which section holds it up. A
+round that is paired and not started does not: the move unpairs it, in the
+sections it names first, and you create pairings again. **Change pairings →
+Unpair round** on Pairings takes such a round back without a move. A round with
+a result in it is never unpaired this way.
+
+A person entered twice: before the section is paired, choose **Remove from
+event** on the extra entry. Once it is paired, record its game as a forfeit, then
+choose the real entry under **Pairing requests → Duplicate of** on the extra
+entry's card. It is withdrawn and, having played nothing, left out of the rating
+report.
+
 Choose **Edit quad pairings** beside **New section** to change opponents or flip
 colors within a quad. Select players in each round, then **Save pairings**.
 Everyone must meet once across the three rounds; changing opponents may require

@@ -19,6 +19,28 @@ bool namesLookAlike(String entered, String official, {String? lastName}) {
   return mine.any((x) => theirs.any((y) => _close(x, y)));
 }
 
+/// Whether two entries of one event carry what looks like one person's name:
+/// every word of the shorter name has its match in the longer, give or take
+/// a nickname or a single typo, as in "Jonathan Pellworth" and "Jon
+/// Pelworth". Stricter than [namesLookAlike], which asks for one word.
+bool nearlySameName(String one, String other) {
+  final key = nameKey(one);
+  if (key == nameKey(other)) return key.isNotEmpty;
+  // "Player 1" and "Player 2" are two people.
+  String digits(String name) => name.replaceAll(RegExp('[^0-9]'), '');
+  if (digits(one) != digits(other)) return false;
+  final a = _words(one), b = _words(other);
+  final short = a.length <= b.length ? a : b;
+  final left = [...(a.length <= b.length ? b : a)];
+  if (short.length < 2) return false;
+  for (final word in short) {
+    final at = left.indexWhere((x) => _close(word, x));
+    if (at < 0) return false;
+    left.removeAt(at);
+  }
+  return true;
+}
+
 /// The last name in a `LAST, FIRST` rating-report name.
 String? lastNameOf(String? reportName) {
   if (reportName == null || !reportName.contains(',')) return null;
