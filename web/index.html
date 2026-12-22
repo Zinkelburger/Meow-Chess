@@ -26,6 +26,10 @@
       font: 15px system-ui, -apple-system, sans-serif; color: #4A4840;
     }
     #loading img { width: 96px; height: 96px; }
+    /* With a screen reader on, Flutter lays each control's label over it as
+       unseen text. A long one on a small button, such as "Undo Result, …",
+       ran far down the page and took the clicks meant for what was there. */
+    flt-semantics:not(:has(flt-semantics)) { overflow: hidden !important; }
   </style>
 </head>
 <body>
