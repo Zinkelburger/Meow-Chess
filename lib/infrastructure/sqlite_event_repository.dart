@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
 import 'package:sqlite3/common.dart';
 import 'package:path/path.dart' as p;
 import '../application/diagnostics.dart';
@@ -23,6 +24,9 @@ typedef EventSummary = ({
   String? lastSaved,
 });
 
+/// What a copy of an event is compared with before it counts.
+typedef _Expected = ({Event event, String? states, bool every});
+
 /// One owned connection per event. Foreign keys and FULL synchronous commits
 /// protect acknowledged results; snapshots are produced by SQLite, never raw WAL copies.
 class SqliteEventRepository implements EventRepository {
@@ -45,11 +49,22 @@ class SqliteEventRepository implements EventRepository {
   /// what was saved. Only in debug builds; a release never pays for it.
   static bool debugVerifyWrites = true;
 
+  /// For tests: leave saves in the recovery file, as a crash between a save
+  /// and its checkpoint does.
+  static bool debugLeaveInRecoveryFile = false;
+
+  /// For tests: a setting of the open connection, such as `synchronous`.
+  Object? debugPragma(String name) =>
+      _db.select('PRAGMA $name').first.values.first;
+
   SqliteEventRepository(String path)
     : _path = path,
       _created = path == ':memory:' || !eventFileExists(path),
+      _openNotice = _setAsideLeftover(path),
       _db = _open(path) {
     try {
+      // Until the event is known to be whole, closing it changes nothing.
+      _keepRecoveryFile(_db, true);
       _db.execute('PRAGMA foreign_keys = ON');
       _db.execute('PRAGMA busy_timeout = 1000');
       _db.execute('PRAGMA locking_mode = EXCLUSIVE');
@@ -62,8 +77,11 @@ class SqliteEventRepository implements EventRepository {
       Event? current;
       if (!_created) {
         _validateSchema(_db, version);
-        current = load();
+        current = _readWhole(_db, version, notice: (n) => _openNotice = n);
+        _known = current;
+        _stored = current == null ? null : _Rows(current);
       }
+      _keepRecoveryFile(_db, false);
       try {
         _db.execute('PRAGMA journal_mode = WAL');
       } on SqliteException catch (error) {
@@ -118,6 +136,7 @@ class SqliteEventRepository implements EventRepository {
       if (_path != ':memory:') {
         _ownershipPath = resolveEventPath(_path);
         _identity = eventFileIdentity(_path);
+        _rememberFile();
         _owners.add(this);
       }
     } catch (error) {
@@ -137,7 +156,7 @@ class SqliteEventRepository implements EventRepository {
         }
       }
       if (error is SqliteException) {
-        throw _openFailure(error, created: _created) ?? error;
+        throw _openFailure(error, path, created: _created) ?? error;
       }
       rethrow;
     }
@@ -165,7 +184,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
     try {
       return sqlite3.open(path);
     } on SqliteException catch (error) {
-      throw _openFailure(error, created: !eventFileExists(path)) ?? error;
+      throw _openFailure(error, path, created: !eventFileExists(path)) ?? error;
     }
   }
 
@@ -176,9 +195,13 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
 
   /// Plain wording for SQLite failures a director can act on.
   static TournamentException? _openFailure(
-    SqliteException error, {
+    SqliteException error,
+    String path, {
     required bool created,
   }) {
+    const readOnly = TournamentException(
+      'This event file is read-only. Check its permissions, or copy it to a folder you can save files in.',
+    );
     switch (error.resultCode) {
       case 5 || 6: // SQLITE_BUSY, SQLITE_LOCKED
         return const TournamentException(
@@ -186,8 +209,14 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
         );
       case 26: // SQLITE_NOTADB
         return const TournamentException(
-          'This file is not a Meow-Chess event.',
+          'This file is not a Meow-Chess event. If it was one, it has been '
+          'damaged: open your newest backup copy.',
         );
+      case 11: // SQLITE_CORRUPT
+        return EventFileDamaged(recoverable: false);
+      // SQLITE_IOERR: what a read-only file gives when its lock is refused.
+      case 10 when !created && !eventFileWritable(path):
+        return readOnly;
       case 14 || 8 when created: // SQLITE_CANTOPEN, SQLITE_READONLY
         return const TournamentException(
           'Meow-Chess cannot create a file in this folder. Choose a folder you can save files in.',
@@ -201,9 +230,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
           'Meow-Chess could not create this event\'s recovery file next to it, so it cannot open the event safely. Check that you can save files in the event\'s folder.',
         );
       case 8: // SQLITE_READONLY
-        return const TournamentException(
-          'This event file is read-only. Check its permissions, or copy it to a folder you can save files in.',
-        );
+        return readOnly;
     }
     return null;
   }
@@ -212,6 +239,285 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   /// in-memory journal, which a crash or power loss mid-commit can corrupt.
   bool get crashProtected => _crashProtected;
   bool _crashProtected = true, _closed = false;
+
+  /// Whether closing [db] leaves its recovery file as it is instead of
+  /// moving it into the event file (SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE).
+  static void _keepRecoveryFile(CommonDatabase db, bool keep) =>
+      db.config.setIntConfig(1006, keep ? 1 : 0);
+
+  /// Saves waiting in a recovery file are replayed when the event is opened.
+  /// That is right after a crash, but not when an older copy has been put in
+  /// the event's place since: the newer pages would be mixed into it. When
+  /// the file on its own is a whole event and the waiting saves do not
+  /// follow from it, they are set aside under another name, and the
+  /// director is told.
+  static String? _setAsideLeftover(String path) {
+    final leftover = '$path-wal';
+    if (path == ':memory:' || !eventFileExists(path)) return null;
+    final saves = waitingSaves(leftover);
+    if (saves == 0 || _ownerOf(path) != null) return null;
+    ({int id, String text})? last(CommonDatabase db, [int? id]) {
+      final row = db
+          .select(
+            'SELECT id,revision,action,timestamp FROM audit '
+            '${id == null ? '' : 'WHERE id=$id '}ORDER BY id DESC LIMIT 1',
+          )
+          .firstOrNull;
+      return row == null
+          ? null
+          : (id: row['id'] as int, text: '${row.values.skip(1)}');
+    }
+
+    /// Runs [read] when the whole event in [db] is sound; null otherwise.
+    T? whole<T>(CommonDatabase db, T Function() read) {
+      try {
+        final version =
+            db.select('PRAGMA user_version').first.values.first as int;
+        _validateSchema(db, version);
+        return _readWhole(db, version) == null ? null : read();
+      } on SqliteException catch (error) {
+        if (error.resultCode == 5 || error.resultCode == 6) rethrow;
+        return null;
+      } on TournamentException {
+        return null;
+      }
+    }
+
+    CommonDatabase? db;
+    try {
+      // The file as it is without the waiting saves.
+      db = openEventForReading(path);
+      final alone = whole(db, () => last(db!));
+      db.close();
+      db = null;
+      // A crash can leave the file half written; the saves complete it.
+      if (alone == null) return null;
+      // With them, but without writing anything.
+      db = sqlite3.open(path);
+      _keepRecoveryFile(db, true);
+      db.execute('PRAGMA locking_mode = EXCLUSIVE');
+      final follows = whole(
+        db,
+        () =>
+            last(db!, alone.id)?.text == alone.text &&
+            last(db)!.id - alone.id <= saves,
+      );
+      if (follows ?? false) return null;
+    } on SqliteException {
+      // Open elsewhere, or unreadable: opening it says so.
+      return null;
+    } finally {
+      db?.close();
+    }
+    final now = DateTime.now().toIso8601String().replaceAll(
+      RegExp('[^0-9T]'),
+      '',
+    );
+    final aside = '$leftover-set-aside-${now.substring(0, 15)}';
+    File(leftover).renameSync(aside);
+    Diagnostics.record(
+      'open event',
+      'set aside a recovery file from another copy',
+      context: {'path': path, 'aside': aside, 'saves': saves},
+    );
+    return 'A recovery file beside this event was left by a different copy of '
+        'it, so it was not used. It was kept as ${p.basename(aside)}. Check '
+        'that the latest round and results here are the ones you expect.';
+  }
+
+  /// The event in [db], once the whole file has been found sound: SQLite's
+  /// own check of every page and index, no row that refers to a missing one,
+  /// and the same tournament in the tables as in the newest saved state in
+  /// the history, which is compressed with a checksum and so vouches for
+  /// itself. Throws [EventFileDamaged] otherwise. Null when no event has
+  /// been saved in it yet.
+  static Event? _readWhole(
+    CommonDatabase db,
+    int version, {
+    void Function(String notice)? notice,
+  }) {
+    Event? event;
+    Object? cause;
+    var empty = false;
+    try {
+      empty =
+          db.select('SELECT 1 FROM event').isEmpty &&
+          db.select('SELECT 1 FROM audit LIMIT 1').isEmpty;
+      if (!_sound(db)) {
+        cause = 'check failed';
+      } else if (empty) {
+        return null;
+      } else {
+        event = _read(db);
+      }
+    } on SqliteException catch (error) {
+      // Damaged content is SQLITE_CORRUPT or SQLITE_ERROR; a file that is
+      // busy or cannot be reached is not damaged.
+      if (!const {1, 11, 26}.contains(error.resultCode)) rethrow;
+      cause = error;
+    } catch (error) {
+      cause = error;
+    }
+    if (version < 2) {
+      // The first releases kept no saved states to compare with.
+      if (event != null) return event;
+    } else if (event != null) {
+      final head = _headOf(db);
+      if (head == null) return event;
+      final saved = _stateAt(db, head);
+      if (saved == null) {
+        Diagnostics.record('open event', 'newest history state unreadable');
+        notice?.call(
+          'The newest point in this event\'s history cannot be read, so the '
+          'file may be damaged. Save a copy on another drive, and check the '
+          'pairings and standings against your paper.',
+        );
+        return event;
+      }
+      if (_sameTournament(event, saved, version)) return event;
+      cause = 'tables differ from the newest saved state';
+    }
+    Diagnostics.record('open event', 'refused as damaged', error: cause);
+    throw EventFileDamaged(
+      recoverable: _newestState(db) != null,
+      backup: _lastBackup(db),
+    );
+  }
+
+  /// SQLite's check of every page and index, then of every reference.
+  static bool _sound(CommonDatabase db) =>
+      db.select('PRAGMA integrity_check(1)').first.values.first == 'ok' &&
+      db.select('PRAGMA foreign_key_check').isEmpty;
+
+  /// Whether the tables ([event]) hold what the history last saved.
+  static bool _sameTournament(Event event, Event saved, int version) {
+    String content(Event e) {
+      final json = e.toJson()
+        ..removeWhere((key, _) => computerEventFields.contains(key))
+        // A practice copy stays one when it goes back in its history.
+        ..remove('practice');
+      if (version < 4) {
+        // Release 1.5 could open a 1.6.0 file, and dropped these from the
+        // tables when only a backup folder was changed.
+        json.remove('playUpLimit');
+        for (final player in json['players'] as List) {
+          (player as Map).remove('noteHandled');
+        }
+        for (final section in json['sections'] as List) {
+          (section as Map).remove('roundsUnset');
+        }
+      }
+      return jsonEncode(json);
+    }
+
+    return content(event) == content(saved);
+  }
+
+  /// The state saved at [node], or null when it cannot be read.
+  static Event? _stateAt(CommonDatabase db, int node) {
+    try {
+      final row = db.select('SELECT state FROM node WHERE id=?', [
+        node,
+      ]).firstOrNull;
+      return row == null ? null : _decodeState(row['state'] as List<int>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Event _decodeState(List<int> state) =>
+      Event.decode(utf8.decode(zlibDecode(state)));
+
+  /// The newest state that can still be read from a damaged file: the one
+  /// the event was at, or else the latest saved before it.
+  static Event? _newestState(CommonDatabase db) {
+    try {
+      if (_headOf(db) case final head?) {
+        if (_stateAt(db, head) case final event?) return event;
+      }
+    } catch (_) {
+      // The log itself is damaged; the states may not be.
+    }
+    try {
+      final newest = db.select('SELECT MAX(id) FROM node').first.values.first;
+      for (var id = (newest ?? 0) as int, n = 0; id > 0 && n < 50; id--, n++) {
+        if (_stateAt(db, id) case final event?) return event;
+      }
+    } catch (_) {
+      // Nothing can be read.
+    }
+    return null;
+  }
+
+  /// Where the last backup of the event in [db] is, if it is still there.
+  static String? _lastBackup(CommonDatabase db) {
+    try {
+      final path = (_preference(db, 'lastBackup') ?? '')
+          .split('|')
+          .elementAtOrNull(1);
+      return path != null && eventFileExists(path) ? path : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String? _preference(CommonDatabase db, String key) =>
+      db.select('SELECT value FROM preference WHERE key=?', [
+            key,
+          ]).firstOrNull?['value']
+          as String?;
+
+  /// Writes the event in the damaged file at [path], as it was last saved,
+  /// to a new file at [destination], with its history when the file is sound
+  /// enough to copy. The damaged file is only read.
+  static void recover(String path, String destination) {
+    if (eventFileExists(destination) || ownsPath(destination)) {
+      throw const TournamentException(
+        'Choose a new name for the recovered event.',
+      );
+    }
+    final staging =
+        '$destination.${DateTime.now().microsecondsSinceEpoch}.partial';
+    final db = openEventForReading(path);
+    try {
+      final event = _newestState(db);
+      if (event == null) {
+        throw const TournamentException(
+          'Nothing could be recovered from this file. Open your newest backup copy.',
+        );
+      }
+      var copied = false;
+      try {
+        if (db.select('PRAGMA integrity_check(1)').first.values.first == 'ok') {
+          db.execute('VACUUM INTO ?', [staging]);
+          final copy = sqlite3.open(staging);
+          try {
+            copy.execute('BEGIN');
+            _writeAll(copy, _Rows(event));
+            copy.execute('COMMIT');
+            copied = _sound(copy);
+          } finally {
+            copy.close();
+          }
+        }
+      } catch (error) {
+        Diagnostics.record(
+          'recover event',
+          'history not copied',
+          error: error,
+          context: {'path': path},
+        );
+      }
+      if (!copied) {
+        deleteEventFile(staging);
+        _writeWithoutHistory(staging, event);
+      }
+      publishEventFile(staging, destination);
+    } finally {
+      db.close();
+      deleteEventFile(staging);
+    }
+  }
 
   /// Moves every committed page from the recovery file (the WAL) into the
   /// event file and empties the recovery file. After each save the .meow on
@@ -224,6 +530,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   /// error, so the row is checked: the WAL beside the .meow then still
   /// matters, and Diagnostics should say so.
   void _checkpoint() {
+    if (debugLeaveInRecoveryFile) return;
     try {
       final rows = _db.select('PRAGMA wal_checkpoint(TRUNCATE)');
       final busy = rows.isEmpty ? 0 : rows.first.values.first;
@@ -283,6 +590,125 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   /// What identified the file when it was opened ([eventFileIdentity]).
   String? _identity;
 
+  String? _openNotice;
+  @override
+  String? get openNotice => _openNotice;
+
+  /// The file's size and time, and [_fingerprint], as this connection last
+  /// left it.
+  String? _stamp, _print;
+
+  /// Set once another program is found to have written over the file. Its
+  /// pages are then no longer the ones this connection knows, and saving
+  /// would leave a mixture of both.
+  bool _overwritten = false;
+  @override
+  String? get keptCopy => _keptCopy;
+  String? _keptCopy;
+  HeldEventFile? _held;
+
+  /// Under this preference each write leaves a number no other write has.
+  static const _markKey = 'file-mark';
+  static final _random = Random();
+
+  void _mark() {
+    if (_stamp == null) return;
+    _db.execute(
+      'INSERT INTO preference VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+      [_markKey, '${_random.nextInt(1 << 31)}-${_random.nextInt(1 << 31)}'],
+    );
+  }
+
+  static String _fingerprint(CommonDatabase db) => db
+      .select(
+        'SELECT (SELECT value FROM preference WHERE key=?),'
+        '(SELECT COUNT(*) FROM preference),(SELECT MAX(id) FROM audit),'
+        '(SELECT MAX(id) FROM node),(SELECT revision FROM event)',
+        [_markKey],
+      )
+      .first
+      .values
+      .join('|');
+
+  void _rememberFile() {
+    _stamp = eventFileStamp(_path);
+    _print = _stamp == null ? null : _fingerprint(_db);
+  }
+
+  /// Looks whether another program has written over the event file since
+  /// this connection last did: a sync client, or an older copy dropped on
+  /// it. The size and time are enough while they are unchanged. When they
+  /// have changed the content decides, so a program that only touched the
+  /// file stops nothing.
+  bool _writtenOver() {
+    if (_overwritten) return true;
+    if (_stamp == null || _closed) return false;
+    final now = eventFileStamp(_path);
+    if (now == null || now == _stamp) return false;
+    // Another file under the name; this one is still written to by itself.
+    if (eventFileIdentity(_path) != _identity) return false;
+    if (_contentAsLeft()) {
+      _stamp = now;
+      return false;
+    }
+    _overwritten = true;
+    Diagnostics.record(
+      'event file',
+      'written over by another program',
+      context: {'path': _path, 'revision': _known?.revision},
+    );
+    _keepWork();
+    return true;
+  }
+
+  bool _contentAsLeft() {
+    final scratch = scratchEventPath();
+    try {
+      final bytes = (_held ??= HeldEventFile(_path)).read();
+      File(scratch).writeAsBytesSync(bytes);
+      final db = openEventForReading(scratch);
+      try {
+        return _fingerprint(db) == _print && _sound(db);
+      } finally {
+        db.close();
+      }
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        deleteEventFile(scratch);
+      } on FileSystemException {
+        // A leftover in the temporary folder is harmless.
+      }
+    }
+  }
+
+  /// Puts the event as last saved beside the file that was written over.
+  void _keepWork() {
+    final event = _known;
+    if (event == null) return;
+    final base = p.join(
+      p.dirname(p.absolute(_path)),
+      '${p.basenameWithoutExtension(_path)}-kept-r${event.revision}',
+    );
+    var copy = '$base.meow';
+    for (var n = 2; eventFileExists(copy); n++) {
+      copy = '$base-$n.meow';
+    }
+    try {
+      backup(copy);
+      _keptCopy = copy;
+    } catch (error, stack) {
+      Diagnostics.record(
+        'keep event',
+        'failed',
+        error: error,
+        stack: stack,
+        context: {'path': copy},
+      );
+    }
+  }
+
   /// Set when a save fails because the file's drive or folder has gone; a
   /// later save that succeeds clears it.
   bool _unreachable = false;
@@ -291,6 +717,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   EventFileProblem? checkFile() {
     if (_closed || _path == ':memory:') return null;
     if (_unreachable) return EventFileProblem.unreachable;
+    if (_writtenOver()) return EventFileProblem.overwritten;
     if (eventFileRefused(_path)) return EventFileProblem.notStored;
     final now = eventFileIdentity(_path);
     if (now != null && now == _identity) return null;
@@ -328,7 +755,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
     try {
       db = openEventForReading(path);
     } on SqliteException catch (error) {
-      throw _openFailure(error, created: false) ?? error;
+      throw _openFailure(error, path, created: false) ?? error;
     }
     try {
       final version =
@@ -337,7 +764,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       _validateSchema(db, version);
       return _read(db);
     } on SqliteException catch (error) {
-      throw _openFailure(error, created: false) ?? error;
+      throw _openFailure(error, path, created: false) ?? error;
     } finally {
       db.close();
     }
@@ -742,8 +1169,9 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   static String _now() => DateTime.now().toUtc().toIso8601String();
 
   /// The node the stored event is at: the one named by the latest audit row.
-  int? _head() =>
-      _db
+  int? _head() => _headOf(_db);
+  static int? _headOf(CommonDatabase db) =>
+      db
               .select(
                 'SELECT node FROM audit WHERE node IS NOT NULL ORDER BY id DESC LIMIT 1',
               )
@@ -774,7 +1202,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
     if (row == null) {
       throw const TournamentException('That point in history is missing.');
     }
-    return Event.decode(utf8.decode(zlibDecode(row['state'] as List<int>)));
+    return _decodeState(row['state'] as List<int>);
   }
 
   /// SQLITE_IOERR or SQLITE_CANTOPEN while the event is open: the file's
@@ -785,11 +1213,13 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   /// Runs [write] as one transaction that saves a new revision, then empties
   /// the recovery file. Nothing is remembered as stored unless it committed.
   Event _save(Event Function(_Rows? before) write) {
+    if (_writtenOver()) throw const EventFileOverwritten();
     try {
       _db.execute('BEGIN IMMEDIATE');
       final Event saved;
       try {
         saved = write(_current());
+        _mark();
         _db.execute('COMMIT');
       } catch (_) {
         _stored = null;
@@ -803,6 +1233,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       _known = saved;
       _unreachable = false;
       _checkpoint();
+      _rememberFile();
       return saved;
     } on SqliteException catch (error) {
       if (!_deviceGone(error)) rethrow;
@@ -932,11 +1363,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
               .firstOrNull?['timestamp']
           as String?;
   @override
-  String? readPreference(String key) =>
-      _db.select('SELECT value FROM preference WHERE key=?', [
-            key,
-          ]).firstOrNull?['value']
-          as String?;
+  String? readPreference(String key) => _preference(_db, key);
   @override
   void writePreference(String key, String value) => _setting(
     'INSERT INTO preference VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
@@ -950,21 +1377,115 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   /// A preference is a save like any other: it leaves the recovery file
   /// empty, and a drive that has gone is reported in plain words.
   void _setting(String sql, List<Object?> parameters) {
+    if (_writtenOver()) throw const EventFileOverwritten();
     try {
-      _db.execute(sql, parameters);
+      _db.execute('BEGIN IMMEDIATE');
+      try {
+        _db.execute(sql, parameters);
+        _mark();
+        _db.execute('COMMIT');
+      } catch (_) {
+        try {
+          _rollback();
+        } on SqliteException {
+          // The failure being reported is the one worth knowing.
+        }
+        rethrow;
+      }
     } on SqliteException catch (error) {
       if (!_deviceGone(error)) rethrow;
       _unreachable = true;
       throw const EventFileUnreachable();
     }
     _checkpoint();
+    _rememberFile();
+  }
+
+  static const _withoutHistory =
+      'The event file can no longer be read in full. The copy holds the event '
+      'as last saved, but not its earlier history, so nothing before now can '
+      'be undone in it. Carry on in the copy.';
+
+  /// A copy of the event at [path], a new name, read back and compared with
+  /// the event as last saved before it counts. When the event's own file
+  /// cannot be read any more (its drive has gone, it is damaged, or another
+  /// program wrote over it) the copy holds the event without its earlier
+  /// history, which is worth far more than no copy; the message returned
+  /// says so.
+  String? _copyTo(String path) {
+    final event = _known;
+    Object? cause;
+    try {
+      _db.execute('VACUUM INTO ?', [path]);
+      if (_faithful(path, _expect(event))) return null;
+      cause = 'the copy differs from the event';
+    } on SqliteException catch (error) {
+      if (event == null || (!_overwritten && _readable())) rethrow;
+      cause = error;
+    }
+    deleteEventFile(path);
+    if (event == null) {
+      throw const TournamentException('Backup verification failed.');
+    }
+    _writeWithoutHistory(path, event);
+    if (!_faithful(path, _expect(event, history: false))) {
+      throw const TournamentException('Backup verification failed.');
+    }
+    Diagnostics.record(
+      'copy event',
+      'saved without history',
+      error: cause,
+      context: {'path': _path, 'revision': event.revision},
+    );
+    return _withoutHistory;
+  }
+
+  /// What a copy must hold to count: [event], every point of its history
+  /// unless there is none to copy, and, when the file was written over and
+  /// its pages may be the other program's, each of those readable.
+  _Expected? _expect(Event? event, {bool history = true}) {
+    if (event == null) return null;
+    return (
+      event: event,
+      states: history ? _states(_db) : null,
+      every: _overwritten,
+    );
+  }
+
+  static String _states(CommonDatabase db) =>
+      '${db.select('SELECT COUNT(*),MAX(id) FROM node').first.values} ${_headOf(db)}';
+
+  /// Whether the copy at [path] is sound and holds what is [expected].
+  static bool _faithful(String path, _Expected? expected) {
+    try {
+      final copy = sqlite3.open(path, mode: OpenMode.readOnly);
+      try {
+        if (!_sound(copy)) return false;
+        if (expected == null) return true;
+        final rows = _Rows(expected.event), read = _Rows(_read(copy)!);
+        if (read.meta != rows.meta || !read.sameTournamentRows(rows)) {
+          return false;
+        }
+        if (expected.states != null && _states(copy) != expected.states) {
+          return false;
+        }
+        return !expected.every ||
+            copy
+                .select('SELECT id FROM node')
+                .every((row) => _stateAt(copy, row['id'] as int) != null);
+      } finally {
+        copy.close();
+      }
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Publishes a verified, independently openable snapshot at [destination].
   /// The copy is built and checked under a temporary sibling name, so a crash
   /// never leaves a partial file under the requested name.
   @override
-  void backup(String destination, {bool replaceExisting = false}) {
+  String? backup(String destination, {bool replaceExisting = false}) {
     const exists = TournamentException(
       'Choose a new backup filename; existing copies are never overwritten.',
     );
@@ -976,31 +1497,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       '$destination.$pid-${DateTime.now().microsecondsSinceEpoch}.partial',
     );
     try {
-      try {
-        _db.execute('VACUUM INTO ?', [staging.path]);
-      } on SqliteException catch (error) {
-        // The event's own file cannot be read any more (its drive has gone,
-        // or it is damaged): a copy of the event as last saved, without its
-        // earlier history, is worth far more than no copy.
-        final event = _known;
-        if (event == null || _readable()) rethrow;
-        deleteEventFile(staging.path);
-        _writeWithoutHistory(staging.path, event);
-        Diagnostics.record(
-          'copy event',
-          'saved without history',
-          error: error,
-          context: {'path': _path, 'revision': event.revision},
-        );
-      }
-      final check = sqlite3.open(staging.path, mode: OpenMode.readOnly);
-      try {
-        if (check.select('PRAGMA integrity_check').first.values.first != 'ok') {
-          throw const TournamentException('Backup verification failed.');
-        }
-      } finally {
-        check.close();
-      }
+      final lost = _copyTo(staging.path);
       // VACUUM INTO is consistent but not necessarily durable; sync first.
       final handle = staging.openSync(mode: FileMode.append);
       try {
@@ -1025,6 +1522,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
         }
         rethrow;
       }
+      return lost;
     } finally {
       if (staging.existsSync()) staging.deleteSync();
     }
@@ -1069,15 +1567,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   List<int> snapshotBytes() {
     final staging = scratchEventPath();
     try {
-      _db.execute('VACUUM INTO ?', [staging]);
-      final check = sqlite3.open(staging, mode: OpenMode.readOnly);
-      try {
-        if (check.select('PRAGMA integrity_check').first.values.first != 'ok') {
-          throw const TournamentException('Copy verification failed.');
-        }
-      } finally {
-        check.close();
-      }
+      _copyTo(staging);
       return readEventFile(staging)!;
     } finally {
       deleteEventFile(staging);
@@ -1192,9 +1682,16 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   @override
   void close() {
     if (_closed) return;
+    // The last chance to keep the work of an event written over meanwhile.
+    final over = _writtenOver();
     _closed = true;
-    _checkpoint();
+    if (over) {
+      _keepRecoveryFile(_db, true);
+    } else {
+      _checkpoint();
+    }
     _db.close();
+    _held?.close();
     _owners.remove(this);
   }
 }

@@ -12,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import 'package:web/web.dart' as web;
 
 import 'application/diagnostics.dart';
+import 'application/event_repository.dart' show EventFileDamaged;
 import 'application/event_template.dart';
 import 'application/failures.dart';
 import 'application/tournament_controller.dart';
@@ -286,8 +287,29 @@ class _MeowWebAppState extends State<MeowWebApp> {
     } catch (e, stack) {
       Diagnostics.record('open event', 'failed', error: e, stack: stack);
       if (next != controller) next?.dispose();
-      setState(() => error = 'Could not open this event. ${plainMessage(e)}');
+      setState(() {
+        error = 'Could not open this event. ${plainMessage(e)}';
+        damaged = e is EventFileDamaged && e.recoverable
+            ? (path: filename, message: error!)
+            : null;
+      });
       return false;
+    }
+  }
+
+  /// A stored event that is damaged but still holds the event as last saved.
+  /// Offered for as long as [error] is about it.
+  ({String path, String message})? damaged;
+
+  /// Recovers it as a new stored event; the damaged one is only read.
+  void recover(BuildContext context, String filename) {
+    try {
+      final target = _newPath();
+      SqliteEventRepository.recover(filename, target);
+      open(target);
+    } catch (e, stack) {
+      Diagnostics.record('recover event', 'failed', error: e, stack: stack);
+      if (context.mounted) showFailure(context, e);
     }
   }
 
@@ -705,6 +727,19 @@ class _MeowWebAppState extends State<MeowWebApp> {
                         error!,
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  if (damaged != null &&
+                      error == damaged!.message &&
+                      eventFileExists(damaged!.path))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton(
+                          onPressed: () => recover(context, damaged!.path),
+                          child: const Text('Recover as a new event'),
                         ),
                       ),
                     ),

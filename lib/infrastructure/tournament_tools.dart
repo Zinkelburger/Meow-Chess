@@ -769,7 +769,24 @@ class TournamentTools {
     'sections': event.sections.length,
   };
 
+  /// Runs a tool. The reply carries a `warning` whenever the event's file or
+  /// its backups need the director, as the app's banners do: nothing else
+  /// would tell someone working from here that the file has been moved.
   Future<Json> call(String name, Json args) async {
+    final reply = await _call(name, args);
+    final c = _controller;
+    if (c == null) return reply;
+    c.checkFile();
+    final warnings = [
+      ?reply['warning'] as String?,
+      ?c.fileWarning,
+      ?c.openNotice,
+      ?c.backupWarning,
+    ];
+    return warnings.isEmpty ? reply : {...reply, 'warning': warnings.join(' ')};
+  }
+
+  Future<Json> _call(String name, Json args) async {
     final definition = definitions.where((d) => d['name'] == name).firstOrNull;
     if (definition == null) throw ArgumentError('Unknown tool: $name');
     _validate(args, definition['inputSchema'] as Json, 'arguments');
@@ -1547,8 +1564,8 @@ class TournamentTools {
         if (p.extension(path) != '.meow') {
           throw const TournamentException('Use a .meow filename.');
         }
-        controller.repository.backup(path);
-        return {'path': path, ..._summary()};
+        final lost = controller.repository.backup(path);
+        return {'path': path, ..._summary(), 'warning': ?lost};
       case 'undo':
         controller.undo(acceptLosses: (args['acceptLosses'] ?? false) as bool);
       case 'redo':

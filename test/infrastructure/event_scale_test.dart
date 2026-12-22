@@ -60,6 +60,11 @@ void main() {
       ..start();
     c.repository.backup(p.join(directory.path, 'copy.meow'));
     final backup = clock.elapsedMilliseconds;
+    // Opening checks the whole file and compares it with its history.
+    clock.reset();
+    final copy = SqliteEventRepository(p.join(directory.path, 'copy.meow'));
+    final opening = clock.elapsedMilliseconds;
+    copy.close();
     final wal = File('$path-wal');
     // ignore: avoid_print
     print(
@@ -68,6 +73,7 @@ void main() {
       'slowest ${ms(commits.last).toStringAsFixed(1)} ms; file '
       '${megabytes.toStringAsFixed(1)} MB after '
       '${c.repository.history().length} saves; full copy $backup ms; '
+      'opening $opening ms; '
       'recovery file ${wal.existsSync() ? wal.lengthSync() : 0} bytes',
     );
     expect(c.event!.sections.single.rounds, hasLength(5));
@@ -76,5 +82,6 @@ void main() {
     // the ones to compare between changes.
     expect(median, lessThan(100));
     expect(megabytes, lessThan(40));
+    expect(opening, lessThan(3000));
   }, timeout: const Timeout(Duration(minutes: 10)));
 }

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
+import 'package:meow_chess/application/event_repository.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
@@ -181,9 +182,7 @@ void main() {
       final original = File(path).readAsBytesSync();
       expect(
         () => SqliteEventRepository(path),
-        damage == 'invalid JSON'
-            ? throwsFormatException
-            : throwsA(isA<TournamentException>()),
+        throwsA(isA<TournamentException>()),
       );
       expect(File(path).readAsBytesSync(), original);
       final check = sqlite3.open(path);
@@ -439,7 +438,7 @@ void main() {
     inject.close();
     expect(
       () => TournamentController(SqliteEventRepository(path)),
-      throwsFormatException,
+      throwsA(isA<EventFileDamaged>()),
     );
     final reader = sqlite3.open(path);
     try {

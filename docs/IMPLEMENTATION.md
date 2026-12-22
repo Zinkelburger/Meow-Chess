@@ -32,7 +32,8 @@ round, clears a round start or reverts more than one result asks first; single
 result undo does not. Version 1 files start their graph at their current state.
 This is not an event-sourced architecture. Newer schemas are refused unchanged.
 
-Backups use SQLite `VACUUM INTO` followed by an integrity check. A secondary copy
+Backups use SQLite `VACUUM INTO`; the copy is then checked and compared with the
+event before it gets its name. A secondary copy
 recovers its explicitly recorded revision, not later edits saved only on the first
 laptop. Copying a live main database file without its WAL is unsupported. Use Save
 independent copy, Back up now, or close the app before ordinary file copying.

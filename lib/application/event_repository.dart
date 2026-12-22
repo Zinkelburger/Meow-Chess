@@ -10,6 +10,11 @@ enum EventFileProblem {
   /// The drive or folder holding it cannot be reached, so nothing saves.
   unreachable,
 
+  /// Written over by another program while open. Nothing more is saved into
+  /// it; the event as last saved here is kept in a copy
+  /// ([EventRepository.keptCopy]).
+  overwritten,
+
   /// The browser refused to store the last changes, usually for want of
   /// space. They are in this tab only, and are tried again by themselves.
   notStored,
@@ -24,6 +29,34 @@ class EventFileUnreachable extends TournamentException {
         'this change was not saved. Reconnect it and reopen the event, or save '
         'a copy somewhere else and carry on in the copy.',
       );
+}
+
+/// A change that was not saved because another program has written over the
+/// event file: saving into what is there now would mix two events.
+class EventFileOverwritten extends TournamentException {
+  const EventFileOverwritten()
+    : super(
+        'Another program has written over this event file while it was open, '
+        'so this change was not saved. Carry on in the copy that was kept, '
+        'or save a copy, and enter the change again there.',
+      );
+}
+
+/// An event file that is damaged, or whose tables no longer agree with its
+/// own history. It is refused before anything in it is changed.
+class EventFileDamaged extends TournamentException {
+  EventFileDamaged({required this.recoverable, this.backup})
+    : super(
+        'This event file is damaged, so it was not opened and nothing in it '
+        'was changed. ${[backup == null ? 'Open your newest backup copy' : 'Open your newest backup copy ($backup)', if (recoverable) 'or recover the event as it was last saved, from the history in the file'].join(', ')}.',
+      );
+
+  /// Whether the file still holds the event as last saved, so that it can
+  /// be recovered into a new file.
+  final bool recoverable;
+
+  /// The last backup made of the event, where it is still there.
+  final String? backup;
 }
 
 abstract interface class EventRepository {
@@ -63,15 +96,25 @@ abstract interface class EventRepository {
   /// Null while it is.
   EventFileProblem? checkFile();
 
+  /// Where the event as last saved was put when its own file was written
+  /// over ([EventFileProblem.overwritten]); null when it could not be.
+  String? get keptCopy;
+
+  /// Something the director should know about how the file was found when it
+  /// was opened; null when there is nothing to say.
+  String? get openNotice;
+
   /// Whether the last save is where it is kept. A file on disk always is
   /// once saving returns; a browser stores it a moment later, or refuses
   /// ([EventFileProblem.notStored]), so until then it is not called saved.
   bool get stored;
 
   /// [replaceExisting] is reserved for user-confirmed native Save dialogs.
-  /// When the event's own file can no longer be read, the copy holds the
-  /// event as last saved without its earlier history.
-  void backup(String destination, {bool replaceExisting = false});
+  /// The copy is read back and compared with the event before it is given
+  /// its name. When the event's own file can no longer be read in full, the
+  /// copy holds the event as last saved without its earlier history, and
+  /// the return value says so in a director's words; null is a full copy.
+  String? backup(String destination, {bool replaceExisting = false});
 
   /// A verified, independently openable copy of the event as bytes, for the
   /// browser version's downloads.

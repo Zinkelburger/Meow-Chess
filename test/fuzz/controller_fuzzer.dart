@@ -144,7 +144,11 @@ class _CheckedRepository implements EventRepository {
   @override
   bool get stored => inner.stored;
   @override
-  void backup(String destination, {bool replaceExisting = false}) =>
+  String? get keptCopy => inner.keptCopy;
+  @override
+  String? get openNotice => inner.openNotice;
+  @override
+  String? backup(String destination, {bool replaceExisting = false}) =>
       inner.backup(destination, replaceExisting: replaceExisting);
   @override
   List<int> snapshotBytes() => inner.snapshotBytes();

@@ -122,6 +122,13 @@ covers the backup folder staying put through Undo and restore, another
 computer's folder not being used, and backup names.
 `test/infrastructure/event_scale_test.dart` enters every result of a 300-player,
 five-round Swiss and prints the save time and file size (`SCALE:` in the log).
+`test/infrastructure/event_file_damage_test.dart` damages event files (a flipped
+bit that makes a game vanish, lost and altered rows, zeroed blocks, a cut-off
+end), writes over one while it is open, and leaves a crash's recovery file beside
+an older copy. `test/infrastructure/stored_fields_test.dart` fails when the model
+stores something new without a decision about the file version.
+`test/infrastructure/browser_files_test.dart` runs SQLite over the browser
+version's file system with a stand-in for IndexedDB that refuses writes.
 None of these pull a real drive or cut real power; do that by hand before a
 release, with the event on a USB stick.
 

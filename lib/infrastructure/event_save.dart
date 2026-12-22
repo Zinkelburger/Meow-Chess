@@ -10,28 +10,29 @@ import 'sqlite_event_repository.dart';
 
 /// Save-dialog destinations have replacement approval and a file access grant.
 /// SQLite still owns snapshot creation, validation, and replacement protection.
-Future<void> saveSelectedEvent(
+/// What the copy lacks, in a director's words, or null for a full copy.
+Future<String?> saveSelectedEvent(
   EventRepository repository,
   String destination,
 ) async {
   if (kIsWeb) {
     downloadFile(p.basename(destination), repository.snapshotBytes());
-    return;
+    return null;
   }
   if (defaultTargetPlatform != TargetPlatform.macOS) {
-    repository.backup(destination, replaceExisting: true);
-    return;
+    return repository.backup(destination, replaceExisting: true);
   }
   SqliteEventRepository.validateBackupDestination(destination);
   final replaceExisting = File(destination).existsSync();
   final staging = await NativeFileReplacement.prepare(destination);
   try {
-    repository.backup(staging.file.path);
+    final lost = repository.backup(staging.file.path);
     await SqliteEventRepository.replaceBackup(
       destination,
       (replaceExisting) => staging.publish(replaceExisting: replaceExisting),
       replaceExisting: replaceExisting,
     );
+    return lost;
   } finally {
     staging.dispose();
   }

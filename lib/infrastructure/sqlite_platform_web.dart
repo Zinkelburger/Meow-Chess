@@ -113,6 +113,18 @@ String? eventFileIdentity(String path) =>
 
 bool eventFolderReachable(String path) => true;
 
+/// Nothing but this tab writes to a stored event, and nothing is left to
+/// replay into one: a save and its journal are stored together.
+String? eventFileStamp(String path) => null;
+bool eventFileWritable(String path) => true;
+int waitingSaves(String path) => 0;
+
+class HeldEventFile {
+  HeldEventFile(String path);
+  Uint8List read() => throw UnsupportedError('There is no file to read.');
+  void close() {}
+}
+
 /// Opens a stored event to look at it without changing it.
 CommonDatabase openEventForReading(String path) =>
     _sqlite3.open(path, mode: OpenMode.readOnly);
@@ -134,6 +146,12 @@ Uint8List? readEventFile(String path) {
   } finally {
     file.xClose();
   }
+}
+
+/// Gives a finished file its name.
+void publishEventFile(String staging, String path) {
+  writeEventFile(path, readEventFile(staging)!);
+  deleteEventFile(staging);
 }
 
 /// Replaces a stored file's contents with [bytes].

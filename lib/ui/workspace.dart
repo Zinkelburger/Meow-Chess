@@ -849,6 +849,15 @@ class _WorkspaceState extends State<Workspace> {
                                         ),
                                         content: Text(warning),
                                         actions: [
+                                          if (c.repository.keptCopy
+                                              case final kept?)
+                                            TextButton(
+                                              onPressed: () =>
+                                                  widget.onOpenCopy?.call(kept),
+                                              child: const Text(
+                                                'Open that copy',
+                                              ),
+                                            ),
                                           TextButton(
                                             onPressed: () async {
                                               final copy =
@@ -865,6 +874,17 @@ class _WorkspaceState extends State<Workspace> {
                                                   ? 'Download a copy'
                                                   : 'Save a copy…',
                                             ),
+                                          ),
+                                        ],
+                                      ),
+                                    if (c.openNotice case final notice?)
+                                      MaterialBanner(
+                                        key: const ValueKey('open-notice'),
+                                        content: Text(notice),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: c.dismissOpenNotice,
+                                            child: const Text('Dismiss'),
                                           ),
                                         ],
                                       ),
@@ -1198,6 +1218,7 @@ class _WorkspaceState extends State<Workspace> {
         null => null,
         EventFileProblem.moved => 'Event file moved or deleted',
         EventFileProblem.unreachable => 'Event file cannot be reached',
+        EventFileProblem.overwritten => 'Event file written over',
         EventFileProblem.notStored => 'Not saved',
       },
       moved: _moved,

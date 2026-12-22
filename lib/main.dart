@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:uuid/uuid.dart';
+import 'application/event_repository.dart' show EventFileDamaged;
 import 'application/event_template.dart';
 import 'application/failures.dart';
 import 'application/tournament_controller.dart';
@@ -24,7 +25,7 @@ import 'infrastructure/fide_cli.dart';
 import 'infrastructure/native_file_requests.dart';
 import 'infrastructure/remembered_printing.dart';
 import 'infrastructure/sqlite_event_repository.dart';
-import 'infrastructure/save_location.dart' show fileStem;
+import 'infrastructure/save_location.dart' show chooseSaveLocation, fileStem;
 import 'ui/brand.dart';
 import 'ui/desktop_window.dart';
 import 'ui/dialogs.dart';
@@ -404,6 +405,9 @@ class _MeowAppState extends State<MeowApp> {
       Diagnostics.record('open event', 'failed', error: e, stack: stack);
       if (next != controller) next?.dispose();
       error = 'Could not open this event. ${plainMessage(e)}';
+      damaged = e is EventFileDamaged && e.recoverable
+          ? (path: filename, message: error!)
+          : null;
     }
     if (opened) {
       try {
@@ -419,6 +423,25 @@ class _MeowAppState extends State<MeowApp> {
       }
     }
     if (mounted) setState(() {});
+  }
+
+  /// A damaged event file that still holds the event as last saved.
+  /// Offered for as long as [error] is about it.
+  ({String path, String message})? damaged;
+
+  /// Recover into a new file: the damaged one is only read.
+  Future<void> recover(BuildContext context, String filename) async {
+    try {
+      final location = await chooseSaveLocation(
+        suggestedName: '${p.basenameWithoutExtension(filename)}-recovered.meow',
+      );
+      if (location == null || !mounted) return;
+      SqliteEventRepository.recover(filename, location.path);
+      open(location.path);
+    } catch (e, stack) {
+      Diagnostics.record('recover event', 'failed', error: e, stack: stack);
+      if (context.mounted) showFailure(context, e);
+    }
   }
 
   /// The new event's name, entered below the welcome screen actions.
@@ -918,6 +941,19 @@ class _MeowAppState extends State<MeowApp> {
                                 error!,
                                 style: TextStyle(
                                   color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                          if (damaged != null && error == damaged!.message)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: OutlinedButton(
+                                  key: const ValueKey('recover-event'),
+                                  onPressed: () =>
+                                      recover(context, damaged!.path),
+                                  child: const Text('Recover into a new file…'),
                                 ),
                               ),
                             ),

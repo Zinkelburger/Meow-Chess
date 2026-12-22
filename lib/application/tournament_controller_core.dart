@@ -179,6 +179,10 @@ class TournamentControllerCore extends ChangeNotifier
       'The drive or folder holding this event can no longer be reached, so '
           'changes are not being saved. Reconnect it and reopen the event, or '
           'save a copy somewhere else and carry on in the copy.',
+    EventFileProblem.overwritten =>
+      'Another program has written over this event file while it was open, so '
+          'nothing more is saved into it. '
+          '${repository.keptCopy == null ? 'Save a copy under a new name and carry on in the copy.' : 'The event as last saved was kept in ${repository.keptCopy}. Open that copy and carry on there.'}',
     EventFileProblem.notStored =>
       'This browser has not stored the latest changes, usually because it is '
           'out of space. They are only in this tab: download a copy now and '
@@ -186,6 +190,15 @@ class TournamentControllerCore extends ChangeNotifier
           'they will be stored once there is room. Deleting events you no '
           'longer need from the start screen makes room.',
   };
+
+  /// How the file was found when it was opened, when there is something to
+  /// know; null once the director has read it.
+  String? get openNotice => _noticeRead ? null : repository.openNotice;
+  bool _noticeRead = false;
+  void dismissOpenNotice() {
+    _noticeRead = true;
+    notifyListeners();
+  }
 
   /// Looks whether the event file is still where it was opened, and tells
   /// listeners when that has changed. Cheap enough to call before every save
@@ -467,7 +480,7 @@ class TournamentControllerCore extends ChangeNotifier
         );
       }
       final destination = _backupDestination(e);
-      repository.backup(destination);
+      final lost = repository.backup(destination);
       repository.writePreference(
         'lastBackup',
         '${e.revision}|$destination|${DateTime.now().toUtc().toIso8601String()}',
@@ -475,7 +488,7 @@ class TournamentControllerCore extends ChangeNotifier
       if (repository.readPreference('backupComputer') != thisComputer()) {
         repository.writePreference('backupComputer', thisComputer());
       }
-      backupWarning = null;
+      backupWarning = lost;
     } catch (error, stack) {
       // The event file is saved; a failed copy is a warning, not a failure.
       Diagnostics.record(

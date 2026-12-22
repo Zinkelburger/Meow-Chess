@@ -54,7 +54,8 @@ class WorkspaceActions {
       );
       if (location == null) return null;
       destination = location.path;
-      await saveSelectedEvent(c.repository, location.path);
+      final lost = await saveSelectedEvent(c.repository, location.path);
+      if (lost != null && context.mounted) showFailure(context, lost);
       Diagnostics.record(
         'save event copy',
         'succeeded',

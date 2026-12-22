@@ -252,6 +252,21 @@ acknowledged save comes back whole: a kill between a commit and its checkpoint
 leaves pages in the WAL, which SQLite replays when the event is opened. A
 checkpoint SQLite cannot finish is noted in Diagnostics.
 
+If a kill did leave saves in the WAL and an older copy was then put in the
+event's place, replaying them would mix the two. When a WAL is not empty, the
+file is first read without it: if that is a whole event and the waiting saves do
+not follow from it, the WAL is renamed (`….meow-wal-set-aside-…`), not used and
+not deleted, and a banner says so.
+
+Opening checks the whole file before anything is written: SQLite's
+`integrity_check` and `foreign_key_check`, then the tables against the newest
+state in the history, which is compressed with a checksum and so vouches for
+itself. A file that fails is refused unchanged (`EventFileDamaged`), naming the
+last backup if it is still there, and **Recover into a new file…** writes the
+event as last saved, with its history when that can be copied. The same check
+runs on every backup and copy before it is given its name. A damaged point
+further back in the history is found only when someone goes to it.
+
 While an event is open the app looks, before every save, every ten seconds and
 when its window is returned to, whether the file is still the one at that name
 (device and inode on Linux and macOS; Windows does not let an open file be
@@ -259,7 +274,15 @@ moved). If it was moved, renamed, deleted or replaced, or its drive has gone,
 the status bar stops saying "Event saved", a banner says what happened, and
 **Save a copy…** writes the event elsewhere and carries on there. When the
 original can no longer be read the copy holds the event as last saved, without
-its earlier history.
+its earlier history, and says so.
+
+The same look compares the file's size and time with what the last save left. If
+they differ the content decides: each save leaves a random mark in the file, so
+a program that only touched the file stops nothing, while one that wrote over it
+in place (a sync client, `cp`) is noticed. Nothing more is then saved into it,
+and the event as last saved is put beside it as `<name>-kept-r<revision>.meow`.
+What is not covered: a write that lands within the few milliseconds of a save
+itself.
 
 A backup folder and the record of the last copy belong to the computer that
 chose them. Opened on another computer, an event shows no backup folder and
