@@ -1397,8 +1397,10 @@ int nextBoard(Iterable<Section> sections) => sections.fold(1, (max, s) {
 });
 
 /// Board ranges stay where the TD put them. A section in [changed] whose
-/// roster grew into another's range moves after every range and every live
-/// board. [before] is every section as it was before the change.
+/// roster grew into another's range pushes the sections after it down, so
+/// the boards still start where they did; once one of those has been paired,
+/// it moves after every range and every live board instead. [before] is
+/// every section as it was before the change.
 List<Section> keepBoardRanges(
   Iterable<Section> before,
   List<Section> sections,
@@ -1409,8 +1411,9 @@ List<Section> keepBoardRanges(
   bool overlaps((int, int) a, (int, int) b) =>
       a.$1 < a.$2 && b.$1 < b.$2 && a.$1 < b.$2 && b.$1 < a.$2;
   final was = {for (final s in before) s.id: range(s)};
-  final allocated = [...sections];
-  for (final (i, s) in allocated.indexed) {
+  var allocated = [...sections];
+  for (var i = 0; i < allocated.length; i++) {
+    final s = allocated[i];
     if (!changed.contains(s.id)) continue;
     final others = [
       for (final o in allocated)
@@ -1424,6 +1427,10 @@ List<Section> keepBoardRanges(
               !overlaps(was[s.id]!, was[o.id]!)),
     );
     if (!collides) continue;
+    if (_pushedDown(before, allocated, s) case final roomy?) {
+      allocated = roomy;
+      continue;
+    }
     final live = others
         .expand((o) => o.unresolvedRounds)
         .expand((r) => r.games)
@@ -1432,6 +1439,79 @@ List<Section> keepBoardRanges(
     allocated[i] = s.copy(boardStart: free > live ? free : live + 1);
   }
   return allocated;
+}
+
+/// [sections] with those on the boards from [grown] on moved down to make
+/// room for it. Null when that would move a section already paired, or
+/// undo a layout where the director lets sections share board numbers.
+List<Section>? _pushedDown(
+  Iterable<Section> before,
+  List<Section> sections,
+  Section grown,
+) {
+  int size(Section s) => (s.players.length + 1) ~/ 2;
+  bool shared(Section a, Section b) =>
+      a.boardStart < b.boardStart + size(b) &&
+      b.boardStart < a.boardStart + size(a);
+  final was = before.toList();
+  final old = was.where((s) => s.id == grown.id).firstOrNull;
+  if (old == null ||
+      was.any((a) => was.any((b) => a.id != b.id && shared(a, b)))) {
+    return null;
+  }
+  final others = [
+    for (final s in sections)
+      if (s.id != grown.id && s.players.isNotEmpty) s,
+  ];
+  var start = grown.boardStart;
+  if (old.players.isEmpty && grown.rounds.isEmpty) {
+    // Its first players: it goes after the sections listed before it.
+    start = nextBoard([
+      for (final s in sections.takeWhile((s) => s.id != grown.id))
+        if (s.players.isNotEmpty) s,
+    ]);
+  }
+  final starts = {grown.id: start};
+  var free = start + size(grown);
+  final after =
+      [
+        for (final (i, s) in others.indexed)
+          if (s.boardStart >= start) (i, s),
+      ]..sort((a, b) {
+        final byBoard = a.$2.boardStart.compareTo(b.$2.boardStart);
+        return byBoard != 0 ? byBoard : a.$1.compareTo(b.$1);
+      });
+  if (others.any(
+    (s) => s.boardStart < start && s.boardStart + size(s) > start,
+  )) {
+    return null;
+  }
+  for (final (_, s) in after) {
+    if (s.boardStart < free) {
+      if (s.rounds.isNotEmpty) return null;
+      starts[s.id] = free;
+      free += size(s);
+    } else {
+      free = s.boardStart + size(s);
+    }
+  }
+  final moved = [
+    for (final s in sections)
+      starts[s.id] == null ? s : s.copy(boardStart: starts[s.id]),
+  ];
+  // A paired round keeps its boards even where its section has shrunk.
+  for (final s in moved.where((s) => starts.containsKey(s.id))) {
+    for (final o in moved.where((o) => o.id != s.id)) {
+      if (o.unresolvedRounds
+          .expand((r) => r.games)
+          .any(
+            (g) => g.board >= s.boardStart && g.board < s.boardStart + size(s),
+          )) {
+        return null;
+      }
+    }
+  }
+  return moved;
 }
 
 /// Ids of the sections that moving all of [players] out would leave empty.

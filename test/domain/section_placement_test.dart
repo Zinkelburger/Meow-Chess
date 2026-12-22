@@ -66,7 +66,7 @@ void main() {
   });
 
   test('new sections are Swiss on the next free boards; a section that '
-      'grows into another\'s boards moves after them', () {
+      'grows into another\'s boards pushes it down', () {
     final event = scholastics(
       sections: [
         Section(
@@ -92,8 +92,8 @@ void main() {
     final champ = placed.sections.firstWhere((s) => s.id == 'a');
     expect(champ.players, ['k0', 'k1', 'k2', 'k3']);
     // Two boards from 1 would take Under 1000's board 2.
-    expect(champ.boardStart, 3);
-    expect(placed.sections.firstWhere((s) => s.id == 'b').boardStart, 2);
+    expect(champ.boardStart, 1);
+    expect(placed.sections.firstWhere((s) => s.id == 'b').boardStart, 3);
     final created = placed.sections.firstWhere((s) => s.id == 'new');
     expect(created.name, 'Under 500');
     expect(created.format, Format.swiss);
@@ -102,7 +102,7 @@ void main() {
     // The name announces the cap.
     expect(created.ratingCeiling, 500);
     expect(created.players, ['k4']);
-    expect(created.boardStart, 5);
+    expect(created.boardStart, 4);
   });
 
   test('without rounds the section is started and waits for them', () {
