@@ -4,6 +4,96 @@ Downloads for each version are on
 [Releases](https://github.com/Zinkelburger/Meow-Chess/releases); the browser
 version at https://chessautoprep.com/meow-chess/ follows the latest release.
 
+## Unreleased
+
+From a review in which mock directors ran whole events and tried to break them.
+
+- **Swiss pairings stay closer to the score groups.** About one simulated Swiss
+  in seven sent more players down a score group than it had to, because each
+  odd player was chosen without looking at the groups below. The closest
+  complete pairing of the field is now found first and exactly, and the
+  rulebook's order is followed within it. Color switches can take three boards,
+  and a full-point bye moves up a score group when every bye below would make
+  someone play the same opponent again; the review after pairing says so.
+  Checked against every possible pairing of 400 small random events and in
+  hundreds of simulated tournaments.
+
+- **Entering results.**
+  - The cursor goes back to White's column after an entry for Black, such as
+    a forfeit, so the next slip can't go in reversed. **Undo** puts it on the
+    board that was undone, and closing a panel or changing page never leaves
+    it on a finished board. **Enter** goes to the next board without a result.
+  - The message about a change sits beside the page buttons, covers nothing,
+    and leaves after ten seconds, at the next change, or when the event
+    closes. Its **Undo** always takes back the change it names.
+  - **Undo** takes back a quad round's first result like any other.
+  - A recorded result can be marked adjudicated or given a note. The choices
+    about later rounds are beside **Save**.
+  - Drawn knockout matches say how to settle them, and **Check event** opens
+    the round a finding is about.
+
+- **Changing things during the event.**
+  - **Unpair round**, under **Change pairings**, takes back a round nobody has
+    started. Moving a player whose section is paired but not started offers to
+    do that and the move in one step, so no made-up results are needed.
+  - **Edit pairings** flags a swap that repeats a game or pairs team-mates,
+    keeps the boards still, and takes Ctrl+Z.
+  - A person entered twice can be marked a duplicate after pairing and stays
+    out of the rating report.
+  - Boards stay numbered from 1 when a section grows, and Swiss pairing
+    numbers follow rating until round 1 is posted.
+  - Walk-ups in no section, over the rating limit or fifth in a quad are
+    pointed out. An imported Byes column that names rounds ("R3" or "3, 5")
+    gives half-point byes, and the import says who has them.
+
+- **Nothing typed is lost.** Leaving **Event details**, **Set up**, the report
+  details or a team by Esc or any other way saves what was typed, with
+  **Undo**. A field that is wrong keeps the panel open and is brought into
+  view.
+
+- **The event file.**
+  - Files saved by this version are refused by 1.5 and earlier with a message
+    to update. Version 1.5.1 used to open a 1.6.0 file and drop the play-up
+    limit, dealt-with notes and unset round counts.
+  - A damaged file is refused before anything in it changes, naming the last
+    backup and offering to recover the event into a new file. A file that is
+    sound but doesn't match its own history opens and says where to look.
+  - A file written over by another program while open, as by a sync client, is
+    noticed: nothing more is saved into it and the event is kept in a copy.
+  - A recovery file left by another copy of the event is set aside instead of
+    being mixed into it.
+  - Results are copied to the backup folder about once a minute as they are
+    entered. A USB stick's folder is never made again on the laptop after the
+    stick has gone, and every copy is read back and compared.
+  - In the browser version, **Event saved** appears only once the browser has
+    stored the change. With storage full, the page says so, keeps the changes
+    in the tab and tries again.
+
+- **Screens and prints agree.**
+  - Tied players share a place on screen as on paper ("T-3").
+  - Pooled prizes show as one payment with each player's share. When a share
+    is capped, the report says where the rest went, for you to check. Class
+    prizes are numbered within their class.
+  - **Find player** is right for bughouse partners, double rounds and quads
+    not yet posted. A player moved to another section keeps a row on the old
+    crosstable.
+  - A round printed for all sections includes quads, quad sheets have board
+    numbers, pairing sheets have ratings, and one list by last name covers the
+    whole hall. Wide windows show ratings on the Pairings page.
+
+- **Membership and the rating report.** Membership dates can be typed or
+  imported, and **Check event** and the export name anyone expired or never
+  checked. A section can have its own first and last day.
+
+- **Explanations.** A player's card and Help say why someone plays down or has
+  Black again, and Help covers sending the report to US Chess. **History**
+  names every setting that changed and shows whole notes.
+
+- **Also:** new sections are checked whole before they are saved, and
+  automation follows the same rules as the forms; Ctrl+H moves the keyboard
+  into History; Tab reaches the toolbar; in the browser with accessibility on,
+  **Undo** no longer takes clicks meant for the buttons below it.
+
 ## 1.6.0 — November 23, 2026
 
 - **Entered or US Chess rating, one click.** After **Refresh from US
