@@ -24,12 +24,12 @@ Future<void> mount(
     MaterialApp(
       theme: meowTheme(Brightness.light),
       home: Scaffold(
-        body: DockHost(
-          child: ListenableBuilder(
-            listenable: c,
-            builder: (_, _) => withNotices(
-              c,
-              ResultsView(
+        body: withNotices(
+          c,
+          DockHost(
+            child: ListenableBuilder(
+              listenable: c,
+              builder: (_, _) => ResultsView(
                 controller: c,
                 sectionId: sectionId,
                 onRepaired: onRepaired,
