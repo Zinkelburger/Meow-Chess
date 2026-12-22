@@ -875,29 +875,9 @@ class TournamentTools {
               }),
             )
             .toList();
-        if (additions.isEmpty) {
-          throw const TournamentException('Provide at least one player.');
-        }
-        final ids = event.players
-            .where((p) => isMemberId(p.memberId))
-            .map((p) => p.memberId)
-            .toSet();
-        for (final player in additions) {
-          // Rule 28S: a re-entry carries the ID of the entry it replaces.
-          final reentered = event.players
-              .where((p) => p.id == player.reentryOf)
-              .firstOrNull;
-          if (isMemberId(player.memberId) &&
-              !ids.add(player.memberId) &&
-              reentered?.memberId != player.memberId) {
-            throw TournamentException(
-              'Duplicate US Chess ID: ${player.memberId}.',
-            );
-          }
-        }
-        controller.change(
-          'Register ${additions.length} players via automation',
-          event.copy(players: [...event.players, ...additions]),
+        controller.registerPlayers(
+          additions,
+          action: 'Register ${additions.length} players via automation',
         );
         return {
           ..._summary(),

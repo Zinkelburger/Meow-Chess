@@ -237,4 +237,96 @@ void main() {
       isEmpty,
     );
   });
+
+  Future<void> spring() => tools.call('create_event', {
+    'path': 'spring.meow',
+    'name': 'Spring Open',
+    'date': '2026-10-10',
+  });
+
+  test('added players answer to the same rules as an edit', () async {
+    await spring();
+    final revision = tools.event.revision;
+    // An assigned rating needs its reason, and an ID is one person's.
+    for (final players in [
+      [
+        {'name': 'A', 'rating': 1500, 'pairingRating': 1800},
+      ],
+      [
+        {'name': 'A', 'rating': 1500, 'prizeRating': 1300},
+      ],
+      [
+        {'name': 'A', 'rating': 1500, 'memberId': '12345678'},
+        {'name': 'B', 'rating': 1400, 'memberId': '12345678'},
+      ],
+    ]) {
+      await expectLater(
+        write('add_players', {'players': players}),
+        throwsA(isA<TournamentException>()),
+      );
+      expect(tools.event.revision, revision);
+    }
+    await write('add_players', {
+      'players': [
+        {
+          'name': 'A',
+          'rating': 1500,
+          'pairingRating': 1800,
+          'ratingNote': 'Foreign rating',
+        },
+      ],
+    });
+    expect(tools.event.players.single.pairingRating, 1800);
+  });
+
+  test('a section set up wrongly is refused whole', () async {
+    await spring();
+    await write('add_players', {
+      'players': [
+        for (var i = 0; i < 4; i++) {'name': 'P$i', 'rating': 1500 + i},
+      ],
+    });
+    final ids = [for (final p in tools.event.players) p.id];
+    final revision = tools.event.revision;
+    await expectLater(
+      write('create_section', {
+        'name': 'Open',
+        'format': 'swiss',
+        'plannedRounds': 4,
+        'boardStart': 1,
+        'players': ids,
+        'ratingFloor': 1800,
+        'ratingCeiling': 1600,
+      }),
+      throwsA(
+        isA<TournamentException>().having(
+          (e) => e.message,
+          'message',
+          contains('under the cap of 1600'),
+        ),
+      ),
+    );
+    expect(tools.event.revision, revision);
+    expect(tools.event.sections, isEmpty);
+  });
+
+  test('a round not started can be taken back through the tools', () async {
+    await spring();
+    await write('add_players', {
+      'players': [
+        for (var i = 0; i < 4; i++) {'name': 'P$i', 'rating': 1500 + i},
+      ],
+    });
+    await write('create_section', {
+      'name': 'Open',
+      'format': 'swiss',
+      'plannedRounds': 2,
+      'boardStart': 1,
+      'players': [for (final p in tools.event.players) p.id],
+    });
+    final id = tools.event.sections.single.id;
+    tools.controller.post(await tools.controller.propose(sectionId: id));
+    await write('unpair_round', {'sectionId': id});
+    expect(tools.event.sections.single.rounds, isEmpty);
+  });
 }

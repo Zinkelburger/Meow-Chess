@@ -7,26 +7,53 @@ mixin _RosterCommands on _CommandContext {
   /// exceeds their section's rating ceiling). Cleared by the next save.
   String? playerNotice;
 
-  void savePlayer(Player player) {
-    final e = event!;
-    playerNotice = null;
+  /// Refuses [player] when another person in [e] already has their ID.
+  void _refuseTakenId(Event e, Player player) {
+    if (!isMemberId(player.memberId)) return;
     final duplicate = e.players
         .where(
           (p) =>
               p.id != player.id &&
               (p.personId ?? p.id) != (player.personId ?? player.id) &&
-              isMemberId(player.memberId) &&
               p.memberId == player.memberId &&
               // Rule 28S: a re-entry is the same member as the entry it
               // replaced.
               !sameReentryChain(e, p, player),
         )
         .firstOrNull;
-    if (duplicate != null) {
-      throw TournamentException(
-        'That US Chess ID belongs to ${duplicate.name}. Resolve the identity before adding another entry.',
-      );
+    if (duplicate == null) return;
+    throw TournamentException(
+      'The US Chess ID ${player.memberId} belongs to ${duplicate.name}. Resolve the identity before adding another entry.',
+    );
+  }
+
+  /// Registers new entries as one step, each held to the rules
+  /// [savePlayer] holds one to: an ID nobody else has, and an assigned
+  /// rating that says why.
+  void registerPlayers(List<Player> additions, {String? action}) {
+    if (additions.isEmpty) {
+      throw const TournamentException('Provide at least one player.');
     }
+    var e = event!;
+    for (final player in additions) {
+      final next = e.copy(players: [...e.players, player]);
+      _refuseTakenId(next, player);
+      _checkAssignedRatings(next, player);
+      e = next;
+    }
+    change(
+      action ??
+          (additions.length == 1
+              ? 'Register ${additions.single.name}'
+              : 'Register ${additions.length} players'),
+      e,
+    );
+  }
+
+  void savePlayer(Player player) {
+    final e = event!;
+    playerNotice = null;
+    _refuseTakenId(e, player);
     final previous = e.players.where((p) => p.id == player.id).firstOrNull;
     if (previous != null &&
         (previous.rating != player.rating ||
