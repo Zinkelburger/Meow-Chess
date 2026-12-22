@@ -150,6 +150,8 @@ class _CheckedRepository implements EventRepository {
   @override
   String? get openNotice => inner.openNotice;
   @override
+  bool get differsFromHistory => inner.differsFromHistory;
+  @override
   String? backup(String destination, {bool replaceExisting = false}) =>
       inner.backup(destination, replaceExisting: replaceExisting);
   @override
@@ -1288,6 +1290,9 @@ class Harness {
         final last = _content(e);
         close();
         open();
+        if (c.openNotice case final notice?) {
+          throw Violation('reopen', 'A healthy file is suspected: $notice');
+        }
         if (_content(e) != last) {
           throw Violation(
             'reopen',

@@ -17,7 +17,7 @@ import '../support.dart';
 
 /// What happens to an event file outside the app: bits that rot, copies
 /// dropped over it, crashes at a bad moment. In every case the file is
-/// either opened as last saved or refused, never opened altered.
+/// opened as last saved, refused, or opened saying what differs.
 void main() {
   late Directory directory;
   setUp(() => directory = Directory.systemTemp.createTempSync('meow-damage-'));
@@ -100,12 +100,6 @@ void main() {
     });
 
     for (final (what, sql) in [
-      ('a game deleted', 'DELETE FROM game WHERE rowid=1'),
-      (
-        'a result changed',
-        "UPDATE game SET data=replace(data,'whiteWin','blackWin') WHERE rowid=2",
-      ),
-      ('a player renamed', "UPDATE player SET data=replace(data,'01','07')"),
       ('the event unreadable', "UPDATE event SET data='{'"),
       ('the event missing', 'DELETE FROM event'),
     ]) {
@@ -130,6 +124,58 @@ void main() {
         );
       });
     }
+
+    // SQLite finds nothing wrong with these, so the event still opens.
+    for (final (what, sql, where) in [
+      ('a game deleted', 'DELETE FROM game WHERE rowid=1', 'round 1'),
+      (
+        'a result changed',
+        "UPDATE game SET data=replace(data,'whiteWin','blackWin') WHERE rowid=2",
+        'round 1',
+      ),
+      (
+        'a player renamed',
+        "UPDATE player SET data=replace(data,'01','07')",
+        'the players',
+      ),
+    ]) {
+      test('with $what opens, says where, and can go back', () async {
+        final path = at('event.meow');
+        final event = await played(path);
+        sqlite3.open(path)
+          ..execute(sql)
+          ..close();
+        final c = TournamentController(SqliteEventRepository(path));
+        expect(tournamentContent(c.event!), isNot(tournamentContent(event)));
+        expect(c.openNotice, contains(where));
+        // Where this computer keeps backups does not settle it.
+        c.change('Set backup folder', c.event!.copy(backupFolder: at('b')));
+        expect(c.canReturnToLastSave, isTrue);
+        c.returnToLastSave();
+        expect(tournamentContent(c.event!), tournamentContent(event));
+        expect(c.openNotice, isNull);
+        expect(c.canReturnToLastSave, isFalse);
+        c.dispose();
+        expect(tournamentContent(opened(path)), tournamentContent(event));
+      });
+    }
+
+    test('is not suspected over the order of keys in what is stored', () {
+      final path = at('event.meow');
+      final c = fixture(path: path);
+      c.change(
+        'Roster',
+        c.event!.copy(rosterSource: {'file': 'roster.csv', 'columns': 'all'}),
+      );
+      c.dispose();
+      sqlite3.open(path)
+        ..execute(
+          r"UPDATE event SET data=json_set(data,'$.rosterSource',"
+          'json(\'{"columns":"all","file":"roster.csv"}\'))',
+        )
+        ..close();
+      expect(opened(path).rosterSource.keys, ['columns', 'file']);
+    });
 
     test('in pages and indexes, or cut short, is refused in plain words', () {
       final path = at('event.meow');
@@ -278,6 +324,55 @@ void main() {
         }
         expect(opened(c.repository.keptCopy!).name, 'Last');
       }
+    });
+
+    test('is only concluded from content that could be read', () {
+      if (Platform.isWindows) return;
+      final path = at('event.meow');
+      final repository = SqliteEventRepository(path);
+      final c = TournamentController(repository)..create('Saturday Quads');
+      addTearDown(c.dispose);
+      final older = File(at('older'));
+      expect(Process.runSync('cp', [path, older.path]).exitCode, 0);
+      // Touched while its drive stumbles: nothing is known, so work goes on.
+      File(path).setLastModifiedSync(DateTime(2020));
+      repository.debugFailToRead = true;
+      c.checkFile();
+      expect(c.fileProblem, isNull);
+      c.change('Rename', c.event!.copy(name: 'Later'));
+      expect(c.event!.name, 'Later');
+      repository.debugFailToRead = false;
+      c.change('Rename', c.event!.copy(name: 'Later still'));
+      expect(c.fileProblem, isNull);
+      // Written over while it cannot be read: noticed at the next look.
+      repository.debugFailToRead = true;
+      expect(Process.runSync('cp', [older.path, path]).exitCode, 0);
+      c.checkFile();
+      expect(c.fileProblem, isNull);
+      repository.debugFailToRead = false;
+      c.checkFile();
+      expect(c.fileProblem, EventFileProblem.overwritten);
+      expect(opened(repository.keptCopy!).name, 'Later still');
+    });
+
+    test('is still noticed when a save came before it could be read', () {
+      if (Platform.isWindows) return;
+      final path = at('event.meow');
+      final repository = SqliteEventRepository(path);
+      final c = TournamentController(repository)..create('Saturday Quads');
+      addTearDown(c.dispose);
+      final older = at('older');
+      expect(Process.runSync('cp', [path, older]).exitCode, 0);
+      for (var i = 0; i < 30; i++) {
+        c.change('Rename', c.event!.copy(name: 'Name $i'));
+      }
+      repository.debugFailToRead = true;
+      expect(Process.runSync('cp', [older, path]).exitCode, 0);
+      c.change('Rename', c.event!.copy(name: 'Last'));
+      repository.debugFailToRead = false;
+      c.checkFile();
+      expect(c.fileProblem, EventFileProblem.overwritten);
+      expect(opened(repository.keptCopy!).name, 'Last');
     });
 
     test('that was only touched, or got the same bytes, saves on', () {

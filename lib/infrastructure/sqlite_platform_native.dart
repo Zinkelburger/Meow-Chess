@@ -152,6 +152,31 @@ class HeldEventFile {
   void close() => _file.closeSync();
 }
 
+/// Runs [read] on the event whose file holds [bytes], without a file.
+T readEventBytes<T>(Uint8List bytes, T Function(CommonDatabase db) read) {
+  final files = InMemoryFileSystem(name: 'meow-bytes');
+  // Marked as not using a recovery file, which there is no room for here.
+  if (bytes.length > 19) bytes[18] = bytes[19] = 1;
+  files
+      .xOpen(
+        Sqlite3Filename('/event'),
+        SqlFlag.SQLITE_OPEN_READWRITE | SqlFlag.SQLITE_OPEN_CREATE,
+      )
+      .file
+      .xWrite(bytes, 0);
+  native.sqlite3.registerVirtualFileSystem(files);
+  try {
+    final db = native.sqlite3.open('/event', vfs: files.name);
+    try {
+      return read(db);
+    } finally {
+      db.close();
+    }
+  } finally {
+    native.sqlite3.unregisterVirtualFileSystem(files);
+  }
+}
+
 /// How many saves wait in the recovery file (WAL) at [path], to be replayed
 /// when its event is opened: the frames that end a transaction, up to the
 /// first left over from an earlier use of the file. Zero when it is absent

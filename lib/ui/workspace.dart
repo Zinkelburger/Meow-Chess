@@ -882,6 +882,19 @@ class _WorkspaceState extends State<Workspace> {
                                         key: const ValueKey('open-notice'),
                                         content: Text(notice),
                                         actions: [
+                                          if (c.canReturnToLastSave)
+                                            TextButton(
+                                              onPressed: () {
+                                                try {
+                                                  c.returnToLastSave();
+                                                } catch (e) {
+                                                  showFailure(context, e);
+                                                }
+                                              },
+                                              child: const Text(
+                                                'Go back to the last save',
+                                              ),
+                                            ),
                                           TextButton(
                                             onPressed: c.dismissOpenNotice,
                                             child: const Text('Dismiss'),

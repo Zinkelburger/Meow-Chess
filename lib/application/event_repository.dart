@@ -42,8 +42,8 @@ class EventFileOverwritten extends TournamentException {
       );
 }
 
-/// An event file that is damaged, or whose tables no longer agree with its
-/// own history. It is refused before anything in it is changed.
+/// An event file that is damaged. It is refused before anything in it is
+/// changed.
 class EventFileDamaged extends TournamentException {
   EventFileDamaged({this.revision, this.backup})
     : super(
@@ -109,6 +109,10 @@ abstract interface class EventRepository {
   /// Something the director should know about how the file was found when it
   /// was opened; null when there is nothing to say.
   String? get openNotice;
+
+  /// Whether the event as opened is not what its history last saved, so that
+  /// going back to that point changes something.
+  bool get differsFromHistory;
 
   /// Whether the last save is where it is kept. A file on disk always is
   /// once saving returns; a browser stores it a moment later, or refuses

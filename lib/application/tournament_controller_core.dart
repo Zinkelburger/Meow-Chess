@@ -195,10 +195,15 @@ class TournamentControllerCore extends ChangeNotifier
   /// know; null once the director has read it.
   String? get openNotice => _noticeRead ? null : repository.openNotice;
   bool _noticeRead = false;
+  @override
   void dismissOpenNotice() {
     _noticeRead = true;
     notifyListeners();
   }
+
+  /// Whether the file was found to hold something else than its history last
+  /// saved, and nothing has been changed since.
+  bool get canReturnToLastSave => repository.differsFromHistory;
 
   /// Looks whether the event file is still where it was opened, and tells
   /// listeners when that has changed. Cheap enough to call before every save

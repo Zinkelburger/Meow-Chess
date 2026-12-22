@@ -16,6 +16,7 @@ mixin _ControllerHistory on ChangeNotifier {
   /// Notes whether the event file is still where it was opened.
   void checkFile();
   set _uncopied(bool value);
+  void dismissOpenNotice();
 
   HistoryGraph? _graph;
 
@@ -155,13 +156,22 @@ mixin _ControllerHistory on ChangeNotifier {
 
   void restore(int node, {bool acceptLosses = false}) {
     _refuseClosed('Restore #$node');
-    if (node == graph.head) return;
+    if (node == graph.head && !repository.differsFromHistory) return;
     _move(
       node,
       'Restore #$node · ${graph.nodes[node]?.action ?? ''}',
       acceptLosses,
       'Went to',
     );
+  }
+
+  /// Puts back what the history last saved, when the file was found to show
+  /// something else ([canReturnToLastSave]).
+  void returnToLastSave() {
+    if (!repository.differsFromHistory) return;
+    restore(graph.head!, acceptLosses: true);
+    lastMove = null;
+    dismissOpenNotice();
   }
 
   void _move(int node, String action, bool acceptLosses, String verb) {

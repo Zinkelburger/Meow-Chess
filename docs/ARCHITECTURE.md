@@ -259,12 +259,16 @@ not follow from it, the WAL is renamed (`….meow-wal-set-aside-…`), not used 
 not deleted, and a banner says so.
 
 Opening checks the whole file before anything is written: SQLite's
-`integrity_check` and `foreign_key_check`, then the tables against the newest
-state in the history, which is compressed with a checksum and so vouches for
-itself. A file that fails is refused unchanged (`EventFileDamaged`), naming the
-last backup if it is still there, and **Recover into a new file…** writes the
-event as last saved, with its history when that can be copied. The same check
-runs on every backup and copy before it is given its name. A damaged point
+`integrity_check` and `foreign_key_check`, and that the event can be read. A
+file that fails is refused unchanged (`EventFileDamaged`), naming the last
+backup if it is still there, and **Recover into a new file…** writes the event
+as its history last holds it, with that history when it can be copied. The
+tables are then compared with the newest state in the history, which is
+compressed with a checksum and so vouches for itself. If they differ in a file
+SQLite finds sound, the event opens with a banner that says where and offers
+**Go back to the last save**. It is not refused, because a later release that
+reads an old field differently would then lock directors out of healthy events.
+Every backup and copy is checked against the event before it is given its name. A damaged point
 further back in the history is found only when someone goes to it.
 
 While an event is open the app looks, before every save, every ten seconds and
@@ -279,7 +283,8 @@ its earlier history, and says so.
 The same look compares the file's size and time with what the last save left. If
 they differ the content decides: each save leaves a random mark in the file, so
 a program that only touched the file stops nothing, while one that wrote over it
-in place (a sync client, `cp`) is noticed. Nothing more is then saved into it,
+in place (a sync client, `cp`) is noticed. A file that cannot be read at that
+moment settles nothing: saving goes on, and the next look reads it again. Nothing more is then saved into it,
 and the event as last saved is put beside it as `<name>-kept-r<revision>.meow`.
 What is not covered: a write that lands within the few milliseconds of a save
 itself.

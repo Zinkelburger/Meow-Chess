@@ -119,6 +119,8 @@ String? eventFileStamp(String path) => null;
 bool eventFileWritable(String path) => true;
 String? folderDevice(String path) => null;
 int waitingSaves(String path) => 0;
+T readEventBytes<T>(Uint8List bytes, T Function(CommonDatabase db) read) =>
+    throw UnsupportedError('Only this tab writes here.');
 
 class HeldEventFile {
   HeldEventFile(String path);

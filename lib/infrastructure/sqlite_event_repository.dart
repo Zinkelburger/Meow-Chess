@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' show Random;
+import 'dart:typed_data';
 import 'package:sqlite3/common.dart';
 import 'package:path/path.dart' as p;
 import '../application/diagnostics.dart';
@@ -79,7 +80,14 @@ class SqliteEventRepository implements EventRepository {
       Event? current;
       if (!_created) {
         _validateSchema(_db, version);
-        current = _readWhole(_db, version, notice: (n) => _openNotice = n);
+        current = _readWhole(
+          _db,
+          version,
+          notice: (text, {differs = false}) {
+            _openNotice = text;
+            _differsFromHistory = differs;
+          },
+        );
         _known = current;
         _stored = current == null ? null : _Rows(current);
       }
@@ -276,7 +284,13 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
         final version =
             db.select('PRAGMA user_version').first.values.first as int;
         _validateSchema(db, version);
-        return _readWhole(db, version) == null ? null : read();
+        var differed = false;
+        final event = _readWhole(
+          db,
+          version,
+          notice: (_, {differs = false}) => differed = differs,
+        );
+        return event == null || differed ? null : read();
       } on SqliteException catch (error) {
         if (error.resultCode == 5 || error.resultCode == 6) rethrow;
         return null;
@@ -329,14 +343,18 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
 
   /// The event in [db], once the whole file has been found sound: SQLite's
   /// own check of every page and index, no row that refers to a missing one,
-  /// and the same tournament in the tables as in the newest saved state in
-  /// the history, which is compressed with a checksum and so vouches for
-  /// itself. Throws [EventFileDamaged] otherwise. Null when no event has
-  /// been saved in it yet.
+  /// and an event that can be read. Throws [EventFileDamaged] otherwise. Null
+  /// when no event has been saved in it yet.
+  ///
+  /// The tables are then compared with the newest saved state in the history,
+  /// which is compressed with a checksum and so vouches for itself. A
+  /// difference is reported ([notice]) but not refused: no release is known
+  /// to leave one in a healthy file, but a later change in how an old field
+  /// is read could, and a director must never be kept out of a sound event.
   static Event? _readWhole(
     CommonDatabase db,
     int version, {
-    void Function(String notice)? notice,
+    void Function(String text, {bool differs})? notice,
   }) {
     Event? event;
     Object? cause;
@@ -376,8 +394,22 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
         );
         return event;
       }
-      if (_sameTournament(event, saved, version)) return event;
-      cause = 'tables differ from the newest saved state';
+      if (_difference(event, saved, version) case final where?) {
+        Diagnostics.record(
+          'open event',
+          'differs from the newest history state',
+          context: {'where': where, 'revision': event.revision},
+        );
+        final backup = _lastBackup(db);
+        notice?.call(
+          'This file does not show what was last saved in its own history: '
+          '$where. It may have been damaged. Check that against your paper '
+          'before going on, or go back to the last save'
+          '${backup == null ? '' : ', or open the last backup ($backup)'}.',
+          differs: true,
+        );
+      }
+      return event;
     }
     Diagnostics.record('open event', 'refused as damaged', error: cause);
     throw EventFileDamaged(
@@ -391,9 +423,19 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       db.select('PRAGMA integrity_check(1)').first.values.first == 'ok' &&
       db.select('PRAGMA foreign_key_check').isEmpty;
 
-  /// Whether the tables ([event]) hold what the history last saved.
-  static bool _sameTournament(Event event, Event saved, int version) {
-    String content(Event e) {
+  /// Where the tables ([event]) hold something else than the history last
+  /// saved, in a director's words; null when they agree.
+  static String? _difference(Event event, Event saved, int version) {
+    // Key order says nothing, so it is not compared.
+    Object? sorted(Object? value) => switch (value) {
+      final Map<dynamic, dynamic> map => {
+        for (final key in map.keys.cast<String>().toList()..sort())
+          key: sorted(map[key]),
+      },
+      final List<dynamic> list => [for (final item in list) sorted(item)],
+      _ => value,
+    };
+    Map<String, String> parts(Event e) {
       final json = e.toJson()
         ..removeWhere((key, _) => computerEventFields.contains(key))
         // A practice copy stays one when it goes back in its history.
@@ -409,10 +451,31 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
           (section as Map).remove('roundsUnset');
         }
       }
-      return jsonEncode(json);
+      final sections = json.remove('sections') as List;
+      return {
+        'the players': jsonEncode(sorted(json.remove('players'))),
+        for (final section in sections.cast<Json>()) ...{
+          for (final round in section.remove('rounds') as List)
+            '${section['name']} round ${(round as Map)['number']}': jsonEncode(
+              sorted(round),
+            ),
+          'the settings or players of ${section['name']}': jsonEncode(
+            sorted(section),
+          ),
+        },
+        'the event details': jsonEncode(sorted(json)),
+      };
     }
 
-    return content(event) == content(saved);
+    final now = parts(event), then = parts(saved);
+    final where = [
+      for (final part in {...then.keys, ...now.keys})
+        if (now[part] != then[part]) part,
+    ];
+    if (where.isEmpty) return null;
+    return where.length < 4
+        ? where.join(', ')
+        : '${where.take(3).join(', ')} and ${where.length - 3} more';
   }
 
   /// The state saved at [node], or null when it cannot be read.
@@ -596,6 +659,10 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   @override
   String? get openNotice => _openNotice;
 
+  bool _differsFromHistory = false;
+  @override
+  bool get differsFromHistory => _differsFromHistory;
+
   /// The file's size and time, and [_fingerprint], as this connection last
   /// left it.
   String? _stamp, _print;
@@ -632,8 +699,15 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       .values
       .join('|');
 
+  /// The file has changed and could not be read to see how. Its old stamp is
+  /// kept through saves, so the next look reads it again.
+  bool _undecided = false;
+
+  /// For tests: reading the event file fails, as when its drive stumbles.
+  bool debugFailToRead = false;
+
   void _rememberFile() {
-    _stamp = eventFileStamp(_path);
+    if (!_undecided) _stamp = eventFileStamp(_path);
     _print = _stamp == null ? null : _fingerprint(_db);
   }
 
@@ -649,9 +723,17 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
     if (now == null || now == _stamp) return false;
     // Another file under the name; this one is still written to by itself.
     if (eventFileIdentity(_path) != _identity) return false;
-    if (_contentAsLeft()) {
-      _stamp = now;
-      return false;
+    switch (_contentAsLeft()) {
+      case true:
+        _stamp = now;
+        _undecided = false;
+        return false;
+      case null:
+        // Nothing is known from a file that could not be read, so nothing is
+        // concluded: a save goes on, and the next look tries again.
+        _undecided = true;
+        return false;
+      case false:
     }
     _overwritten = true;
     Diagnostics.record(
@@ -663,25 +745,32 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
     return true;
   }
 
-  bool _contentAsLeft() {
-    final scratch = scratchEventPath();
+  /// Whether the file holds what this connection last left in it; null when
+  /// it could not be read. Read into memory, so a full or missing temporary
+  /// folder has no part in the answer.
+  bool? _contentAsLeft() {
+    final Uint8List bytes;
     try {
-      final bytes = (_held ??= HeldEventFile(_path)).read();
-      File(scratch).writeAsBytesSync(bytes);
-      final db = openEventForReading(scratch);
-      try {
-        return _fingerprint(db) == _print && _sound(db);
-      } finally {
-        db.close();
-      }
-    } catch (_) {
-      return false;
-    } finally {
-      try {
-        deleteEventFile(scratch);
-      } on FileSystemException {
-        // A leftover in the temporary folder is harmless.
-      }
+      bytes = debugFailToRead
+          ? throw const FileSystemException('For a test.')
+          : (_held ??= HeldEventFile(_path)).read();
+    } on FileSystemException catch (error) {
+      Diagnostics.record(
+        'event file',
+        'changed, but could not be read',
+        error: error,
+        context: {'path': _path},
+      );
+      return null;
+    }
+    try {
+      return readEventBytes(
+        bytes,
+        (db) => _fingerprint(db) == _print && _sound(db),
+      );
+    } on SqliteException catch (error) {
+      // Read, and no longer a sound database; unless memory ran out.
+      return error.resultCode == 7 ? null : false;
     }
   }
 
@@ -1294,6 +1383,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
                 .where((id) => tournamentContent(snapshot(id)) == content)
                 .firstOrNull ??
             _addNode(_db, head, action, committed);
+        _differsFromHistory = false;
       }
       _db.execute(
         'INSERT INTO audit(revision,action,timestamp,node) VALUES(?,?,?,?)',
@@ -1336,6 +1426,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       [restored.revision, action, _now(), node],
     );
     _stored = rows;
+    _differsFromHistory = false;
     return restored;
   });
 

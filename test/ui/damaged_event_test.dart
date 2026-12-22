@@ -41,7 +41,7 @@ void main() {
     (tester) async {
       fixture(path: eventPath).dispose();
       sqlite3.open(eventPath)
-        ..execute('DELETE FROM membership WHERE rowid=1')
+        ..execute('DELETE FROM player WHERE rowid=1')
         ..close();
       final bytes = File(eventPath).readAsBytesSync();
       await start(tester);
@@ -88,6 +88,24 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
     skip: Platform.isWindows,
   );
+
+  testWidgets('an event that differs from its history opens and can go back', (
+    tester,
+  ) async {
+    fixture(path: eventPath).dispose();
+    sqlite3.open(eventPath)
+      ..execute(r"UPDATE event SET data=json_set(data,'$.name','Altered')")
+      ..close();
+    await start(tester);
+    expect(find.text('Altered'), findsWidgets);
+    expect(find.textContaining('the event details'), findsOneWidget);
+    await tester.tap(find.text('Go back to the last save'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-notice')), findsNothing);
+    expect(find.text('Altered'), findsNothing);
+    expect(find.text('Saturday Quads'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets('results reach the backup folder while the round goes on', (
     tester,
