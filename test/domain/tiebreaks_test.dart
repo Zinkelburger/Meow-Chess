@@ -323,6 +323,33 @@ void main() {
       expect(value(e, 'A', TiebreakMethod.averageOpponentRating), 1650);
       // D played C 1700 and B 1600.
       expect(value(e, 'D', TiebreakMethod.averageOpponentRating), 1650);
+      // B played A 1800 and C 1700, and D, who has no rating.
+      expect(value(e, 'B', TiebreakMethod.averageOpponentRating), 1750);
+    });
+
+    test('average opponent rating rounds a half up', () {
+      final odd = fixture(
+        [
+          ['A-B=1', 'C-D=1'],
+          ['A-C=1', 'B-D=1'],
+        ],
+        ratings: {'B': 1600, 'C': 1701},
+      );
+      // (1600 + 1701) / 2 = 1650.5.
+      expect(value(odd, 'A', TiebreakMethod.averageOpponentRating), 1651);
+    });
+
+    test('a round of double games missed counts as two games not played', () {
+      final single = fixture([
+        ['A-B=1', 'B-A=0', 'C:bye½'],
+        ['A-C=1', 'C-A=0', 'B:bye½'],
+      ]);
+      final e = single.copy(
+        sections: [single.sections.single.copy(doubleGames: true)],
+      );
+      // B and C each lost twice and missed two games, ½ apiece: 1 point.
+      // A met both of them twice.
+      expect(value(e, 'A', TiebreakMethod.solkoff), 8);
     });
 
     test("opponents' performance follows the rulebook example", () {

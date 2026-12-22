@@ -331,21 +331,23 @@ void main() {
       expect(pairs(r), {'a-e', 'b-f', 'c-d'});
     });
     test('29D1b: the odd player changes for colors within 80 points only', () {
-      // 29E7 example 5 with a wider gap: 2080 for 1990 is a 90-point switch
-      // and so are their partners, 2200 for 2050, a 150-point one.
-      final e = scenario([
-        (id: 'a', rating: 2200, colors: 'BWB', points: 6),
-        (id: 'b', rating: 2080, colors: 'BWB', points: 6),
-        (id: 'c', rating: 1990, colors: 'WBW', points: 6),
-        (id: 'd', rating: 2050, colors: 'WBW', points: 5),
-        (id: 'e', rating: 1980, colors: 'BWB', points: 5),
-        (id: 'f', rating: 1800, colors: 'BWB', points: 5),
-      ]);
-      expect(pairs(proposeRound(e, e.sections.single, ids('x'))), {
-        'a-b',
-        'c-e',
-        'd-f',
-      });
+      // With c odd, a–b conflict and so does a board below. With b odd in
+      // its place every color works. Their partners, a and d, are 150 apart,
+      // so the switch counts as the difference between b and c.
+      Set<String> odd(int b) {
+        final e = scenario([
+          (id: 'a', rating: 2200, colors: 'BWB', points: 6),
+          (id: 'b', rating: b, colors: 'BWB', points: 6),
+          (id: 'c', rating: 1990, colors: 'WBW', points: 6),
+          (id: 'd', rating: 2050, colors: 'WBW', points: 5),
+          (id: 'e', rating: 1980, colors: 'BWB', points: 5),
+          (id: 'f', rating: 1800, colors: 'WBW', points: 5),
+        ]);
+        return pairs(proposeRound(e, e.sections.single, ids('x')));
+      }
+
+      expect(odd(2070), {'a-c', 'b-d', 'e-f'});
+      expect(odd(2071), contains('a-b'));
     });
     test('29D1b: its opponent changes for colors within 80 points only', () {
       Set<String> group(int second) {
