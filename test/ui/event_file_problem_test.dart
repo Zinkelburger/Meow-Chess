@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/main.dart';
+import 'package:meow_chess/ui/workspace_status.dart';
 import 'package:path/path.dart' as p;
 
 import '../support.dart';
@@ -67,6 +68,50 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
     skip: Platform.isWindows,
   );
+
+  testWidgets('a save still on its way is not called saved, and does not move '
+      'the rest', (tester) async {
+    Future<Offset> show({required bool saving, String? problem}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WorkspaceStatusBar(
+              savedAt: 'today 14:05',
+              saving: saving,
+              fileProblem: problem,
+              backup: 'Download a copy',
+              summary: '8 players',
+              onBackups: () {},
+              workspaceStateFailed: false,
+              onRetryWorkspaceState: () {},
+            ),
+          ),
+        ),
+      );
+      return tester.getTopLeft(find.byKey(const ValueKey('status-backup')));
+    }
+
+    final saved = await show(saving: false);
+    expect(find.textContaining('Event saved'), findsOneWidget);
+    final saving = await show(saving: true);
+    // Kept for its width, but neither painted nor read out.
+    expect(
+      tester
+          .widget<Visibility>(
+            find.ancestor(
+              of: find.textContaining('Event saved'),
+              matching: find.byType(Visibility),
+            ),
+          )
+          .visible,
+      isFalse,
+    );
+    expect(find.text('Saving…'), findsOneWidget);
+    expect(saving, saved);
+    await show(saving: false, problem: 'Not saved');
+    expect(find.textContaining('Event saved'), findsNothing);
+    expect(find.text('Not saved'), findsOneWidget);
+  });
 
   testWidgets('New event like… only reads the event it copies from', (
     tester,

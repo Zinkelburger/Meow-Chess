@@ -53,6 +53,7 @@ class Workspace extends StatefulWidget {
     required this.onClose,
     required this.onTheme,
     this.onOpenCopy,
+    this.storage,
     this.ratingLookup,
     this.rosterLoader,
     this.announcementLoader,
@@ -66,6 +67,10 @@ class Workspace extends StatefulWidget {
 
   /// Carries on in a copy just saved, when the event's own file has gone.
   final ValueChanged<String>? onOpenCopy;
+
+  /// Tells when a save has reached the browser's storage or been refused;
+  /// null where saving is finished when it returns.
+  final Listenable? storage;
   final MemberLookup? ratingLookup;
   final Future<List<ImportRow>> Function(String)? rosterLoader;
 
@@ -827,7 +832,11 @@ class _WorkspaceState extends State<Workspace> {
                                                 widget.onOpenCopy?.call(copy);
                                               }
                                             },
-                                            child: const Text('Save a copy…'),
+                                            child: const Text(
+                                              kIsWeb
+                                                  ? 'Download a copy'
+                                                  : 'Save a copy…',
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -1119,7 +1128,11 @@ class _WorkspaceState extends State<Workspace> {
     final backedUp = _backedUp == null ? null : historyTime(_backedUp!);
     // Rebuilt by itself for a print's progress or a failed draft write.
     return ListenableBuilder(
-      listenable: Listenable.merge([dock.printStatus, stateFailed]),
+      listenable: Listenable.merge([
+        dock.printStatus,
+        stateFailed,
+        ?widget.storage,
+      ]),
       builder: (context, _) => statusLine(e, saved, move, backedUp),
     );
   }
@@ -1137,10 +1150,12 @@ class _WorkspaceState extends State<Workspace> {
       // A history move saves too, so this is the newest audit, not the
       // time of the version the event is on.
       savedAt: saved == null ? null : historyTime(saved),
+      saving: !c.repository.stored,
       fileProblem: switch (c.fileProblem) {
         null => null,
         EventFileProblem.moved => 'Event file moved or deleted',
         EventFileProblem.unreachable => 'Event file cannot be reached',
+        EventFileProblem.notStored => 'Not saved',
       },
       moved: _moved,
       moveBack: switch (move?.verb) {

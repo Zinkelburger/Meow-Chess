@@ -142,6 +142,8 @@ class _CheckedRepository implements EventRepository {
   @override
   EventFileProblem? checkFile() => inner.checkFile();
   @override
+  bool get stored => inner.stored;
+  @override
   void backup(String destination, {bool replaceExisting = false}) =>
       inner.backup(destination, replaceExisting: replaceExisting);
   @override

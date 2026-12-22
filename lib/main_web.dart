@@ -15,12 +15,13 @@ import 'application/diagnostics.dart';
 import 'application/event_template.dart';
 import 'application/failures.dart';
 import 'application/tournament_controller.dart';
+import 'application/tournament_controller_core.dart' show backupFileStem;
 import 'domain/model.dart';
 import 'domain/trf_read.dart';
 import 'infrastructure/browser_download.dart';
+import 'infrastructure/browser_library.dart';
 import 'infrastructure/fide_cli.dart' show decodeTrf;
 import 'infrastructure/proxy_client.dart';
-import 'infrastructure/save_location.dart' show fileStem;
 import 'infrastructure/sqlite_event_repository.dart';
 import 'infrastructure/sqlite_platform_web.dart';
 import 'ui/brand.dart';
@@ -126,26 +127,6 @@ class _OtherTabOpen extends StatelessWidget {
   );
 }
 
-/// One event kept in the browser: its database in the IndexedDB file system,
-/// and the name and last change shown on the start screen.
-class StoredEvent {
-  const StoredEvent(this.path, this.name, this.changed);
-  final String path, name;
-  final DateTime changed;
-
-  Map<String, Object> toJson() => {
-    'path': path,
-    'name': name,
-    'changed': changed.toIso8601String(),
-  };
-
-  static StoredEvent fromJson(Map<String, dynamic> json) => StoredEvent(
-    json['path'] as String,
-    json['name'] as String,
-    DateTime.parse(json['changed'] as String),
-  );
-}
-
 class MeowWebApp extends StatefulWidget {
   const MeowWebApp({super.key});
   @override
@@ -169,23 +150,12 @@ class _MeowWebAppState extends State<MeowWebApp> {
   @override
   void initState() {
     super.initState();
-    try {
-      if (readEventFile(_library) case final bytes?) {
-        events = [
-          for (final json in jsonDecode(utf8.decode(bytes)) as List)
-            StoredEvent.fromJson(json as Map<String, dynamic>),
-        ].where((e) => eventFileExists(e.path)).toList();
-      }
-    } catch (cause, stack) {
-      Diagnostics.record(
-        'read event list',
-        'failed',
-        error: cause,
-        stack: stack,
-      );
+    if (_readLibrary()) {
       error =
-          'The list of events in this browser could not be read. Upload a downloaded copy to continue.';
+          'The list of events in this browser was damaged. It has been rebuilt from the events themselves.';
+      _saveLibrary();
     }
+    webStorage.addListener(_storageChanged);
     try {
       if (readEventFile(_settings) case final bytes?) {
         light = jsonDecode(utf8.decode(bytes))['theme'] != 'dark';
@@ -195,6 +165,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
 
   @override
   void dispose() {
+    webStorage.removeListener(_storageChanged);
     newName.dispose();
     _closeRetiring();
     controller?.dispose();
@@ -213,8 +184,31 @@ class _MeowWebAppState extends State<MeowWebApp> {
     }
   }
 
+  /// A save has been stored or refused, or the browser has answered about
+  /// keeping the events: the open event says so, and the start screen too.
+  void _storageChanged() {
+    controller?.checkFile();
+    final now = (webStorageRefusing, webStorageKept);
+    if (mounted && (now != _storage || controller == null)) {
+      setState(() => _storage = now);
+    }
+  }
+
+  (bool, bool?) _storage = (false, webStorageKept);
+
+  /// Lists every event in this browser as it is now; true when the saved
+  /// list was damaged.
+  bool _readLibrary() {
+    final read = browserLibrary(
+      readEventFile(_library),
+      paths: storedEventPaths(),
+      describe: SqliteEventRepository.summary,
+    );
+    events = read.events;
+    return read.damaged;
+  }
+
   void _saveLibrary() {
-    events.sort((a, b) => b.changed.compareTo(a.changed));
     try {
       writeEventFile(
         _library,
@@ -230,12 +224,25 @@ class _MeowWebAppState extends State<MeowWebApp> {
     }
   }
 
-  /// Records [path] as changed now, under the event's current name.
-  void _touch(String path, String name) {
-    events = [
-      StoredEvent(path, name, DateTime.now()),
-      ...events.where((e) => e.path != path),
-    ];
+  /// Lists [path] with what it holds now, and where it came from if it was
+  /// just brought in.
+  void _touch(String path, {String? uploadedFrom}) {
+    _readLibrary();
+    if (uploadedFrom != null) {
+      events = [
+        for (final e in events)
+          e.path == path
+              ? StoredEvent(
+                  e.path,
+                  e.name,
+                  changed: e.changed,
+                  uploadedFrom: uploadedFrom,
+                  uploadedAt: DateTime.now(),
+                  summary: e.summary,
+                )
+              : e,
+      ];
+    }
     _saveLibrary();
   }
 
@@ -258,7 +265,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
   }
 
   /// Opens a stored event; false (with [error] set) when it cannot be read.
-  bool open(String filename) {
+  bool open(String filename, {String? uploadedFrom}) {
     TournamentController? next;
     try {
       // Reopening an event just closed, before its views unmounted.
@@ -266,15 +273,14 @@ class _MeowWebAppState extends State<MeowWebApp> {
         _closeRetiring();
       }
       next = TournamentController(SqliteEventRepository(filename));
-      final event = next.event;
-      if (event == null) {
+      if (next.event == null) {
         throw const FormatException('This file has no Meow-Chess event.');
       }
       _retire(controller);
       controller = next;
       path = filename;
       error = null;
-      _touch(filename, event.name);
+      _touch(filename, uploadedFrom: uploadedFrom);
       if (mounted) setState(() {});
       return true;
     } catch (e, stack) {
@@ -286,8 +292,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
   }
 
   void close() {
-    final closing = path, event = controller?.event;
-    if (closing != null && event != null) _touch(closing, event.name);
+    if (path case final closing?) _touch(closing);
     _retire(controller);
     setState(() {
       controller = null;
@@ -317,6 +322,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
     }
     fresh.dispose();
     open(target);
+    unawaited(keepWebStorage());
   }
 
   /// The new event's name, entered below the start screen actions.
@@ -398,6 +404,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
       templating = false;
       templatePath = null;
       open(target);
+      unawaited(keepWebStorage());
     } catch (e, stack) {
       Diagnostics.record('create event', 'failed', error: e, stack: stack);
       _deleteDatabase(target);
@@ -418,7 +425,11 @@ class _MeowWebAppState extends State<MeowWebApp> {
       final target = _newPath();
       writeEventFile(target, _withoutWal(await file.readAsBytes()));
       if (!mounted) return;
-      if (!open(target)) _deleteDatabase(target);
+      if (open(target, uploadedFrom: file.name)) {
+        unawaited(keepWebStorage());
+      } else {
+        _deleteDatabase(target);
+      }
     } catch (e, stack) {
       Diagnostics.record('upload event', 'failed', error: e, stack: stack);
       if (mounted) _notify('Could not upload this event. ${plainMessage(e)}');
@@ -499,7 +510,12 @@ class _MeowWebAppState extends State<MeowWebApp> {
           repository.close();
         }
       }
-      downloadFile('${fileStem(stored.name)}.meow', bytes);
+      final revision = stored.summary?.revision;
+      downloadFile(
+        '${backupFileStem(stored.name)}'
+        '${revision == null ? '' : '-r$revision'}.meow',
+        bytes,
+      );
     } catch (e, stack) {
       Diagnostics.record('download event', 'failed', error: e, stack: stack);
       showFailure(context, 'Could not download this event. ${plainMessage(e)}');
@@ -527,16 +543,6 @@ class _MeowWebAppState extends State<MeowWebApp> {
     if (context != null && context.mounted) showFailure(context, message);
   }
 
-  static String _changed(DateTime t) {
-    final now = DateTime.now();
-    final clock =
-        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-    if (t.year == now.year && t.month == now.month && t.day == now.day) {
-      return 'Changed today $clock';
-    }
-    return 'Changed ${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
-  }
-
   @override
   Widget build(BuildContext context) => MaterialApp(
     navigatorKey: navigator,
@@ -556,6 +562,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
             key: ValueKey(path),
             controller: controller!,
             path: 'Saved in this browser',
+            storage: webStorage,
             onClose: close,
             onTheme: toggleTheme,
           )
@@ -708,9 +715,21 @@ class _MeowWebAppState extends State<MeowWebApp> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Events are saved in this browser as you work, and nowhere else. Download a copy after each round to keep it safe; a copy also opens in the Meow-Chess desktop app.',
+                    'Events are saved in this browser as you work, and nowhere else. Download a copy after each round to keep it safe; a copy also opens in the Meow-Chess desktop app.'
+                    '${webStorageKept == false ? ' This browser may delete them by itself when it is short of space.' : ''}',
                     style: muted,
                   ),
+                  if (webStorageRefusing)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        'This browser is out of space for events. Changes are only in this tab until there is room: keep it open, download a copy of the events marked “Not stored yet”, and delete events you no longer need.',
+                        key: const ValueKey('storage-refused'),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   if (events.isEmpty) Text('None yet.', style: muted),
                   for (final stored in events)
@@ -721,8 +740,8 @@ class _MeowWebAppState extends State<MeowWebApp> {
                               key: ValueKey('confirm-delete-${stored.path}'),
                               leading: const Icon(Icons.delete_outline),
                               title: Text('Delete ${stored.name}?'),
-                              subtitle: const Text(
-                                'This removes the event from this browser. Download a copy first if you may need it again.',
+                              subtitle: Text(
+                                '${stored.describe(DateTime.now())} · Download a copy first if you may need it again.',
                               ),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -748,7 +767,13 @@ class _MeowWebAppState extends State<MeowWebApp> {
                           : ListTile(
                               leading: const Icon(Icons.description_outlined),
                               title: Text(stored.name),
-                              subtitle: Text(_changed(stored.changed)),
+                              subtitle: Text(
+                                [
+                                  if (eventFileRefused(stored.path))
+                                    'Not stored yet',
+                                  stored.describe(DateTime.now()),
+                                ].join(' · '),
+                              ),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [

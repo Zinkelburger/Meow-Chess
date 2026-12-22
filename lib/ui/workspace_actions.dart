@@ -1,6 +1,7 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import '../application/tournament_controller.dart';
+import '../application/tournament_controller_core.dart' show backupFileStem;
 import '../application/diagnostics.dart';
 import '../infrastructure/save_location.dart';
 import '../infrastructure/event_save.dart';
@@ -48,7 +49,8 @@ class WorkspaceActions {
     String? destination;
     try {
       final location = await chooseSaveLocation(
-        suggestedName: 'event-r${c.event!.revision}.meow',
+        suggestedName:
+            '${backupFileStem(c.event!.name)}-r${c.event!.revision}.meow',
       );
       if (location == null) return null;
       destination = location.path;

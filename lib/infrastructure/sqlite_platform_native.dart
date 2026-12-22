@@ -116,8 +116,10 @@ bool eventFolderReachable(String path) {
   }
 }
 
-/// Nothing to do: SQLite's own sync has already put each commit on disk.
-void eventStorageChanged() {}
+/// SQLite's own sync has put each commit on disk before a save returns, and
+/// a refused write fails the save itself.
+bool eventFileStored(String path) => true;
+bool eventFileRefused(String path) => false;
 
 /// History snapshots are stored zlib-compressed.
 List<int> zlibEncode(List<int> bytes) => zlib.encode(bytes);

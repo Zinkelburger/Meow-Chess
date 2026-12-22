@@ -1,30 +1,65 @@
 import 'dart:async';
 import 'dart:js_interop';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sqlite3/wasm.dart';
 import 'package:web/web.dart' as web;
 
 import '../application/diagnostics.dart';
+import 'browser_files.dart';
+import 'indexed_db_files.dart';
 
-/// The browser's SQLite: sqlite3.wasm (served beside the app) over a file
-/// system kept in IndexedDB, so events survive closing the tab. Loaded once
-/// by [initializeWebStorage] before the app starts.
+/// The browser's SQLite: sqlite3.wasm (served beside the app) over files
+/// kept in IndexedDB, so events survive closing the tab. Loaded once by
+/// [initializeWebStorage] before the app starts.
 late final WasmSqlite3 _sqlite3;
-late final IndexedDbFileSystem _files;
+late final BrowserFileSystem _files;
 
 CommonSqlite3 get sqlite3 => _sqlite3;
 
+/// Told whenever a change has been stored, or refused, and when the browser
+/// answers whether it will keep the events ([webStorageKept]).
+final webStorage = WebStorageChanges._();
+
+class WebStorageChanges extends ChangeNotifier {
+  WebStorageChanges._();
+  void _changed() => notifyListeners();
+}
+
+/// Whether the browser has promised not to delete the events by itself when
+/// it runs short of space. Null until it has answered.
+bool? webStorageKept;
+
 Future<void> initializeWebStorage() async {
   _sqlite3 = await WasmSqlite3.loadFromUrl(Uri.base.resolve('sqlite3.wasm'));
-  _files = await IndexedDbFileSystem.open(dbName: 'meow-chess');
+  final store = await IndexedDbFiles.open('meow-chess');
+  _files = BrowserFileSystem(
+    store,
+    files: await store.readAll(),
+    onChanged: webStorage._changed,
+  );
   _sqlite3.registerVirtualFileSystem(_files, makeDefault: true);
-  // Ask the browser not to evict the events under storage pressure. It may
-  // refuse; events are still kept, only without that promise.
   try {
-    await web.window.navigator.storage.persist().toDart;
+    webStorageKept =
+        (await web.window.navigator.storage.persisted().toDart).toDart;
+  } catch (_) {
+    // An old browser; asking below records it.
+  }
+  // Not waited for: Firefox asks the user first.
+  unawaited(keepWebStorage());
+}
+
+/// Asks the browser not to delete the events when it is short of space. It
+/// may refuse at first and agree once the site has been used more, so this
+/// is asked again when an event is made or brought in.
+Future<void> keepWebStorage() async {
+  if (webStorageKept ?? false) return;
+  try {
+    webStorageKept =
+        (await web.window.navigator.storage.persist().toDart).toDart;
   } catch (error, stack) {
+    webStorageKept = false;
     Diagnostics.record(
       'request persistent storage',
       'failed; the browser may evict events',
@@ -32,35 +67,33 @@ Future<void> initializeWebStorage() async {
       stack: stack,
     );
   }
+  webStorage._changed();
 }
 
-/// Waits until every change so far is written to IndexedDB. The file system
-/// writes in batches and one wait covers only the batch in progress, so a
-/// second wait covers the changes queued behind it.
-Future<void> flushWebStorage() async {
-  await _files.flush();
-  await _files.flush();
-}
+/// Tries to store whatever is waiting and waits for the browser's answer.
+/// True when everything is stored.
+Future<bool> flushWebStorage() => _files.flush();
 
-var _unwritten = 0;
+/// Whether a change has not been stored yet, or was refused: closing the
+/// tab now would lose it.
+bool get webStoragePending => !_files.allStored;
 
-/// Whether a saved change has not reached IndexedDB yet. SQLite's file system
-/// in the browser answers at once and writes just afterwards, so for a few
-/// milliseconds after each save closing the tab could lose it.
-bool get webStoragePending => _unwritten > 0;
+/// Whether the browser is refusing to store anything.
+bool get webStorageRefusing => _files.anyRefused;
 
-/// Called after every save: starts writing it to IndexedDB now and keeps
-/// [webStoragePending] true until it is there.
-void eventStorageChanged() {
-  _unwritten++;
-  unawaited(
-    flushWebStorage()
-        .catchError((Object _) {
-          // The next save retries; the browser reports a full quota itself.
-        })
-        .whenComplete(() => _unwritten--),
-  );
-}
+/// Whether every save to the event at [path] is stored. SQLite answers at
+/// once in the browser and the change is stored just afterwards.
+bool eventFileStored(String path) => _files.isStored(path);
+
+/// Whether the browser refused to store the last changes to [path]. They
+/// are kept in this tab and tried again.
+bool eventFileRefused(String path) => _files.refusal(path) != null;
+
+/// Every event kept in this browser, listed on the start screen or not.
+List<String> storedEventPaths() => [
+  for (final path in _files.paths)
+    if (path.startsWith('/events/') && path.endsWith('.meow')) path,
+];
 
 bool eventFileExists(String path) => _files.xAccess(path, 0) != 0;
 
@@ -74,8 +107,7 @@ String? resolveEventPath(String path) => eventFileExists(path) ? path : null;
 
 bool sameEventFile(String a, String b) => a == b;
 
-/// Stored events cannot be moved from under the app; clearing site data
-/// removes them, which a later save reports.
+/// Stored events cannot be moved from under the app.
 String? eventFileIdentity(String path) =>
     eventFileExists(path) ? 'stored' : null;
 

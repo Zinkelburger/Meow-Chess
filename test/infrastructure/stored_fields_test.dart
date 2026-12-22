@@ -2,8 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/domain/model.dart';
-import 'package:meow_chess/domain/prizes.dart';
-import 'package:meow_chess/domain/section_settings.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 
 /// Every key an event file stores, by class, under the file format version

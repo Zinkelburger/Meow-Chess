@@ -10,6 +10,19 @@ import '../domain/model.dart';
 import 'publish_file.dart';
 import 'sqlite_platform.dart';
 
+/// An event at a glance, read without decoding the whole of it.
+typedef EventSummary = ({
+  String name,
+  int revision,
+  int players,
+
+  /// The latest round paired in any section.
+  int rounds,
+
+  /// When it was last saved, as History writes it.
+  String? lastSaved,
+});
+
 /// One owned connection per event. Foreign keys and FULL synchronous commits
 /// protect acknowledged results; snapshots are produced by SQLite, never raw WAL copies.
 class SqliteEventRepository implements EventRepository {
@@ -278,12 +291,16 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
   EventFileProblem? checkFile() {
     if (_closed || _path == ':memory:') return null;
     if (_unreachable) return EventFileProblem.unreachable;
+    if (eventFileRefused(_path)) return EventFileProblem.notStored;
     final now = eventFileIdentity(_path);
     if (now != null && now == _identity) return null;
     return now == null && !eventFolderReachable(_path)
         ? EventFileProblem.unreachable
         : EventFileProblem.moved;
   }
+
+  @override
+  bool get stored => _path == ':memory:' || eventFileStored(_path);
 
   /// The repository that has [path] open in this process, if one does.
   static SqliteEventRepository? _ownerOf(String path) {
@@ -323,6 +340,32 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       throw _openFailure(error, created: false) ?? error;
     } finally {
       db.close();
+    }
+  }
+
+  /// What the event at [path] is and when it was last saved, read as [peek]
+  /// reads: nothing is changed. Null when there is no event in it.
+  static EventSummary? summary(String path) {
+    if (path == ':memory:' || !eventFileExists(path)) return null;
+    final owner = _ownerOf(path);
+    final db = owner?._db ?? openEventForReading(path);
+    try {
+      final event = db
+          .select("SELECT revision, json_extract(data, '\$.name') FROM event")
+          .firstOrNull;
+      if (event == null) return null;
+      Object? one(String sql) => db.select(sql).firstOrNull?.values.first;
+      return (
+        name: event.values[1] as String,
+        revision: event.values[0] as int,
+        players: one('SELECT COUNT(*) FROM player') as int,
+        rounds: (one('SELECT MAX(number) FROM round') ?? 0) as int,
+        lastSaved:
+            one('SELECT timestamp FROM audit ORDER BY id DESC LIMIT 1')
+                as String?,
+      );
+    } finally {
+      if (owner == null) db.close();
     }
   }
 
@@ -760,7 +803,6 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       _known = saved;
       _unreachable = false;
       _checkpoint();
-      eventStorageChanged();
       return saved;
     } on SqliteException catch (error) {
       if (!_deviceGone(error)) rethrow;
@@ -916,7 +958,6 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       throw const EventFileUnreachable();
     }
     _checkpoint();
-    eventStorageChanged();
   }
 
   /// Publishes a verified, independently openable snapshot at [destination].
@@ -1155,7 +1196,6 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
     _checkpoint();
     _db.close();
     _owners.remove(this);
-    eventStorageChanged();
   }
 }
 

@@ -179,6 +179,12 @@ class TournamentControllerCore extends ChangeNotifier
       'The drive or folder holding this event can no longer be reached, so '
           'changes are not being saved. Reconnect it and reopen the event, or '
           'save a copy somewhere else and carry on in the copy.',
+    EventFileProblem.notStored =>
+      'This browser has not stored the latest changes, usually because it is '
+          'out of space. They are only in this tab: download a copy now and '
+          'keep the tab open. They are tried again every few seconds, so '
+          'they will be stored once there is room. Deleting events you no '
+          'longer need from the start screen makes room.',
   };
 
   /// Looks whether the event file is still where it was opened, and tells

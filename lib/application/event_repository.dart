@@ -9,6 +9,10 @@ enum EventFileProblem {
 
   /// The drive or folder holding it cannot be reached, so nothing saves.
   unreachable,
+
+  /// The browser refused to store the last changes, usually for want of
+  /// space. They are in this tab only, and are tried again by themselves.
+  notStored,
 }
 
 /// A change that could not be saved because the event file's drive or folder
@@ -58,6 +62,11 @@ abstract interface class EventRepository {
   /// Whether the event's file is still where it was opened, checked now.
   /// Null while it is.
   EventFileProblem? checkFile();
+
+  /// Whether the last save is where it is kept. A file on disk always is
+  /// once saving returns; a browser stores it a moment later, or refuses
+  /// ([EventFileProblem.notStored]), so until then it is not called saved.
+  bool get stored;
 
   /// [replaceExisting] is reserved for user-confirmed native Save dialogs.
   /// When the event's own file can no longer be read, the copy holds the

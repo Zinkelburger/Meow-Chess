@@ -311,6 +311,7 @@ class WorkspaceStatusBar extends StatelessWidget {
     this.moveBack,
     this.onMoveBack,
     this.fileProblem,
+    this.saving = false,
     this.printing,
     this.printingNow = false,
     super.key,
@@ -319,6 +320,10 @@ class WorkspaceStatusBar extends StatelessWidget {
   /// Set when the event's file has gone from where it was opened: shown in
   /// place of "Event saved", which would no longer be true.
   final String? fileProblem;
+
+  /// While the last change is still on its way to where it is kept, as in
+  /// the browser: "Event saved" would not be true yet.
+  final bool saving;
 
   /// A direct print's progress, such as "Sending to Club printer…", read
   /// out as it changes; null when there is nothing to say.
@@ -369,21 +374,46 @@ class WorkspaceStatusBar extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              fileProblem == null ? Icons.check : Icons.warning_amber,
+              fileProblem != null
+                  ? Icons.warning_amber
+                  : saving
+                  ? Icons.hourglass_empty
+                  : Icons.check,
               size: 14,
               color: fileProblem == null
                   ? colors.onSurfaceVariant
                   : colors.error,
             ),
             const SizedBox(width: 4),
-            Text(
-              fileProblem ??
-                  (savedAt == null ? 'Event saved' : 'Event saved $savedAt'),
-              key: const ValueKey('status-saved'),
-              style: fileProblem == null
-                  ? style
-                  : style.copyWith(color: colors.error),
-            ),
+            if (fileProblem != null)
+              Text(
+                fileProblem!,
+                key: const ValueKey('status-saved'),
+                style: style.copyWith(color: colors.error),
+              )
+            else
+              // "Saving…" takes the room of the words that replace it.
+              Stack(
+                children: [
+                  Visibility(
+                    visible: !saving,
+                    maintainSize: true,
+                    maintainAnimation: true,
+                    maintainState: true,
+                    child: Text(
+                      savedAt == null ? 'Event saved' : 'Event saved $savedAt',
+                      key: const ValueKey('status-saved'),
+                      style: style,
+                    ),
+                  ),
+                  if (saving)
+                    Text(
+                      'Saving…',
+                      key: const ValueKey('status-saving'),
+                      style: style,
+                    ),
+                ],
+              ),
             ExcludeSemantics(child: Text('  ·  ', style: style)),
             TextButton(
               key: const ValueKey('status-backup'),
