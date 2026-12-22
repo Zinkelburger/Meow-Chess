@@ -11,10 +11,13 @@ import '../domain/pairing.dart';
 import '../domain/prizes.dart';
 import '../domain/knockout.dart';
 import '../domain/ladder.dart';
+import '../domain/round_facts.dart';
 import '../domain/scheveningen.dart';
 import '../domain/standings.dart';
 import '../domain/team_standings.dart';
 import '../domain/us_chess.dart';
+
+export '../domain/round_facts.dart';
 
 enum ReportKind {
   packet,
@@ -25,37 +28,6 @@ enum ReportKind {
   sections,
   prizes,
   conditions,
-}
-
-/// A game as one player sat at it: the color they played, their opponent
-/// at that board, and the half-points their side took from it.
-typedef Seat = ({Game game, bool white, String opponent, int points});
-
-/// Where [playerId] sat in [round], legs in order. A bughouse partner plays
-/// the match's second board with the other color, facing the other partner
-/// (bughouse.dart), and takes the partnership's result.
-List<Seat> roundSeats(Round round, String playerId) {
-  Seat? seat(Game g) {
-    final o = g.outcome;
-    if (g.white == playerId) {
-      return (game: g, white: true, opponent: g.black, points: o.whiteScore);
-    }
-    if (g.black == playerId) {
-      return (game: g, white: false, opponent: g.white, points: o.blackScore);
-    }
-    if (g.whitePartner == playerId) {
-      final opponent = g.blackPartner.isEmpty ? g.black : g.blackPartner;
-      return (game: g, white: false, opponent: opponent, points: o.whiteScore);
-    }
-    if (g.blackPartner == playerId) {
-      final opponent = g.whitePartner.isEmpty ? g.white : g.whitePartner;
-      return (game: g, white: true, opponent: opponent, points: o.blackScore);
-    }
-    return null;
-  }
-
-  return [for (final g in round.games) ?seat(g)]
-    ..sort((a, b) => a.game.leg.compareTo(b.game.leg));
 }
 
 /// The section [round] belongs to in [event], when it is one of its posted
@@ -100,17 +72,6 @@ String crosstableCell(
       })
       .join('/');
 }
-
-/// A bye of [points] half-points as US Chess crosstables print it: B a
-/// full-point bye, H a half-point bye, U zero (unpaired), with dashes where
-/// an opponent number would be. A full-point bye is worth the whole round:
-/// two half-points, or four in a double-game round, where anything less is
-/// a part bye. The screen and the printed reports share this mark.
-String byeMark(int points, {bool doubleGames = false}) => points <= 0
-    ? 'U---'
-    : points >= (doubleGames ? 4 : 2)
-    ? 'B---'
-    : 'H---';
 
 /// The small marks in a wall chart box: whom the player met, as a pairing
 /// number (with F/X for a forfeit, ? while unresolved) or the kind of bye,
@@ -175,37 +136,6 @@ Map<int, Round> wallChartScheduledRounds(Event event, Section section) {
 /// printed row or misalign a text column.
 String reportName(String name) => name.replaceAll(RegExp(r'\s+'), ' ').trim();
 
-/// Rule 28O: the wall chart shows a player's cumulative score after each
-/// round, in half-points per posted round of [section], in order. A
-/// bughouse partner takes the partnership's result ([roundSeats]), and a
-/// re-entry that carries an earlier entry's better score (28S5) shows it
-/// from the round the entries merged, as the standings count it.
-/// [carries] is `reentryCarries(event, section)`, for a caller totalling
-/// every player of the section.
-List<int> cumulativeScores(
-  Event event,
-  Section section,
-  String playerId, {
-  Map<String, ReentryCarry>? carries,
-}) {
-  final carry = (carries ?? reentryCarries(event, section))[playerId];
-  final totals = <int>[];
-  var total = 0;
-  for (final round in section.rounds) {
-    for (final bye in round.byes.where((b) => b.player == playerId)) {
-      total += bye.points;
-    }
-    for (final seat in roundSeats(round, playerId)) {
-      total += seat.points;
-    }
-    final carried = carry != null && round.number >= carry.through
-        ? carry.carried - carry.own
-        : 0;
-    totals.add(total + carried);
-  }
-  return totals;
-}
-
 /// Rule 28O: `NEW` for a player with no rating and no US Chess ID, `UNR`
 /// for any other unrated player.
 String wallChartRating(Player player) => player.rating != 0
@@ -233,6 +163,23 @@ List<int> wallChartRounds(Section s) {
   ];
 }
 
+/// A chart row for each player who has left [s] after playing in it, with
+/// the points scored there and no place.
+List<Standing> _departedRows(Event e, Section s) => [
+  for (final id in departedPlayers(e, s))
+    Standing(e.player(id), cumulativeScores(e, s, id).lastOrNull ?? 0, 0, 0, 0),
+];
+
+/// The name in a chart row, saying where a departed player went.
+String _chartName(Event e, Section s, Standing row, {required bool wall}) {
+  final p = row.player, name = reportName(p.name);
+  if (!s.players.contains(p.id)) {
+    final now = e.sectionOf(p.id);
+    return '$name (${now == null ? 'left the section' : 'moved to ${reportName(now.name)}'})';
+  }
+  return wall && p.withdrawn ? '$name (withdrawn)' : name;
+}
+
 String crosstable(
   Event e, {
   bool asciiOnly = false,
@@ -243,20 +190,20 @@ String crosstable(
   for (final s in e.sections.where(
     (s) => s.players.isNotEmpty && (sectionId == null || s.id == sectionId),
   )) {
-    final numbers = {for (final (i, id) in s.players.indexed) id: i + 1};
+    final numbers = chartNumbers(e, s);
     // A ladder reads top down: # is the place, not a pairing number.
-    final rows = s.format == Format.ladder || wall
-        ? (standings(e, s)..sort(
-            (a, b) => numbers[a.player.id]!.compareTo(numbers[b.player.id]!),
-          ))
-        : standings(e, s);
+    final rows = standings(e, s);
+    if (s.format == Format.ladder || wall) {
+      rows.sort(
+        (a, b) => numbers[a.player.id]!.compareTo(numbers[b.player.id]!),
+      );
+    }
+    rows.addAll(_departedRows(e, s));
     final columns = wall
         ? wallChartRounds(s)
         : [for (final r in s.rounds) r.number];
     final nameWidth = rows.fold(12, (int n, Standing r) {
-      final width =
-          reportName(r.player.name).length +
-          (wall && r.player.withdrawn ? ' (withdrawn)'.length : 0);
+      final width = _chartName(e, s, r, wall: wall).length;
       return width > n ? width : n;
     });
     // Rule 28O: each cell is the result, then the score so far.
@@ -283,9 +230,7 @@ String crosstable(
           })
           .map((cell) => cell.padRight(cellWidth))
           .join(' ');
-      final name = wall && row.player.withdrawn
-          ? '${reportName(row.player.name)} (withdrawn)'
-          : reportName(row.player.name);
+      final name = _chartName(e, s, row, wall: wall);
       lines.add(
         '${numbers[id].toString().padLeft(3)}  ${name.padRight(nameWidth)}  ${wallChartRating(row.player).padLeft(4)}  ${scoreText(row.points).padLeft(4)}  $cells',
       );
@@ -484,6 +429,7 @@ String standingsCsv(Event e, {String? sectionId}) {
   final methods = sections.isEmpty
       ? const <TiebreakMethod>[]
       : standingsTiebreaks(e, sections.first);
+  final numbers = {for (final s in sections) s.id: pairingNumbers(e, s)};
   return Csv(addBom: true).encode([
     [
       'Section',
@@ -497,7 +443,7 @@ String standingsCsv(Event e, {String? sectionId}) {
       for (final row in standings(e, s))
         [
           _safe(s.name),
-          s.players.indexOf(row.player.id) + 1,
+          numbers[s.id]![row.player.id],
           _safe(reportName(row.player.name)),
           row.player.rating,
           scoreText(row.points),
@@ -599,7 +545,7 @@ List<Standing> reportStandings(
                 r.player.effectivePrizeRating < ceiling),
       )
       .toList();
-  return rankStandings(rows, tiebreaks: event.useTiebreaks);
+  return rankStandings(rows, tiebreaks: ranksByTiebreaks(event, section));
 }
 
 /// Fixed player numbers stay readable even after the standings order changes.
@@ -609,9 +555,7 @@ List<pw.Widget> _roundRobinPairingGrid(
   Section section,
   List<Round> rounds,
 ) {
-  final numbers = {
-    for (final (index, id) in section.players.indexed) id: index + 1,
-  };
+  final numbers = pairingNumbers(event, section);
   // Seven single games fit across, so an eight-player round robin is one
   // table; a double game splits its box and needs the wider columns.
   final perTable = section.doubleGames ? 5 : 7;
@@ -825,9 +769,12 @@ Future<Uint8List> reportPdf(
         pw.TableHelper.fromTextArray(
           headers: ['#', 'Player', 'Rating', 'US Chess ID'],
           data: [
-            for (final (i, id) in s.players.indexed)
+            for (final MapEntry(key: id, value: number) in pairingNumbers(
+              source,
+              scope,
+            ).entries)
               [
-                '${i + 1}',
+                '$number',
                 '${reportName(source.player(id).name)}'
                     '${source.player(id).withdrawn ? ' (withdrawn)' : ''}',
                 source.player(id).rating == 0
@@ -1024,9 +971,7 @@ Future<Uint8List> reportPdf(
         [
           for (final r in table)
             [
-              table.where((x) => x.rank == r.rank).length > 1
-                  ? 'T-${r.rank}'
-                  : '${r.rank}',
+              r.place,
               reportName(r.player.name),
               r.player.rating == 0 ? 'UNR' : '${r.player.rating}',
               _halves(r.points),
@@ -1037,7 +982,7 @@ Future<Uint8List> reportPdf(
       widgets.add(
         pw.Text(
           'Tie-breaks (rule 34B): ${[for (final (i, m) in methods.indexed) '${i + 1}. ${m.label} (${m.rule})'].join(', ')}. '
-          '${e.useTiebreaks ? 'Equal values on every method remain tied.' : 'Places are shared on points; the values are shown for reference.'}',
+          '${ranksByTiebreaks(e, s) ? 'Equal values on every method remain tied.' : 'Places are shared on points; the values are shown for reference.'}',
           style: const pw.TextStyle(fontSize: 9),
         ),
       );
@@ -1100,9 +1045,10 @@ Future<Uint8List> reportPdf(
       // large in the middle, as a TD would pencil it in; the last box is the
       // total and Pos is filled once the section is complete.
       title('Wall chart');
-      final numbers = {for (final (i, id) in s.players.indexed) id: i + 1};
+      final numbers = chartNumbers(e, s);
       final rows = [
         ...table,
+        if (ceiling == 0) ..._departedRows(e, s),
       ]..sort((a, b) => numbers[a.player.id]!.compareTo(numbers[b.player.id]!));
       final columns = wallChartRounds(s);
       final scheduled = wallChartScheduledRounds(e, s);
@@ -1207,7 +1153,7 @@ Future<Uint8List> reportPdf(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         pw.Text(
-                          reportName(row.player.name),
+                          _chartName(e, s, row, wall: false),
                           style: const pw.TextStyle(fontSize: 11),
                         ),
                         small(
@@ -1220,8 +1166,8 @@ Future<Uint8List> reportPdf(
                   for (final n in columns) box(row, n),
                   pw.Center(
                     child: pw.Text(
-                      complete ? '${row.rank}' : '',
-                      style: const pw.TextStyle(fontSize: 12),
+                      complete && row.rank > 0 ? row.place : '',
+                      style: const pw.TextStyle(fontSize: 10.5),
                     ),
                   ),
                 ],
@@ -1248,11 +1194,12 @@ Future<Uint8List> reportPdf(
     if (kind == ReportKind.crosstable) {
       title('Crosstable');
       matchScore();
-      final numbers = {for (final (i, id) in s.players.indexed) id: i + 1};
+      final numbers = chartNumbers(e, s);
+      final rows = [...table, if (ceiling == 0) ..._departedRows(e, s)];
       // Rule 28O: result on the first line, score so far on the second.
       final carries = reentryCarries(e, s);
       final totals = {
-        for (final row in table)
+        for (final row in rows)
           row.player.id: cumulativeScores(
             e,
             s,
@@ -1263,10 +1210,10 @@ Future<Uint8List> reportPdf(
       grid(
         ['#', 'Player', 'Rtg', 'Pts', for (final r in s.rounds) 'R${r.number}'],
         [
-          for (final row in table)
+          for (final row in rows)
             [
               '${numbers[row.player.id]}',
-              reportName(row.player.name),
+              _chartName(e, s, row, wall: false),
               wallChartRating(row.player),
               _halves(row.points),
               for (final (i, r) in s.rounds.indexed)

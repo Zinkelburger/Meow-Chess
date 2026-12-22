@@ -25,9 +25,11 @@ import '../infrastructure/remembered_printing.dart';
 import '../infrastructure/swisssys_export.dart';
 import 'dialogs.dart' show FieldSpec, showFailure;
 import 'drafts.dart';
-import 'side_panel.dart';
+import 'player_format.dart' show halves;
+import 'result_format.dart' show pointsText;
 import 'section_panel.dart' show hasRoundsField;
 import 'select.dart';
+import 'side_panel.dart';
 import 'theme.dart' show noChipAnimation;
 import 'workspace_status.dart' show showUndoNotice;
 
@@ -1850,14 +1852,18 @@ class _LookupPanelState extends State<LookupPanel> {
     final q = query.text.trim().toLowerCase();
     if (q.isEmpty) return const [];
     final words = q.split(RegExp(r'\s+'));
+    final number = q.startsWith('#') ? int.tryParse(q.substring(1)) : null;
+    final numbered = {
+      if (number != null)
+        for (final s in e.sections)
+          for (final MapEntry(:key, :value) in pairingNumbers(e, s).entries)
+            if (value == number) key,
+    };
     return e.players
         .where(
           (p) =>
               p.memberId == q ||
-              (q.startsWith('#') &&
-                  e.sectionOf(p.id) != null &&
-                  int.tryParse(q.substring(1)) ==
-                      e.sectionOf(p.id)!.players.indexOf(p.id) + 1) ||
+              numbered.contains(p.id) ||
               words.every((w) => p.name.toLowerCase().contains(w)),
         )
         .toList();
@@ -1872,42 +1878,33 @@ class _LookupPanelState extends State<LookupPanel> {
     return rounds.firstOrNull;
   }
 
-  String ratingScore(Event e, Section s, Player p) {
-    final points =
-        standings(e, s).where((r) => r.player.id == p.id).firstOrNull?.points ??
-        0;
-    return points.isOdd
-        ? '${points ~/ 2 == 0 ? '' : points ~/ 2}½'
-        : '${points ~/ 2}';
-  }
+  String score(Event e, Section s, Player p) => halves(
+    standings(e, s).where((r) => r.player.id == p.id).firstOrNull?.points ?? 0,
+  );
 
   /// This round for [p]: board and opponent, a bye, or why neither.
   (String, String?) answer(Event e, Player p) {
     final s = e.sectionOf(p.id);
     if (p.withdrawn) return ('Withdrawn', s?.name);
     if (s == null) return ('Not in a section yet', null);
-    final r = s.rounds.lastOrNull;
+    final r = currentRound(s, p.id);
     if (r == null) return ('Not paired yet', s.name);
     final bye = r.byes.where((b) => b.player == p.id).firstOrNull;
     final where = '${s.name} · round ${r.number}';
     if (bye != null) {
       return (
-        'Bye this round · ${bye.points == 2
-            ? '1 point'
-            : bye.points == 1
-            ? '½ point'
-            : 'no points'}',
+        'Bye this round · ${bye.points == 0 ? 'no points' : pointsText(bye.points)}',
         where,
       );
     }
-    final g = r.games
-        .where((g) => g.white == p.id || g.black == p.id)
-        .firstOrNull;
-    if (g == null) return ('Not paired this round', where);
-    final white = g.white == p.id;
-    final opponent = e.player(white ? g.black : g.white);
+    final seats = roundSeats(r, p.id);
+    if (seats.isEmpty) return ('Not paired this round', where);
+    // A double game is two seats at one board, the colors swapped.
+    final colors = seats
+        .map((x) => x.white ? 'White' : 'Black')
+        .join(', then ');
     return (
-      'Board ${g.board} · ${white ? 'White' : 'Black'} vs ${opponent.name}',
+      'Board ${seats.first.game.board} · $colors vs ${e.player(seats.first.opponent).name}',
       where,
     );
   }
@@ -1915,6 +1912,9 @@ class _LookupPanelState extends State<LookupPanel> {
   @override
   Widget build(BuildContext context) {
     final e = widget.controller.event!, colors = Theme.of(context).colorScheme;
+    // Quads as Pairings shows them, whose schedule stands before its rounds
+    // are posted.
+    final shown = widget.controller.pairingEvent;
     final found = matches(e);
     return SidePanel(
       key: const ValueKey('lookup-panel'),
@@ -1952,7 +1952,7 @@ class _LookupPanelState extends State<LookupPanel> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Builder(
                 builder: (context) {
-                  final (main, where) = answer(e, p);
+                  final (main, where) = answer(shown, p);
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1969,11 +1969,11 @@ class _LookupPanelState extends State<LookupPanel> {
                       ),
                       if (e.sectionOf(p.id) case final section?) ...[
                         Text(
-                          'Pairing #${section.players.indexOf(p.id) + 1} · Score ${ratingScore(e, section, p)}',
+                          'Pairing #${pairingNumbers(e, section)[p.id]} · Score ${score(e, section, p)}',
                         ),
                         if (nextBye(section, p) case final round?)
                           Text(
-                            'Round $round bye: ${p.byes[round] == 1 ? '½' : p.byes[round]! ~/ 2} point${p.byes[round] == 2 ? '' : 's'}',
+                            'Round $round bye: ${p.byes[round] == 0 ? 'no points' : pointsText(p.byes[round]!)}',
                           ),
                       ],
                       const SizedBox(height: 4),

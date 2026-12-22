@@ -146,8 +146,8 @@ void main() {
     expect([
       for (final row in table) row.player.id,
     ], isNot(orderedEquals(section.players)));
-    for (final (i, row) in table.indexed) {
-      expect(cell('rank', row.player.id, '${i + 1}'), findsOneWidget);
+    for (final row in table) {
+      expect(cell('rank', row.player.id, row.place), findsOneWidget);
     }
     // Rank is left of #, and both keep their meaning under a search.
     expect(
@@ -160,7 +160,7 @@ void main() {
       e.player(last).name,
     );
     await tester.pumpAndSettle();
-    expect(cell('rank', last, '${table.length}'), findsOneWidget);
+    expect(cell('rank', last, table.last.place), findsOneWidget);
     expect(
       cell('number', last, '${section.players.indexOf(last) + 1}'),
       findsOneWidget,

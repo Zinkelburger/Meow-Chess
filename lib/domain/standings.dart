@@ -14,6 +14,7 @@ class Standing {
     this.sonneborn,
     this.played, {
     this.rank = 0,
+    this.tied = false,
     this.tiebreaks = const [],
   });
   final Player player;
@@ -23,17 +24,24 @@ class Standing {
   /// that print them; the ranking itself uses [tiebreaks].
   final int points, buchholz, sonneborn, played, rank;
 
+  /// Another row shares [rank].
+  final bool tied;
+
+  /// The place as every list shows it: `3`, or `T-3` when it is shared.
+  String get place => tied ? 'T-$rank' : '$rank';
+
   /// Rule 34: the posted tie-break methods, in order, with this row's value
   /// for each. Empty when the row was built without them.
   final List<TiebreakValue> tiebreaks;
 
-  Standing withRank(int rank) => Standing(
+  Standing withRank(int rank, {bool tied = false}) => Standing(
     player,
     points,
     buchholz,
     sonneborn,
     played,
     rank: rank,
+    tied: tied,
     tiebreaks: tiebreaks,
   );
 
@@ -48,6 +56,12 @@ List<TiebreakMethod> standingsTiebreaks(Event event, Section section) =>
     section.fideRated
     ? fideSectionTiebreaks(event, section)
     : sectionTiebreaks(event, pairingFormat(section));
+
+/// Whether [section]'s places are decided by the tie-breaks: when the event
+/// ranks by them, and always in a FIDE-rated section (C.07 2.1). Otherwise
+/// players equal on points share a place, whatever order they are listed in.
+bool ranksByTiebreaks(Event event, Section section) =>
+    event.useTiebreaks || section.fideRated;
 
 /// Whether two adjacent rows share a place: equal points and, when
 /// [tiebreaks] rank, equal on every posted method.
@@ -64,33 +78,33 @@ bool sharePlace(Standing a, Standing b, {required bool tiebreaks}) {
 /// Number sorted [rows] 1, 2, 2, 4 … sharing a place per [sharePlace].
 List<Standing> rankStandings(List<Standing> rows, {required bool tiebreaks}) {
   final ranked = <Standing>[];
+  bool shared(int i) =>
+      i > 0 &&
+      i < rows.length &&
+      sharePlace(rows[i], rows[i - 1], tiebreaks: tiebreaks);
   var rank = 1;
   for (var i = 0; i < rows.length; i++) {
-    if (i > 0 && !sharePlace(rows[i], rows[i - 1], tiebreaks: tiebreaks)) {
-      rank = i + 1;
-    }
-    ranked.add(rows[i].withRank(rank));
+    if (!shared(i)) rank = i + 1;
+    ranked.add(rows[i].withRank(rank, tied: shared(i) || shared(i + 1)));
   }
   return ranked;
 }
 
-/// Points first, then the posted rule 34 tie-breaks in order when the event
-/// ranks by them (or when pairing asks). Forfeits and byes contribute
-/// points, never fictional opponents; the tie-break adjustments for
-/// unplayed games are rule 34E1's and 34E3's.
+/// Points first, then the posted rule 34 tie-breaks in order. The rows are
+/// always listed in that order, so an indivisible prize goes to the first
+/// eligible one (rule 34A); whether equal scores also share a place is
+/// [ranksByTiebreaks]'s answer (or when pairing asks, never). Forfeits and
+/// byes contribute points, never fictional opponents; the tie-break
+/// adjustments for unplayed games are rule 34E1's and 34E3's.
 ///
 /// [tiebreaks] replaces the posted methods, for a caller that needs other
 /// values per player (team tie-breaks total the counting players' values,
 /// Scholastic Regulations 12.3.3); rows then rank by those methods.
-///
-/// [byTiebreaks] orders tied rows by the tie-breaks even when the event
-/// shares places, as an indivisible prize needs (rule 34A).
 List<Standing> standings(
   Event event,
   Section section, {
   bool forPairing = false,
   bool forPrizes = false,
-  bool byTiebreaks = false,
   List<TiebreakMethod>? tiebreaks,
 }) {
   final excluded = <String>{};
@@ -190,15 +204,19 @@ List<Standing> standings(
       tiebreaks: values[id]!,
     );
   }).toList();
-  // C.07 2.1: FIDE ranks tied participants by the announced tie-breaks.
-  final ranked = event.useTiebreaks || forPairing || section.fideRated;
-  final ordered = ranked || byTiebreaks;
+  // Partners level on everything stay together, under the first of the two.
+  final pairName = <String, String>{
+    for (final pair in section.partners)
+      for (final id in pair)
+        id: ([for (final x in pair) event.player(x).name]..sort()).first,
+  };
+  String listed(Standing r) => pairName[r.player.id] ?? r.player.name;
   rows.sort((a, b) {
     for (final c in [
       b.points.compareTo(a.points),
-      if (ordered)
-        for (var i = 0; i < methods.length; i++)
-          b.tiebreaks[i].value.compareTo(a.tiebreaks[i].value),
+      for (var i = 0; i < methods.length; i++)
+        b.tiebreaks[i].value.compareTo(a.tiebreaks[i].value),
+      if (pairName.isNotEmpty) listed(a).compareTo(listed(b)),
       a.player.name.compareTo(b.player.name),
       a.player.id.compareTo(b.player.id),
     ]) {
@@ -206,5 +224,8 @@ List<Standing> standings(
     }
     return 0;
   });
-  return rankStandings(rows, tiebreaks: ranked);
+  return rankStandings(
+    rows,
+    tiebreaks: forPairing || ranksByTiebreaks(event, section),
+  );
 }

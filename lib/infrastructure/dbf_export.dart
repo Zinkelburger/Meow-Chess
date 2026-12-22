@@ -12,6 +12,7 @@ import '../domain/model.dart';
 import '../domain/us_chess.dart';
 import 'publish_file.dart';
 import '../domain/pairing.dart';
+import '../domain/round_facts.dart';
 
 class DbfField {
   const DbfField(this.name, this.width, {this.type = 'C'});
@@ -335,9 +336,9 @@ _Report _build(Event e) {
   final candidates = <_Reported>[];
   for (final s in rated) {
     final mine = cells[s.id] ?? const {}, awards = byes[s.id] ?? const {};
-    // Current players in roster order, then those who played here and left.
+    // Current players by pairing number, then those who played here and left.
     final entries = [
-      ...s.players,
+      ...pairingNumbers(e, s).keys,
       for (final id in {...mine.keys, ...awards.keys})
         if (!s.players.contains(id) && players.containsKey(id)) id,
     ];

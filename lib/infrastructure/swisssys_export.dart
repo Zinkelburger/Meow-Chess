@@ -27,6 +27,7 @@ import 'package:path/path.dart' as p;
 
 import '../domain/fixed_schedule.dart';
 import '../domain/model.dart';
+import '../domain/round_facts.dart';
 import '../domain/us_chess.dart';
 import 'artifact_file.dart';
 import 'reports.dart';
@@ -87,16 +88,8 @@ Uint8List swissSysSection(Event e, Section s, {int? round}) {
 
   // Anyone who played here and has since left the section still needs a
   // row, because their opponents' results point at it.
-  final ids = [...s.players];
-  for (final r in rounds.values) {
-    for (final id in [
-      for (final g in r.games) ...[g.white, g.black],
-      for (final b in r.byes) b.player,
-    ]) {
-      if (!ids.contains(id)) ids.add(id);
-    }
-  }
-  final numbers = {for (final (i, id) in ids.indexed) id: i + 1};
+  final numbers = chartNumbers(e, s.copy(rounds: rounds.values.toList()));
+  final ids = [...numbers.keys];
   final fullBye = s.doubleGames ? 4 : 2;
 
   final results = <String, List<_Result>>{

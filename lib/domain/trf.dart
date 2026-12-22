@@ -4,7 +4,7 @@ import 'model.dart';
 import 'us_chess.dart';
 import 'fide_tiebreaks.dart';
 import 'fixed_schedule.dart';
-import 'standings.dart' show rankStandings, standings;
+import 'standings.dart' show rankStandings, ranksByTiebreaks, standings;
 
 /// FIDE's Tournament Report File, version 2026 (TRF26): the file FIDE rates
 /// from and the data-exchange format pairing engines read.
@@ -404,8 +404,10 @@ String writeTrf(
       for (final row in standings(event, section))
         if (t.rankOf.containsKey(row.player.id)) row,
     ];
-    final ranked = event.useTiebreaks || section.fideRated;
-    for (final row in rankStandings(rows, tiebreaks: ranked)) {
+    for (final row in rankStandings(
+      rows,
+      tiebreaks: ranksByTiebreaks(event, section),
+    )) {
       place[row.player.id] = row.rank;
     }
   } else {

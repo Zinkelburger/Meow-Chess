@@ -5,9 +5,9 @@ import '../domain/eligibility.dart';
 import '../domain/fide.dart';
 import '../domain/model.dart';
 import '../domain/pairing.dart';
+import '../domain/round_facts.dart';
 import '../domain/standings.dart';
 import '../domain/us_chess.dart' show compareNames;
-import '../infrastructure/reports.dart' show Seat, roundSeats;
 import 'player_format.dart';
 import 'result_format.dart';
 
@@ -150,19 +150,6 @@ bool playerMatches(Player p, String query) {
       p.team.toLowerCase().contains(q);
 }
 
-/// Each player's pairing number in [s]: their place on the section's list,
-/// which is what the pairing engine, the wall chart and the printed player
-/// list number them by. A FIDE-rated Swiss numbers by its FIDE pairing order
-/// instead (C.04.2). Results, sorting and searching never change it.
-Map<String, int> pairingNumbers(Event e, Section s) => {
-  for (final (i, id)
-      in (s.fideRated && pairingFormat(s) == Format.swiss
-              ? [for (final p in fidePairingOrder(e, s)) p.id]
-              : s.players)
-          .indexed)
-    id: i + 1,
-};
-
 /// The order the crosstable lists a section's players in. Rating order is
 /// the default before and after play starts, so a row stays where the
 /// director last saw it whatever the scores do; the Rank column gives the
@@ -203,7 +190,7 @@ class RosterLayout {
     required this.groups,
     required this.tables,
     required this.numbers,
-    required this.ranks,
+    required this.places,
     required this.order,
     required this.setApart,
     required this.cellGames,
@@ -220,8 +207,12 @@ class RosterLayout {
   /// Each paired section's standings, by player.
   final Map<String, Map<String, Standing>> tables;
 
-  /// Pairing numbers and places, over whole sections whatever is listed.
-  final Map<String, int> numbers, ranks;
+  /// Pairing numbers over whole sections, whatever is listed.
+  final Map<String, int> numbers;
+
+  /// Places as the printed standings give them ([Standing.place]), over
+  /// whole sections: players level on what ranks them share one.
+  final Map<String, String> places;
 
   /// Players in on-screen order, for arrow-key movement.
   final List<Player> order;
@@ -286,8 +277,12 @@ RosterLayout layoutRoster(
   final rankedSection = e.sections
       .where((s) => s.rounds.isNotEmpty && viewed(s))
       .firstOrNull;
-  final tiebreakColumns = started && e.useTiebreaks && rankedSection != null
-      ? standingsTiebreaks(e, rankedSection)
+  // A FIDE-rated section ranks by its tie-breaks whatever the event does.
+  final byTiebreaks = e.sections
+      .where((s) => s.rounds.isNotEmpty && viewed(s) && ranksByTiebreaks(e, s))
+      .firstOrNull;
+  final tiebreakColumns = started && byTiebreaks != null
+      ? standingsTiebreaks(e, byTiebreaks)
       : const <TiebreakMethod>[];
   // Rule 30B: a round-robin player who withdrew before half their games
   // leaves the prize standings.
@@ -309,7 +304,7 @@ RosterLayout layoutRoster(
           forPrizes: prizeStandings && prizeSection && hasFixedSchedule(s),
         ),
   };
-  final numbers = <String, int>{}, ranks = <String, int>{};
+  final numbers = <String, int>{}, places = <String, String>{};
   final setApart = <String, int>{};
   // While a result is entered each row keeps its place on the frozen list;
   // a row not on it goes first. Ties keep the order the rows came in.
@@ -335,9 +330,11 @@ RosterLayout layoutRoster(
     // the order held during result entry shows of it.
     final numbered = pairingNumbers(e, s);
     numbers.addAll(numbered);
+    final listing = <String, int>{};
     if (table != null) {
-      for (final (i, id) in table.keys.indexed) {
-        ranks[id] = i + 1;
+      for (final (i, row) in table.values.indexed) {
+        listing[row.player.id] = i;
+        places[row.player.id] = row.place;
       }
     }
     if (standingsOnly) {
@@ -345,7 +342,7 @@ RosterLayout layoutRoster(
       // Standings order is the order every report ranks in. A section
       // nobody has a place in yet is listed by rating, and so are the
       // players left out of the prize standings, who go last.
-      int place(Player p) => ranks[p.id] ?? s.players.length + 1;
+      int place(Player p) => listing[p.id] ?? s.players.length;
       final by = switch (order) {
         CrosstableOrder.rating => byRating,
         CrosstableOrder.standings => (Player a, Player b) {
@@ -407,7 +404,7 @@ RosterLayout layoutRoster(
     groups: groups,
     tables: tables,
     numbers: numbers,
-    ranks: ranks,
+    places: places,
     order: [for (final g in groups) ...g.$2],
     setApart: setApart,
     cellGames: {
@@ -449,7 +446,7 @@ bool scoresAsWhite(Game game, String playerId) =>
 /// aligned.
 abstract final class RosterColumns {
   static const check = 40.0,
-      rank = 40.0,
+      rank = 44.0,
       number = 28.0,
       name = 200.0,
       rating = 64.0,

@@ -34,7 +34,7 @@ Future<void> mountPlayers(
 }
 
 void main() {
-  testWidgets('tied standings have one sequential number column per section', (
+  testWidgets('tied players share a place on screen as they do on paper', (
     tester,
   ) async {
     final c = fixture();
@@ -49,8 +49,8 @@ void main() {
     expect(find.text('#'), findsOneWidget);
     expect(find.text('BH'), findsNothing);
     expect(find.text('SB'), findsNothing);
-    // Tied players still occupy positions 1–4 within each quad.
-    expect(find.text('T-1'), findsNothing);
+    // Everyone drew, and the event shares places: T-1, as on paper.
+    expect(find.text('T-1'), findsNWidgets(8));
     for (final section in c.event!.sections) {
       for (final (i, id) in section.players.indexed) {
         expect(

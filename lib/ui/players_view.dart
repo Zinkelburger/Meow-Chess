@@ -45,7 +45,7 @@ import 'formats/knockout_view.dart';
 import 'team_standings_view.dart';
 import 'workspace_status.dart' show showUndoNotice;
 
-export 'players_view_model.dart' show pairingNumbers;
+export '../domain/round_facts.dart' show pairingNumbers;
 
 part 'players_view_widgets.dart';
 
@@ -1013,7 +1013,7 @@ class _PlayersViewState extends State<PlayersView> {
               p,
               s,
               s == null ? null : layout.tables[s.id]?[p.id],
-              rank: '${layout.ranks[p.id] ?? ''}',
+              rank: layout.places[p.id] ?? '',
             ),
           ],
         // Scholastic team awards: the Teams table under the individuals.

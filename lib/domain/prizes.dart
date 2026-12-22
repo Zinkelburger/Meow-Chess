@@ -708,8 +708,9 @@ const _maxCarveOuts = 4096;
 /// standings, except that a knockout places by its bracket, a ladder by its
 /// positions, and a bughouse partnership competes as one.
 List<_Entrant> _competitors(Event event, Section section) {
-  // Trophies go by tie-breaks even when equal scores share a place (34A).
-  final rows = standings(event, section, forPrizes: true, byTiebreaks: true);
+  // In tie-break order even when equal scores share a place, since a trophy
+  // goes to one player (34A).
+  final rows = standings(event, section, forPrizes: true);
   final byId = {for (final row in rows) row.player.id: row};
   switch (section.format) {
     case Format.knockout:

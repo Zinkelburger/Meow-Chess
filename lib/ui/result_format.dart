@@ -1,10 +1,10 @@
 import '../domain/model.dart';
 import '../domain/reentry.dart';
-import '../infrastructure/reports.dart' show cumulativeScores;
+import '../domain/round_facts.dart';
 import 'player_format.dart';
 
 // The crosstable's bye mark: one rule for the screen and the reports.
-export '../infrastructure/reports.dart' show byeMark;
+export '../domain/round_facts.dart' show byeMark;
 
 /// What one player's score box shows for a game: 1, 0, ½, or blank, and
 /// the US Chess letters for unplayed games: X won by forfeit, F forfeited.

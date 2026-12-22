@@ -1057,7 +1057,8 @@ class _WorkspaceState extends State<Workspace> {
     }
     final board = scoreboard ??= Scoreboard(
       source: c,
-      event: () => c.event,
+      // Quads show their schedule before its rounds are posted.
+      event: () => c.event == null ? null : c.pairingEvent,
       settings: ScoreboardSettings.fromJson(
         c.workspaceState.readMap('scoreboard'),
       ),

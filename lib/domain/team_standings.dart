@@ -255,10 +255,7 @@ List<TeamStanding> teamStandings(
   // section's tie-breaks, and Rollins places follow the same order (31A1:
   // "the normal rules and announced tie-breaks"), whether or not the event
   // shows its standings ranked by tie-breaks.
-  final rows = rankStandings(
-    standings(event, section, byTiebreaks: true),
-    tiebreaks: true,
-  );
+  final rows = rankStandings(standings(event, section), tiebreaks: true);
   final field = rows.length;
   final values = {
     for (final r in standings(event, section, tiebreaks: teamTiebreakMethods))

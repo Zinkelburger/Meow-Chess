@@ -1397,26 +1397,7 @@ class TournamentTools {
                   for (final m in standingsTiebreaks(event, s))
                     {'code': m.code, 'label': m.label, 'rule': m.rule},
                 ],
-                'rows': [
-                  for (final row in standings(event, s))
-                    {
-                      'playerId': row.player.id,
-                      'name': row.player.name,
-                      'points': row.points,
-                      'rank': row.rank,
-                      'tiebreaks': [
-                        for (final t in row.tiebreaks)
-                          {
-                            'code': t.code,
-                            'value': t.value,
-                            'unit': t.method.unit.name,
-                            'number': t.number,
-                            'text': t.text,
-                          },
-                      ],
-                      'played': row.played,
-                    },
-                ],
+                'rows': _standingRows(event, s),
                 // Scholastic team awards (10.2, 12.3.3, 31A1).
                 if (TeamAwards.tryOf(s) case final awards?)
                   'teams': {
@@ -1736,3 +1717,30 @@ Json toolFailure(Object error) => {
     {'type': 'text', 'text': plainMessage(error)},
   ],
 };
+
+/// A section's standings as every list in the app gives them.
+List<Json> _standingRows(Event event, Section s) {
+  final numbers = pairingNumbers(event, s);
+  return [
+    for (final row in standings(event, s))
+      {
+        'playerId': row.player.id,
+        'pairingNumber': numbers[row.player.id],
+        'name': row.player.name,
+        'points': row.points,
+        'rank': row.rank,
+        'place': row.place,
+        'tiebreaks': [
+          for (final t in row.tiebreaks)
+            {
+              'code': t.code,
+              'value': t.value,
+              'unit': t.method.unit.name,
+              'number': t.number,
+              'text': t.text,
+            },
+        ],
+        'played': row.played,
+      },
+  ];
+}

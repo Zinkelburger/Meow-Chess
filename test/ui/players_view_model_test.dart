@@ -278,7 +278,7 @@ void main() {
         expect(layout.started, isFalse);
         expect(layout.rounds, 0);
         expect(layout.cellGames, isEmpty);
-        expect(layout.ranks, isEmpty);
+        expect(layout.places, isEmpty);
         expect(layout.numbers, containsPair('d', 4));
         expect(layout.numbers, containsPair('q1', 1));
       },
@@ -405,8 +405,8 @@ void main() {
         expect(layout.groups.single.$1!.id, 'open');
         // The rows stay in rating order; Rank is the place.
         expect(idsOf(layout.order), ['a', 'b', 'c', 'd']);
-        expect(layout.ranks['b'], 1);
-        expect(layout.ranks['a'], 4);
+        expect(layout.places['b'], '1');
+        expect(layout.places['a'], '4');
         expect(layout.tables['open']!['b']!.points, 2);
         expect(layout.rounds, 3);
         expect([for (final g in layout.cellGames['a']!) g.id], ['g1', 'g4']);
@@ -559,7 +559,7 @@ void main() {
         entryOrder: const ['d', 'c', 'b', 'a'],
       );
       expect(idsOf(layout.order), ['d', 'c', 'b', 'a']);
-      expect(layout.ranks['b'], 1);
+      expect(layout.places['b'], '1');
     });
 
     test(
@@ -685,7 +685,7 @@ void main() {
       // Rank, number, name, three rounds, points, two tie-breaks, margin.
       expect(
         columns(standingsOnly: true, started: true, rounds: 3).width,
-        40 + 28 + 160 + 120 + 40 + 112 + 28,
+        44 + 28 + 160 + 120 + 40 + 112 + 28,
       );
       // FIDE only: the FIDE ID and rating, no US Chess columns.
       expect(
