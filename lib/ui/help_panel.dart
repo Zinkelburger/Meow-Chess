@@ -1,5 +1,6 @@
 import 'dart:convert';
 import '../infrastructure/artifact_save.dart';
+import '../infrastructure/scoreboard.dart' show openInBrowser;
 import 'package:flutter/material.dart';
 import '../infrastructure/diagnostic_log.dart';
 import '../application/diagnostics.dart';
@@ -123,6 +124,56 @@ const helpArticles = [
       (
         'Check a tournament, or simulate one',
         'The FIDE tools run from a terminal. meow_chess -check FILE.trf rebuilds the tournament in a TRF, pairs every round again with the FIDE Dutch engine, ranks the standings by the file\'s tie-breaks and lists every difference (--inputs DIR also saves what the engine read for each round). meow_chess -generate --output FILE simulates FIDE Swiss tournaments with results drawn from the FIDE rating table, with options for byes, forfeits, withdrawals, late entries, the Baku acceleration and the bye\'s value. meow_chess -pair FILE pairs the next round of a TRF. meow_chess -help lists every option.',
+      ),
+    ],
+  ),
+  HelpArticle(
+    'why',
+    'Why was I paired this way?',
+    'Playing down, playing up, the same color again, or a bye: what to tell a player who asks.',
+    [
+      (
+        'Look it up',
+        'Open the player’s card and the group named after the round, such as Round 3 pairing. It shows the score and the colors both players came in with, and anything the pairing recorded about either of them.',
+      ),
+      (
+        'Why am I playing down, or up?',
+        'Players meet others on the same score. When a score group has an odd number, or its players have already met each other, one of them plays an opponent from the next group: playing down for one, playing up for the other. The one who goes down is usually the lowest-rated of the group. Doing it once is ordinary, and no score is lost by it.',
+      ),
+      (
+        'Why do I have Black again?',
+        'The app first gives everyone as near the same number of Whites as Blacks as it can, and then alternates colors. When both players of a board are due the same color, one of them has to take the other. The player whose Whites and Blacks are more uneven gets the color they are due; if both are as uneven, the last round in which their colors differed is reversed; failing that the higher-ranked player gets it. The app changes the opponent for a better color only within small rating differences, so two Blacks in a row happen; three in a row are avoided whenever they can be, and Check event lists any.',
+      ),
+      (
+        'Why do I have the bye?',
+        'With an odd number of players one sits out for a full point: usually the lowest-rated of the lowest score group who has not already had a bye or a forfeit win.',
+      ),
+      (
+        'If the pairing really is wrong',
+        'Before the round starts, use Change pairings on the Pairings page: unpair the round, correct what was wrong and create pairings again, or edit the boards by hand.',
+      ),
+    ],
+  ),
+  HelpArticle(
+    'upload',
+    'Send the rating report to US Chess',
+    'Upload the three DBF files to the US Chess rating site, or type the results in there.',
+    [
+      (
+        'Make the files',
+        'On Export, work through what the US Chess report still needs, then choose Generate DBF files. It makes THEXPORT.DBF, TSEXPORT.DBF and TDEXPORT.DBF, which go together. Meow-Chess has not yet had a report accepted by the US Chess site, so read what the site shows before you pay.',
+      ),
+      (
+        'Upload them',
+        'Sign in to the US Chess rating site (MUIR) as the affiliate’s TD. Choose New Event and give it the three DBF files. Under Validation it lists anything it does not accept; correct that here and make the files again, or correct it there. Then go on to Submission and payment. Nothing is rated until that last step.',
+      ),
+      (
+        'If the upload is refused',
+        'Choose New Event, then Start Blank, and enter the sections, players and results from the printed crosstable. The rating is the same either way.',
+      ),
+      (
+        'Afterwards',
+        'Write the date and the reference number under Submission notes on Export, and keep the event file. Players’ memberships must cover the last day of the event: Check event lists any that have expired or were never checked.',
       ),
     ],
   ),
@@ -289,16 +340,23 @@ const helpArticles = [
   ),
 ];
 
+/// Where anyone can report a problem or ask a question.
+const issuesPage = 'https://github.com/Zinkelburger/Meow-Chess/issues';
+
 class HelpPanel extends StatefulWidget {
   const HelpPanel({
     required this.controller,
     required this.onClose,
     this.articleId,
+    this.open = openInBrowser,
     super.key,
   });
   final TournamentController controller;
   final VoidCallback onClose;
   final String? articleId;
+
+  /// Opens an address in the computer's browser; false when it could not.
+  final Future<bool> Function(Uri) open;
   @override
   State<HelpPanel> createState() => _HelpPanelState();
 }
@@ -377,6 +435,24 @@ class _HelpPanelState extends State<HelpPanel> {
             style: const TextStyle(fontSize: 12),
           ),
         if (logNotice != null) Text(logNotice!),
+        const SizedBox(height: 12),
+        const Text('Something wrong, or a question? Write to us here:'),
+        const SelectableText(issuesPage, style: TextStyle(fontSize: 12)),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('help-issues'),
+            onPressed: () async {
+              if (await widget.open(Uri.parse(issuesPage)) || !mounted) return;
+              setState(
+                () => logNotice =
+                    'No browser opened. Copy the address above into one.',
+              );
+            },
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: const Text('Report a problem'),
+          ),
+        ),
         const SizedBox(height: 12),
         TextField(
           key: const ValueKey('help-search'),

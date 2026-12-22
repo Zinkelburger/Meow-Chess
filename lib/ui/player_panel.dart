@@ -20,6 +20,7 @@ import 'member_identity_lookup.dart';
 import '../domain/member_observation.dart';
 import '../domain/rating_choice.dart';
 
+import 'pairing_reasons.dart';
 import 'player_actions.dart';
 import 'fide_list_panel.dart';
 import 'side_panel.dart';
@@ -103,6 +104,7 @@ class PlayerPanelState extends State<PlayerPanel> {
   /// Collapsible groups below the identity fields. Adding a player keeps
   /// the extras under one "More details" group so a walk-up stays quick.
   static const _groups = [
+    'pairing',
     'missed',
     'byes',
     'uschess',
@@ -1491,6 +1493,27 @@ class PlayerPanelState extends State<PlayerPanel> {
               for (final (r, points) in missed) 'R$r ${halves(points)}',
             ].join(', '),
           ),
+        if (s != null)
+          if (pairingReasons(e, s, p.id) case final why?)
+            group('pairing', 'Round ${why.round} pairing', [
+              if (why.facts.isNotEmpty)
+                Table(
+                  columnWidths: const {
+                    0: FlexColumnWidth(2),
+                    1: FlexColumnWidth(3),
+                  },
+                  children: [
+                    for (final (label, value) in why.facts)
+                      factRow(label, value),
+                  ],
+                ),
+              for (final line in why.reasons)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(line),
+                ),
+              const SizedBox(height: 8),
+            ], summary: why.summary),
         // Withdrawn players take zero-point byes; the pill already says so.
         if (open.isNotEmpty && !p.withdrawn)
           group('byes', 'Byes', [
