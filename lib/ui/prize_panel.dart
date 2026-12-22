@@ -91,7 +91,12 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
   }
 
   void editPrize(String id, Prize Function(Prize) edit) => apply(
-    (t) => t.copy(list: [for (final p in t.list) p.id == id ? edit(p) : p]),
+    (t) => t.copy(
+      list: [
+        for (final p in t.list)
+          p.id == id ? renumberedPrize(p, edit(p), t.list) : p,
+      ],
+    ),
   );
 
   /// Sections other than this one that have no prizes yet.
@@ -147,13 +152,12 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
   void addPrize() {
     final s = section;
     if (s == null) return;
-    final table = s.prizes;
-    final places = table.list.where((p) => p.kind == PrizeKind.place).length;
+    final added = Prize(id: widget.controller.newId());
     apply(
       (t) => t.copy(
         list: [
           ...t.list,
-          Prize(id: widget.controller.newId(), place: places + 1),
+          added.copy(place: nextPrizePlace(added, t.list)),
         ],
       ),
     );

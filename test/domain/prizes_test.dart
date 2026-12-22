@@ -359,6 +359,32 @@ void main() {
       expect(run(based(40, 400, 40)).payoutPercent, 100);
     });
 
+    test(
+      '32C4: the 50% minimum needs a fund above \$500, not \$500 itself',
+      () {
+        Event quarter(int fund) => fixture(
+          [for (var i = 0; i < 10; i++) ('$i', 2000, i == 0 ? 2 : 0)],
+          [place(1, fund)],
+          basedOn: 40,
+        );
+        expect(cash(run(quarter(500))), {'0': 125});
+        expect(cash(run(quarter(501))), {'0': 250});
+      },
+    );
+
+    test('32C4: house players are not entries the fund is based on', () {
+      final a = run(
+        fixture(
+          [for (var i = 0; i < 10; i++) ('$i', 2000, i == 0 ? 2 : 0)],
+          [place(1, 100)],
+          basedOn: 10,
+          tweak: (p) => p.id == '9' ? p.copy(house: true) : p,
+        ),
+      );
+      expect(a.entries, 9);
+      expect(cash(a), {'0': 90});
+    });
+
     test('32E: a guaranteed prize is never reduced', () {
       final e = fixture(
         [for (var i = 0; i < 30; i++) ('$i', 2000, i < 2 ? 4 - 2 * i : 0)],
@@ -474,6 +500,29 @@ void main() {
       // to players 5 and 7, the only A players, and the B players at 4.5
       // find nothing left.
       expect(cash(run(classPrizes)), {'1': 150, '2': 150, '5': 150, '7': 150});
+    });
+
+    test('33C: a player rated exactly the Under number is not under it', () {
+      final e = fixture(
+        [('at', 1600, 10), ('below', 1599, 8)],
+        [under('u1600', 1600, 100)],
+      );
+      expect(cash(run(e)), {'below': 100});
+    });
+
+    test('33B: a class takes the players on its own floor and top', () {
+      for (final (rating, wins) in [
+        (1399, false),
+        (1400, true),
+        (1599, true),
+        (1600, false),
+      ]) {
+        final e = fixture(
+          [('p', rating, 10)],
+          [classPrize('c', 1400, 1599, 100)],
+        );
+        expect(cash(run(e)), wins ? {'p': 100} : isEmpty, reason: '$rating');
+      }
     });
 
     test('33E: prizes by points go to every player at that score', () {
@@ -642,6 +691,90 @@ void main() {
         '4': ['u2000'],
       });
     });
+  });
+
+  group('the places of a prize table', () {
+    Prize prize(String id, PrizeKind kind, int place, {int max = 0}) =>
+        Prize(id: id, kind: kind, place: place, max: max);
+
+    test('a prize turned into a class prize is that class\'s next', () {
+      final list = [
+        prize('1', PrizeKind.place, 1),
+        prize('2', PrizeKind.place, 2),
+        prize('3', PrizeKind.place, 3),
+        prize('4', PrizeKind.place, 4),
+      ];
+      final first = renumberedPrize(
+        list[3],
+        list[3].copy(kind: PrizeKind.under, max: 2200),
+        list,
+      );
+      expect(first.place, 1);
+      final second = renumberedPrize(
+        list[2],
+        list[2].copy(kind: PrizeKind.under, max: 2200),
+        [...list.take(3), first],
+      );
+      expect(second.place, 2);
+      // Another class starts again at its own first.
+      final other = renumberedPrize(
+        list[1],
+        list[1].copy(kind: PrizeKind.under, max: 1800),
+        [...list.take(2), second, first],
+      );
+      expect(other.place, 1);
+    });
+
+    test('a place the director typed stands', () {
+      final p = prize('1', PrizeKind.under, 1, max: 2000);
+      expect(renumberedPrize(p, p.copy(place: 3), [p]).place, 3);
+      // Correcting the class of a 2nd prize leaves it 2nd.
+      final q = prize('2', PrizeKind.under, 2, max: 2000);
+      final first = prize('0', PrizeKind.under, 1, max: 1800);
+      expect(renumberedPrize(q, q.copy(max: 1800), [first, q]).place, 2);
+    });
+
+    test('the next place follows the highest in its own class', () {
+      final list = [
+        prize('1', PrizeKind.place, 1),
+        prize('2', PrizeKind.place, 2),
+        prize('3', PrizeKind.under, 1, max: 1800),
+      ];
+      expect(nextPrizePlace(prize('n', PrizeKind.place, 1), list), 3);
+      expect(
+        nextPrizePlace(prize('n', PrizeKind.under, 1, max: 1800), list),
+        2,
+      );
+      expect(
+        nextPrizePlace(prize('n', PrizeKind.under, 1, max: 1400), list),
+        1,
+      );
+    });
+  });
+
+  test('pools hold each prize once, a tie\'s prizes together', () {
+    final a = run(
+      fixture(
+        [('1', 2200, 8), ('2', 2200, 8), ('3', 1500, 6), ('4', 2200, 4)],
+        [place(1, 100), place(2, 60), place(3, 40), under('u', 1600, 20)],
+      ),
+    );
+    expect(
+      [
+        for (final pool in a.pools) {for (final l in pool) l.prize.id},
+      ],
+      [
+        {'p1', 'p2'},
+        {'p3'},
+        {'u'},
+      ],
+    );
+    // What the pools pay is what the players take, and no more.
+    int taken(PrizeLine l) => l.cash.values.fold(0, (a, b) => a + b);
+    expect(
+      a.pools.fold(0, (sum, pool) => sum + taken(pool.first)),
+      a.paidCents,
+    );
   });
 
   group('table parsing', () {

@@ -248,6 +248,25 @@ class Prize {
   }
 }
 
+/// The next place among the prizes of [p]'s kind and class in [others]: 1
+/// for the first of them.
+int nextPrizePlace(Prize p, Iterable<Prize> others) => others
+    .where((o) => o.id != p.id && o.group == p.group)
+    .fold(1, (next, o) => o.place >= next ? o.place + 1 : next);
+
+/// [after], an edit of [before], numbered within its own kind: 2nd place
+/// turned into a class prize is that class's 1st, not its 2nd. A place the
+/// director typed stands, and so does one nobody else in the new group has.
+Prize renumberedPrize(Prize before, Prize after, Iterable<Prize> others) {
+  if (after.place != before.place || after.group == before.group) return after;
+  final taken = others.any(
+    (o) => o.id != after.id && o.group == after.group && o.place == after.place,
+  );
+  return after.kind != before.kind || taken
+      ? after.copy(place: nextPrizePlace(after, others))
+      : after;
+}
+
 String _ordinal(int n) => n % 100 >= 11 && n % 100 <= 13
     ? '${n}th'
     : switch (n % 10) {
@@ -478,6 +497,12 @@ class PrizeLine {
   };
 }
 
+/// Whether any result of [section] is in. Until then everyone is level on
+/// nothing, and a list of who is winning what would name the whole field.
+bool prizePlayStarted(Section section) => section.rounds.any(
+  (r) => r.complete || r.games.any((g) => g.outcome.resolved),
+);
+
 /// What one player, or one bughouse partnership, takes home.
 class PlayerAward {
   PlayerAward(
@@ -548,6 +573,34 @@ class PrizeAllocation {
   final int payoutPercent;
 
   int get paidCents => awards.fold(0, (sum, a) => sum + a.cents);
+
+  /// The [lines] as the money is handed over, in announced order: the prizes
+  /// a tie pooled (32B2) together, since each sharer's amount is their share
+  /// of the whole pool, and every other prize alone.
+  List<List<PrizeLine>> get pools {
+    final byId = {for (final l in lines) l.prize.id: l};
+    final seen = <String>{};
+    return [
+      for (final first in lines)
+        if (seen.add(first.prize.id))
+          () {
+            final pool = {first.prize.id};
+            final queue = [first];
+            while (queue.isNotEmpty) {
+              for (final id in queue.removeLast().pooledWith) {
+                if (byId[id] case final other? when pool.add(id)) {
+                  queue.add(other);
+                }
+              }
+            }
+            seen.addAll(pool);
+            return [
+              for (final l in lines)
+                if (pool.contains(l.prize.id)) l,
+            ];
+          }(),
+    ];
+  }
 
   Json toJson() => {
     'entries': entries,

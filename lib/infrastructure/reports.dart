@@ -335,15 +335,21 @@ String prizeReport(Event e, {String? sectionId}) {
         ..add('');
       continue;
     }
+    final played = prizePlayStarted(s);
     for (final line in a.lines) {
       lines.add(
-        '${line.prize.title.padRight(24)} ${_prizeAmount(line).padLeft(16)}  ${_prizeOutcome(e, line)}',
+        '${line.prize.title.padRight(24)} ${_prizeAmount(line).padLeft(16)}  ${played ? _prizeOutcome(e, line) : ''}'
+            .trimRight(),
       );
-      if (line.trophyNote.isNotEmpty) {
+      if (played && line.trophyNote.isNotEmpty) {
         lines.add('${''.padRight(42)}${line.trophyNote}');
       }
     }
     lines.add('');
+    if (!played) {
+      lines.addAll(['No results yet.', '']);
+      continue;
+    }
     for (final w in a.awards) {
       lines.add(
         '${reportName(w.name).padRight(28)} ${scoreText(w.points).padLeft(4)}  '
@@ -671,6 +677,28 @@ List<pw.Widget> _roundRobinPairingGrid(
   ];
 }
 
+/// A table column as wide as its text, but no wider than [most], so one long
+/// cell cannot take the room the wrapping columns need.
+class _UpTo extends pw.TableColumnWidth {
+  const _UpTo(this.most);
+  final double most;
+
+  @override
+  pw.ColumnLayout layout(
+    pw.Widget child,
+    pw.Context context,
+    pw.BoxConstraints constraints,
+  ) => pw.ColumnLayout(
+    min(
+      const pw.IntrinsicColumnWidth()
+          .layout(child, context, constraints)
+          .width,
+      most,
+    ),
+    0,
+  );
+}
+
 Future<Uint8List> reportPdf(
   Event e,
   ReportKind kind, {
@@ -751,14 +779,34 @@ Future<Uint8List> reportPdf(
       }
     }
 
-    void grid(List<String> headers, List<List<String>> rows) => widgets.add(
+    // [flex] names the columns that wrap, sharing the width the others
+    // leave: figures and amounts keep a line of their own, up to [cap].
+    void grid(
+      List<String> headers,
+      List<List<String>> rows, {
+      Map<int, double> flex = const {},
+      double cap = 110,
+      double fontSize = 12,
+      double padding = 6,
+    }) => widgets.add(
       pw.TableHelper.fromTextArray(
         headers: headers,
         data: rows,
+        columnWidths: flex.isEmpty
+            ? null
+            : {
+                for (var i = 0; i < headers.length; i++)
+                  i: flex[i] == null
+                      ? _UpTo(cap)
+                      : pw.FlexColumnWidth(flex[i]!),
+              },
         // Read from a step away on the wall.
-        cellStyle: const pw.TextStyle(fontSize: 12),
-        headerStyle: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
-        cellPadding: const pw.EdgeInsets.all(6),
+        cellStyle: pw.TextStyle(fontSize: fontSize),
+        headerStyle: pw.TextStyle(
+          fontSize: fontSize,
+          fontWeight: pw.FontWeight.bold,
+        ),
+        cellPadding: pw.EdgeInsets.all(padding),
       ),
     );
     if (kind == ReportKind.sections) {
@@ -978,6 +1026,7 @@ Future<Uint8List> reportPdf(
               for (final m in methods) r.tiebreak(m)?.text ?? '',
             ],
         ],
+        flex: const {1: 1},
       );
       widgets.add(
         pw.Text(
@@ -1018,6 +1067,7 @@ Future<Uint8List> reportPdf(
                   v.text,
               ],
           ],
+          flex: const {1: 2, 2: 4},
         );
         widgets.add(
           pw.Text(
@@ -1196,6 +1246,7 @@ Future<Uint8List> reportPdf(
       matchScore();
       final numbers = chartNumbers(e, s);
       final rows = [...table, if (ceiling == 0) ..._departedRows(e, s)];
+      final games = s.rounds.length * (s.doubleGames ? 2 : 1);
       // Rule 28O: result on the first line, score so far on the second.
       final carries = reentryCarries(e, s);
       final totals = {
@@ -1221,6 +1272,23 @@ Future<Uint8List> reportPdf(
                     '${_halves(totals[row.player.id]![i])}',
             ],
         ],
+        // Smaller print for many rounds, so no figure is broken across lines.
+        flex: games > 20 ? const {} : const {1: 1},
+        cap: s.doubleGames ? 96 : 48,
+        fontSize: games > 14
+            ? 7
+            : games > 10
+            ? 8
+            : games > 6
+            ? 10
+            : 12,
+        padding: games > 14
+            ? 1
+            : games > 10
+            ? 2
+            : games > 6
+            ? 4
+            : 6,
       );
       widgets.add(
         pw.Text(
@@ -1236,6 +1304,8 @@ Future<Uint8List> reportPdf(
     if (kind == ReportKind.prizes) {
       final a = allocatePrizes(e, s);
       final teamPrizes = allocateTeamPrizes(e, s);
+      // Before the first result the whole field is level on nothing.
+      final played = prizePlayStarted(s);
       title(
         'Prizes · ${a.entries} entries'
         '${a.table.basedOn > 0 ? ' · based on ${a.table.basedOn}' : ''}'
@@ -1246,10 +1316,15 @@ Future<Uint8List> reportPdf(
           ['Team prize', 'Amount', 'Awarded to'],
           [
             for (final l in teamPrizes.lines)
-              [l.prize.title, _teamPrizeAmount(l), _teamPrizeOutcome(l)],
+              [
+                l.prize.title,
+                _teamPrizeAmount(l),
+                played ? _teamPrizeOutcome(l) : '',
+              ],
           ],
+          flex: const {0: 2, 2: 5},
         );
-        for (final x in teamPrizes.explanations) {
+        for (final x in played ? teamPrizes.explanations : const <String>[]) {
           widgets.add(
             pw.Bullet(text: x, style: const pw.TextStyle(fontSize: 10)),
           );
@@ -1273,12 +1348,24 @@ Future<Uint8List> reportPdf(
                 line.prize.title,
                 _prizeAmount(line),
                 [
-                  _prizeOutcome(e, line),
-                  if (line.trophyNote.isNotEmpty) line.trophyNote,
+                  if (played) _prizeOutcome(e, line),
+                  if (played && line.trophyNote.isNotEmpty) line.trophyNote,
                 ].join('\n'),
               ],
           ],
+          flex: const {0: 2, 2: 5},
         );
+      }
+      if (!a.table.isEmpty && !played) {
+        widgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 12),
+            child: pw.Text(
+              'No results yet; winners print here once play starts.',
+            ),
+          ),
+        );
+      } else if (!a.table.isEmpty) {
         widgets.add(
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 12, bottom: 6),
@@ -1300,6 +1387,7 @@ Future<Uint8List> reportPdf(
               ],
             ['Total', '', dollars(a.paidCents), ''],
           ],
+          flex: const {0: 3, 3: 2},
         );
         widgets.add(
           pw.Padding(

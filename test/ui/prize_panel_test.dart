@@ -98,6 +98,57 @@ void main() {
     expect(table().list, isEmpty);
   });
 
+  testWidgets('class prizes are numbered in their own class', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final c = fixture();
+    final section = c.event!.sections.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: meowTheme(Brightness.light),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 400,
+              child: PrizeTablePanel(
+                controller: c,
+                sectionId: section.id,
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    List<String> titles() => [
+      for (final p in c.event!.sections.first.prizes.list) p.title,
+    ];
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.byKey(const ValueKey('add-prize')));
+      await tester.pumpAndSettle();
+    }
+    expect(titles(), ['1st', '2nd', '3rd', '4th']);
+    // The last two become the first and second prize of a class.
+    for (final p in c.event!.sections.first.prizes.list.skip(2)) {
+      final id = p.id;
+      await chooseOption(
+        tester,
+        find.byKey(ValueKey('prize-kind-$id')),
+        'Under',
+      );
+      await tester.enterText(find.byKey(ValueKey('prize-max-$id')), '2200');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+    expect(titles(), ['1st', '2nd', '1st Under 2200', '2nd Under 2200']);
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
+  });
+
   testWidgets('a value typed into a prize field survives closing the panel', (
     tester,
   ) async {

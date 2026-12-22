@@ -66,7 +66,14 @@ class AwardRow {
   /// The tie-breaks did not separate the tied players (34A): the director
   /// decides by lot.
   final bool lot;
+
+  /// The same prize before anything is played: nobody holds it.
+  AwardRow get undecided =>
+      AwardRow(key: key, prize: prize, award: award, winner: '');
 }
+
+/// How many players sharing a prize are named while play goes on.
+const _sharersNamed = 8;
 
 /// [section]'s awards in announced order: team prizes, then individual.
 List<AwardRow> awardRows(Event event, Section section) {
@@ -94,41 +101,103 @@ List<AwardRow> awardRows(Event event, Section section) {
     );
   }
   final a = allocatePrizes(event, section);
+  if (!prizePlayStarted(section)) {
+    return [
+      ...rows.map((r) => r.undecided),
+      for (final l in a.lines)
+        AwardRow(
+          key: '${section.id}|${l.prize.id}|',
+          prize: l.prize.title,
+          award: _award(l.prize, l.paidCents),
+          winner: '',
+        ),
+    ];
+  }
   final awards = {for (final w in a.awards) w.player.id: w};
-  for (final l in a.lines) {
-    // A bughouse partnership wins as one and is named as a pair.
-    String name(String id) => l.names[id] ?? player(id);
-    final cash = l.cash.entries.toList();
-    final winner =
-        l.trophyWinner ??
-        (cash.length == 1 && l.pooledWith.isEmpty ? cash.single.key : null);
-    final shared = winner == null && cash.isNotEmpty;
-    final holder = awards[winner ?? (shared ? cash.first.key : null)];
-    // A knockout or a ladder places by the bracket or the ladder, not by
-    // points, so the row says the placing instead of a score.
-    final placing = holder?.placing ?? '';
-    rows.add(
-      AwardRow(
-        key: '${section.id}|${l.prize.id}|${winner ?? ''}',
-        prize: l.prize.title,
-        award: _award(l.prize, l.paidCents),
-        winner: winner != null
-            ? reportName(name(winner))
-            : shared
-            ? 'Shared: ${cash.map((c) => reportName(name(c.key))).join(', ')}'
-            : '',
-        points: placing.isEmpty ? holder?.points : null,
-        detail: [
-          if (placing.isNotEmpty) placing,
-          if (l.trophyNote.isNotEmpty) l.trophyNote,
-          // The cash of a trophy prize can go to a tie the trophy did not.
-          if (cash.length > 1 || (cash.isNotEmpty && winner != cash.first.key))
-            cash.map((c) => '${name(c.key)} ${dollars(c.value)}').join(', '),
-          if (winner == null && !shared && l.note.isNotEmpty) l.note,
-        ].join(' · '),
-        lot: l.trophyNote.contains('decide by lot'),
-      ),
-    );
+  final done = awardsProgress(section).done;
+  String shared(PrizeLine line) {
+    // Early in the day most of the field is level; the names matter once
+    // they are the ones being paid.
+    if (!done && line.cash.length > _sharersNamed) {
+      return 'Shared: ${line.cash.length} players so far';
+    }
+    return 'Shared: ${line.cash.keys.map((id) => reportName(line.names[id] ?? player(id))).join(', ')}';
+  }
+
+  String shares(PrizeLine line) {
+    final amounts = line.cash.values.toSet();
+    return amounts.length == 1
+        ? '${dollars(amounts.single)} each'
+        : line.cash.entries
+              .map(
+                (c) =>
+                    '${line.names[c.key] ?? player(c.key)} ${dollars(c.value)}',
+              )
+              .join(', ');
+  }
+
+  for (final pool in a.pools) {
+    // A tie that pooled several prizes is paid once, so it is one row; the
+    // trophies among them still go to one player each, on their own rows.
+    if (pool.length > 1) {
+      final first = pool.first;
+      final holder = awards[first.cash.keys.firstOrNull];
+      rows.add(
+        AwardRow(
+          key: '${section.id}|${pool.map((l) => l.prize.id).join('+')}|',
+          prize: pool.map((l) => l.prize.title).join(' + '),
+          award: dollars(pool.fold(0, (sum, l) => sum + l.paidCents)),
+          winner: shared(first),
+          points: holder == null || holder.placing.isNotEmpty
+              ? null
+              : holder.points,
+          detail: [
+            if (holder != null && holder.placing.isNotEmpty) holder.placing,
+            shares(first),
+          ].join(' · '),
+        ),
+      );
+    }
+    for (final l in pool) {
+      if (pool.length > 1 && !l.prize.trophy) continue;
+      // A bughouse partnership wins as one and is named as a pair.
+      String name(String id) => l.names[id] ?? player(id);
+      final cash = pool.length > 1
+          ? const <MapEntry<String, int>>[]
+          : l.cash.entries.toList();
+      final winner =
+          l.trophyWinner ?? (cash.length == 1 ? cash.single.key : null);
+      final divided = winner == null && cash.isNotEmpty;
+      final holder = awards[winner ?? (divided ? cash.first.key : null)];
+      // A knockout or a ladder places by the bracket or the ladder, not by
+      // points, so the row says the placing instead of a score.
+      final placing = holder?.placing ?? '';
+      rows.add(
+        AwardRow(
+          key: '${section.id}|${l.prize.id}|${winner ?? ''}',
+          prize: l.prize.title,
+          award: pool.length > 1 ? l.prize.award : _award(l.prize, l.paidCents),
+          winner: winner != null
+              ? reportName(name(winner))
+              : divided
+              ? shared(l)
+              : '',
+          points: placing.isEmpty ? holder?.points : null,
+          detail: [
+            if (placing.isNotEmpty) placing,
+            if (l.trophyNote.isNotEmpty) l.trophyNote,
+            // The cash of a trophy prize can go to a tie the trophy did not.
+            if (divided)
+              shares(l)
+            else if (cash.length > 1 ||
+                (cash.isNotEmpty && winner != cash.first.key))
+              cash.map((c) => '${name(c.key)} ${dollars(c.value)}').join(', '),
+            if (winner == null && !divided && l.note.isNotEmpty) l.note,
+          ].join(' · '),
+          lot: l.trophyNote.contains('decide by lot'),
+        ),
+      );
+    }
   }
   return rows;
 }
@@ -345,7 +414,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
     final award = Text(r.award, style: muted);
     final winner = Text(
       nobody
-          ? s.rounds.isEmpty
+          ? !prizePlayStarted(s)
                 ? 'After the last round'
                 : r.detail.isNotEmpty
                 ? r.detail

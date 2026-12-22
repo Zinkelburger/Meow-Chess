@@ -6,6 +6,8 @@ import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/reports.dart';
 import 'package:meow_chess/infrastructure/tournament_tools.dart';
 
+import '../pdf_geometry.dart';
+
 Event event() {
   final players = [
     Player(id: 'a', name: 'Ann', rating: 2100),
@@ -80,6 +82,91 @@ void main() {
       throwsA(isA<TournamentException>()),
     );
   });
+
+  test('no amount is broken across lines, whatever stands beside it', () async {
+    final names = [
+      for (var i = 0; i < 9; i++)
+        'Bartholomew Featherstonehaugh-Cholmondeley $i',
+    ];
+    final players = [
+      for (final (i, name) in names.indexed)
+        Player(id: '$i', name: name, rating: 1700),
+    ];
+    final e = Event(
+      id: 'e',
+      name: 'Big Open',
+      date: '2026-10-09',
+      players: players,
+      sections: [
+        Section(
+          id: 's',
+          name: 'Open',
+          players: [for (final p in players) p.id],
+          plannedRounds: 1,
+          rounds: [
+            Round(
+              number: 1,
+              games: const [],
+              byes: [for (final p in players) ByeAward(p.id, 2, 'test')],
+            ),
+          ],
+          prizes: PrizeTable.fromJson({
+            'list': [
+              {'id': '1', 'kind': 'place', 'place': 1, 'cents': 150000},
+              {'id': '2', 'kind': 'place', 'place': 2, 'cents': 125050},
+              {
+                'id': 'u',
+                'label': 'Top scorer from the northern counties under 1800',
+                'kind': 'under',
+                'max': 1800,
+                'cents': 112500,
+              },
+            ],
+          }),
+        ),
+      ],
+    );
+    final runs = {
+      for (final page in pdfPages(await reportPdf(e, ReportKind.prizes)))
+        for (final r in page.runs) r.text,
+    };
+    expect(runs, containsAll([r'$1,500', r'$1,250.50', r'$1,125']));
+  });
+
+  test(
+    'before the first result the report names prizes, not winners',
+    () async {
+      final e = event();
+      final s = e.sections.single;
+      final before = e.copy(
+        sections: [
+          s.copy(
+            rounds: [
+              s.rounds.single.copy(
+                games: [
+                  s.rounds.single.games.single.copy(
+                    outcome: Outcome.unreported,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      final text = prizeReport(before);
+      expect(text, contains('Top Under 1800'));
+      expect(text, contains(r'$200'));
+      for (final name in ['Ann', 'Bob', 'Cal']) {
+        expect(text, isNot(contains(name)));
+      }
+      final printed = {
+        for (final page in pdfPages(await reportPdf(before, ReportKind.prizes)))
+          for (final r in page.runs) r.text,
+      };
+      expect(printed, contains(r'$200'));
+      expect(printed.intersection({'Ann', 'Bob', 'Cal'}), isEmpty);
+    },
+  );
 
   test('history describes a changed prize table', () {
     final before = event();

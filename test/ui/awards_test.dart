@@ -140,6 +140,74 @@ void main() {
     expect(awardsProgress(scholastic().sections.single).text, 'Final');
   });
 
+  test('a tie that pooled two prizes is one payment on one row', () {
+    final e = scholastic(
+      prizes: [
+        place(1, '', dollars: 200),
+        place(2, '', dollars: 100),
+        place(3, '', dollars: 60),
+      ],
+    );
+    final rows = awardRows(e, e.sections.single);
+    // Quinn alone on 2; Zed and Aaron share 2nd and 3rd.
+    expect(rows, hasLength(2));
+    expect(rows.first.award, r'$200');
+    expect(rows.last.award, r'$160');
+    expect(rows.last.detail, contains(r'$80 each'));
+    expect(rows.last.winner, allOf(contains('Zed'), contains('Aaron')));
+    expect(rows.last.points, 2);
+  });
+
+  test('pooled cash is one row and each trophy still names its winner', () {
+    final e = scholastic(
+      prizes: [
+        place(1, 'Trophy', dollars: 60),
+        place(2, 'Trophy', dollars: 40),
+        place(3, 'Medal', dollars: 20),
+      ],
+    );
+    final rows = awardRows(e, e.sections.single);
+    expect(
+      [for (final r in rows) r.award],
+      [r'Trophy + $60', r'$60', 'Trophy', 'Medal'],
+    );
+    expect(rows[1].detail, contains(r'$30 each'));
+    expect(
+      [
+        for (final r in rows)
+          if (r != rows[1]) r.winner,
+      ],
+      ['Quinn', 'Zed', 'Aaron'],
+    );
+  });
+
+  test(
+    'before the first result every award is listed and nobody holds one',
+    () {
+      final e = scholastic(
+        prizes: [place(1, 'Trophy'), place(2, '', dollars: 50)],
+      );
+      final s = e.sections.single;
+      for (final rounds in [
+        const <Round>[],
+        [
+          s.rounds.first.copy(
+            games: [
+              for (final g in s.rounds.first.games)
+                g.copy(outcome: Outcome.unreported),
+            ],
+          ),
+        ],
+      ]) {
+        final before = e.copy(sections: [s.copy(rounds: rounds)]);
+        final rows = awardRows(before, before.sections.single);
+        expect([for (final r in rows) r.award], ['Trophy', r'$50']);
+        expect([for (final r in rows) r.winner], ['', '']);
+        expect([for (final r in rows) r.detail], ['', '']);
+      }
+    },
+  );
+
   testWidgets('Awards list who takes what, and Handed out is remembered', (
     tester,
   ) async {
