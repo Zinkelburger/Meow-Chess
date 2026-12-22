@@ -474,11 +474,12 @@ void main() {
         'new',
         'bob',
       ]);
+      // By last name, as the printed lists are.
       expect(order(e, 'open', CrosstableOrder.alphabetical), [
         'amy',
         'bob',
-        'new',
         'unr',
+        'new',
         'zed',
       ]);
       // Once play starts the default is still rating order; standings

@@ -1447,6 +1447,14 @@ class _PrintPanelState extends State<PrintPanel> {
     }
 
     final labels = scopedSections.map(scopeLabel).toSet();
+    // A round printed for every section leaves out those that have not got
+    // to it; the director is told which.
+    final leftOut = [
+      if (widget.sectionId == null && widget.roundNumbers != null)
+        for (final s in snapshot.sections)
+          if (s.players.isNotEmpty && !widget.roundNumbers!.containsKey(s.id))
+            s.name,
+    ];
     final canPrint = preview.canPrint(currentRevision);
     return SidePanel(
       key: const ValueKey('print-panel'),
@@ -1513,6 +1521,12 @@ class _PrintPanelState extends State<PrintPanel> {
                                 ].join('\n'),
                           key: const ValueKey('print-scope'),
                         ),
+                        if (leftOut.isNotEmpty)
+                          Text(
+                            'Not on these sheets, with no round '
+                            '${widget.roundNumber}: ${leftOut.join(', ')}',
+                            key: const ValueKey('print-left-out'),
+                          ),
                         if (stale) ...[
                           const SizedBox(height: 8),
                           const Text(
@@ -1678,7 +1692,11 @@ class _PrintPanelState extends State<PrintPanel> {
                             dense: true,
                             visualDensity: VisualDensity.compact,
                             controlAffinity: ListTileControlAffinity.leading,
-                            title: const Text('Also list each round by name'),
+                            title: Text(
+                              scopedSections.length > 1
+                                  ? 'Also list every player by name'
+                                  : 'Also list each round by name',
+                            ),
                             value: alphabetical,
                             onChanged: printing
                                 ? null
@@ -1783,7 +1801,10 @@ void showPrint(
   final scoped = event.sections.where(
     (s) =>
         (sectionId == null || s.id == sectionId) &&
-        (roundNumber == null || s.rounds.any((r) => r.number == roundNumber)),
+        // A quad's sheet is its whole schedule, posted or not.
+        (roundNumber == null ||
+            hasFixedQuadSchedule(s) ||
+            s.rounds.any((r) => r.number == roundNumber)),
   );
   final numbers = scoped
       .map((s) => s.rounds.lastOrNull?.number)
@@ -1804,7 +1825,9 @@ void showPrint(
       roundNumber: number,
       roundNumbers: {
         for (final s in scoped)
-          s.id: roundNumber ?? s.rounds.lastOrNull?.number ?? 0,
+          s.id: s.rounds.any((r) => r.number == roundNumber)
+              ? roundNumber!
+              : s.rounds.lastOrNull?.number ?? 0,
       },
       ceiling: ceiling,
       forPrizes: forPrizes,

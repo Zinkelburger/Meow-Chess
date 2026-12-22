@@ -361,9 +361,17 @@ const _particles = {
 /// `Last, First`. Null when the name has no ASCII spelling.
 String? reportName(String name) {
   final text = reportText(name)?.toUpperCase();
-  if (text == null || text.isEmpty) return null;
+  return text == null || text.isEmpty ? null : lastNameFirst(text);
+}
+
+/// "Falk, Gideon" for "Gideon Falk", in the spelling given: the form a list
+/// by name is filed and printed under, however each name was typed. A name
+/// that already has a comma is taken as `Last, First`.
+String lastNameFirst(String name) {
+  final text = name.replaceAll(RegExp(r'\s+'), ' ').trim();
   String clean(String s) => s.replaceAll(RegExp(r'\s*,\s*'), ', ').trim();
-  bool suffix(String s) => _suffixes.contains(s.replaceAll('.', '').trim());
+  bool suffix(String s) =>
+      _suffixes.contains(s.replaceAll('.', '').trim().toUpperCase());
   final comma = text.indexOf(',');
   if (comma >= 0 && !suffix(text.substring(comma + 1))) {
     if (text.substring(comma + 1).trim().isEmpty) {
@@ -379,10 +387,10 @@ String? reportName(String name) {
   final end = words.length > 1 && suffix(words.last)
       ? words.length - 1
       : words.length;
-  if (end == 1) return words.join(' ');
+  if (end <= 1) return words.join(' ');
   var start = end - 1;
   while (start > 1 &&
-      _particles.contains(words[start - 1].replaceAll('.', ''))) {
+      _particles.contains(words[start - 1].replaceAll('.', '').toUpperCase())) {
     start--;
   }
   return [

@@ -7,7 +7,7 @@ import '../domain/model.dart';
 import '../domain/pairing.dart';
 import '../domain/round_facts.dart';
 import '../domain/standings.dart';
-import '../domain/us_chess.dart' show compareNames;
+import '../domain/us_chess.dart' show compareNames, lastNameFirst;
 import 'player_format.dart';
 import 'result_format.dart';
 
@@ -339,6 +339,9 @@ RosterLayout layoutRoster(
     }
     if (standingsOnly) {
       final byRating = ratingOrder(e, s);
+      // Worked out once a name: the list is sorted again on every result.
+      final filing = <String, String>{};
+      String filed(Player p) => filing[p.id] ??= lastNameFirst(p.name);
       // Standings order is the order every report ranks in. A section
       // nobody has a place in yet is listed by rating, and so are the
       // players left out of the prize standings, who go last.
@@ -354,7 +357,7 @@ RosterLayout layoutRoster(
           return c != 0 ? c : byRating(a, b);
         },
         CrosstableOrder.alphabetical => (Player a, Player b) {
-          final c = compareNames(a.name, b.name);
+          final c = compareNames(filed(a), filed(b));
           return c != 0 ? c : byRating(a, b);
         },
       };

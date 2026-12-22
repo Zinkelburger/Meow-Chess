@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../domain/eligibility.dart';
+import '../domain/fide.dart';
 import '../domain/model.dart';
 import '../domain/pairing.dart';
 import '../domain/prizes.dart';
@@ -15,7 +16,7 @@ import '../domain/round_facts.dart';
 import '../domain/scheveningen.dart';
 import '../domain/standings.dart';
 import '../domain/team_standings.dart';
-import '../domain/us_chess.dart';
+import '../domain/us_chess.dart' hide reportName;
 
 export '../domain/round_facts.dart';
 
@@ -554,6 +555,24 @@ List<Standing> reportStandings(
   return rankStandings(rows, tiebreaks: ranksByTiebreaks(event, section));
 }
 
+/// "Benjamin Chen (1850)": a name on a pairing sheet with the rating the
+/// section goes by.
+String _ratedName(Event event, Section section, String id) {
+  final p = event.player(id);
+  return '${reportName(p.name)} (${chartRating(event, section, p)})';
+}
+
+/// The rating [player] is paired by in [section] as a chart shows it: a
+/// FIDE-rated section goes by its FIDE order's ratings, any other by the
+/// player's own, with `NEW` or `UNR` for none ([wallChartRating]). The
+/// boards on screen and the pairing sheets both use this.
+String chartRating(Event event, Section section, Player player) {
+  final rating = section.fideRated
+      ? fideRankingRating(event, section, player)
+      : player.rating;
+  return wallChartRating(player.copy(rating: rating));
+}
+
 /// Fixed player numbers stay readable even after the standings order changes.
 /// Only the round cells are bisected; the player's name spans both halves.
 List<pw.Widget> _roundRobinPairingGrid(
@@ -587,14 +606,17 @@ List<pw.Widget> _roundRobinPairingGrid(
     final seats = roundSeats(round, player);
     final bye = round.byes.where((b) => b.player == player).firstOrNull;
     final labels = seats.isEmpty
-        ? [bye == null ? '-' : 'Bye']
+        ? [(bye == null ? '-' : 'Bye', '')]
         : [
             for (final seat in seats)
-              (seat.white ? 'W' : 'B') + opponentLabel(seat.opponent),
+              (
+                (seat.white ? 'W' : 'B') + opponentLabel(seat.opponent),
+                'board ${seat.game.board}',
+              ),
           ];
     return pw.Row(
       children: [
-        for (final (index, text) in labels.indexed)
+        for (final (index, (text, board)) in labels.indexed)
           pw.Expanded(
             child: pw.Container(
               decoration: pw.BoxDecoration(
@@ -608,9 +630,16 @@ List<pw.Widget> _roundRobinPairingGrid(
                     decoration: const pw.BoxDecoration(
                       border: pw.Border(bottom: line),
                     ),
-                    child: pw.Text(
-                      text,
-                      style: const pw.TextStyle(fontSize: 12),
+                    child: pw.Column(
+                      mainAxisSize: pw.MainAxisSize.min,
+                      children: [
+                        pw.Text(text, style: const pw.TextStyle(fontSize: 12)),
+                        if (board.isNotEmpty)
+                          pw.Text(
+                            board,
+                            style: const pw.TextStyle(fontSize: 7.5),
+                          ),
+                      ],
                     ),
                   ),
                   pw.SizedBox(height: 33),
@@ -660,7 +689,7 @@ List<pw.Widget> _roundRobinPairingGrid(
             pw.TableRow(
               children: [
                 label('${numbers[player]}'),
-                label(reportName(event.player(player).name), left: true),
+                label(_ratedName(event, section, player), left: true),
                 for (final round in rounds.skip(offset).take(perTable))
                   roundCell(player, round),
               ],
@@ -670,7 +699,8 @@ List<pw.Widget> _roundRobinPairingGrid(
       pw.SizedBox(height: 8),
     ],
     pw.Text(
-      'W = White, B = Black; number = opponent. Write your result below.'
+      'W = White, B = Black; number = opponent, with the board to play on '
+      'under it. Write your result below.'
       '${section.doubleGames ? ' Paired boxes are games 1 and 2, left to right.' : ''}',
       style: const pw.TextStyle(fontSize: 10),
     ),
@@ -690,9 +720,7 @@ class _UpTo extends pw.TableColumnWidth {
     pw.BoxConstraints constraints,
   ) => pw.ColumnLayout(
     min(
-      const pw.IntrinsicColumnWidth()
-          .layout(child, context, constraints)
-          .width,
+      const pw.IntrinsicColumnWidth().layout(child, context, constraints).width,
       most,
     ),
     0,
@@ -727,19 +755,26 @@ Future<Uint8List> reportPdf(
     return conditionsPdf(source, a4: a4, font: font, bold: bold);
   }
   final doc = pw.Document();
-  var sectionCount = 0;
-  for (final scope in source.sections.where(
-    (s) =>
-        s.players.isNotEmpty &&
-        (sectionId == null || s.id == sectionId) &&
-        (roundNumbers == null || roundNumbers.containsKey(s.id)) &&
-        (roundNumbers != null ||
-            roundNumber == null ||
-            roundNumber == 0 ||
-            hasFixedQuadSchedule(s) ||
-            s.rounds.any((r) => r.number == roundNumber)),
-  )) {
-    sectionCount++;
+  final scopes = [
+    for (final s in source.sections)
+      if (s.players.isNotEmpty &&
+          (sectionId == null || s.id == sectionId) &&
+          (roundNumbers == null || roundNumbers.containsKey(s.id)) &&
+          (roundNumbers != null ||
+              roundNumber == null ||
+              roundNumber == 0 ||
+              hasFixedQuadSchedule(s) ||
+              s.rounds.any((r) => r.number == roundNumber)))
+        s,
+  ];
+  // Several sections in one hall get one list by name, for a player who does
+  // not know which sheet to read.
+  final hall = scopes.length > 1;
+  final byName = <(Section, Round)>[];
+  final theme = font == null
+      ? null
+      : pw.ThemeData.withFont(base: font, bold: bold ?? font);
+  for (final scope in scopes) {
     final requested = roundNumbers?[scope.id] ?? roundNumber;
     // A quad's later rounds may be unposted yet still shown and printed.
     // Rounds post in order, so "through round n" is then all of its rounds.
@@ -869,6 +904,13 @@ Future<Uint8List> reportPdf(
         currentRoundOnly: currentRoundOnly && !quadGrid,
         event: source,
       );
+      // A posted schedule shows every round; the list by name wants the one
+      // being played.
+      final current =
+          rounds.where((r) => r.number == roundNumber).firstOrNull ??
+          rounds.where((r) => !r.complete).firstOrNull ??
+          rounds.lastOrNull;
+      if (current != null) byName.add((scope, current));
       if (rounds.isEmpty) {
         title('Pairings');
         widgets.add(pw.Text('Pairings have not been created yet.'));
@@ -918,11 +960,11 @@ Future<Uint8List> reportPdf(
                   [
                     g.white,
                     if (g.whitePartner.isNotEmpty) g.whitePartner,
-                  ].map((id) => reportName(source.player(id).name)).join(' / '),
+                  ].map((id) => _ratedName(source, scope, id)).join(' / '),
                   [
                     g.black,
                     if (g.blackPartner.isNotEmpty) g.blackPartner,
-                  ].map((id) => reportName(source.player(id).name)).join(' / '),
+                  ].map((id) => _ratedName(source, scope, id)).join(' / '),
                   '',
                 ],
             ],
@@ -973,8 +1015,8 @@ Future<Uint8List> reportPdf(
             ),
           );
         }
-        if (alphabetical) {
-          widgets.addAll(_alphabeticalPairings(source, scope, round));
+        if (alphabetical && !hall) {
+          widgets.addAll(_alphabeticalPairings(source, [(scope, round)]));
         }
       }
     }
@@ -1452,9 +1494,44 @@ Future<Uint8List> reportPdf(
       ),
     );
   }
-  if (sectionCount == 0) {
+  if (scopes.isEmpty) {
     throw const TournamentException(
       'There are no players in the selected sections to print.',
+    );
+  }
+  if (alphabetical && hall && byName.isNotEmpty) {
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: a4 ? PdfPageFormat.a4 : PdfPageFormat.letter,
+        margin: const pw.EdgeInsets.all(32),
+        theme: theme,
+        header: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              source.name,
+              style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.Text(
+              'All sections · ${source.date}${source.practice ? ' · PRACTICE COPY' : ''}',
+            ),
+          ],
+        ),
+        footer: (context) => pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(
+              'Revision ${source.revision}',
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+            pw.Text(
+              '${context.pageNumber} / ${context.pagesCount}',
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+          ],
+        ),
+        build: (_) => _alphabeticalPairings(source, byName),
+      ),
     );
   }
   return doc.save();
@@ -1698,81 +1775,103 @@ Future<Uint8List> conditionsPdf(
   return doc.save();
 }
 
-/// Rule 28J TD TIP: the same round's pairings by player name, so a player
-/// who cannot find a board number can find their own name. A bughouse
-/// partner is listed at the second board of the match, with the other color
-/// and the other partner as opponent.
+/// Rule 28J TD TIP: the round's pairings by player name, so a player who
+/// cannot find a board number can find their own name. A bughouse partner is
+/// listed at the second board of the match, with the other color and the
+/// other partner as opponent. Several [rounds], one from each section of the
+/// hall, make one list that names each player's section.
 List<pw.Widget> _alphabeticalPairings(
   Event source,
-  Section scope,
-  Round round,
+  List<(Section, Round)> rounds,
 ) {
-  final rows = <(String key, List<String> cells)>[];
-  final seated = {
-    for (final g in round.games)
-      ...[
-        g.white,
-        g.black,
-        g.whitePartner,
-        g.blackPartner,
-      ].where((id) => id.isNotEmpty),
-  };
-  for (final id in seated) {
-    final name = reportName(source.player(id).name);
-    for (final seat in roundSeats(round, id)) {
+  final hall = rounds.length > 1;
+  final numbers = {for (final (_, r) in rounds) r.number};
+  String filed(String id) => lastNameFirst(reportName(source.player(id).name));
+  final rows = <(String name, List<String> cells)>[];
+  for (final (scope, round) in rounds) {
+    final where = [
+      if (hall)
+        numbers.length == 1
+            ? reportName(scope.name)
+            : '${reportName(scope.name)}, round ${round.number}',
+    ];
+    final seated = {
+      for (final g in round.games)
+        ...[
+          g.white,
+          g.black,
+          g.whitePartner,
+          g.blackPartner,
+        ].where((id) => id.isNotEmpty),
+    };
+    for (final id in seated) {
+      final name = filed(id);
+      for (final seat in roundSeats(round, id)) {
+        rows.add((
+          name,
+          [
+            name,
+            ...where,
+            '${seat.game.board}${scope.doubleGames ? ' / ${seat.game.leg}' : ''}',
+            seat.white ? 'White' : 'Black',
+            filed(seat.opponent),
+          ],
+        ));
+      }
+    }
+    for (final bye in round.byes) {
+      final name = filed(bye.player);
       rows.add((
-        nameKey(name),
+        name,
         [
           name,
-          '${seat.game.board}${scope.doubleGames ? ' / ${seat.game.leg}' : ''}',
-          seat.white ? 'White' : 'Black',
-          reportName(source.player(seat.opponent).name),
+          ...where,
+          '',
+          '',
+          '${bye.allocated ? 'Bye' : bye.reason} (${_halves(bye.points)})',
         ],
       ));
     }
   }
-  for (final bye in round.byes) {
-    final name = reportName(source.player(bye.player).name);
-    rows.add((
-      nameKey(name),
-      [
-        name,
-        '',
-        '',
-        '${bye.allocated ? 'Bye' : bye.reason} (${_halves(bye.points)})',
-      ],
-    ));
-  }
-  rows.sort((a, b) => a.$1.compareTo(b.$1));
+  // Stable, so a double round's two games stay in order.
+  final order = {for (final (i, row) in rows.indexed) row: i};
+  rows.sort((a, b) {
+    final c = compareNames(a.$1, b.$1);
+    return c != 0 ? c : order[a]!.compareTo(order[b]!);
+  });
+  final board = hall ? 2 : 1;
   return [
     pw.Padding(
       padding: const pw.EdgeInsets.only(top: 12, bottom: 5),
       child: pw.Text(
-        'Round ${round.number} by name',
+        numbers.length == 1 ? 'Round ${numbers.single} by name' : 'By name',
         style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
       ),
     ),
     pw.TableHelper.fromTextArray(
-      headers: ['Player', 'Board', 'Color', 'Opponent'],
+      headers: ['Player', if (hall) 'Section', 'Board', 'Color', 'Opponent'],
       data: [for (final row in rows) row.$2],
       tableWidth: pw.TableWidth.max,
       columnWidths: {
-        0: const pw.FlexColumnWidth(),
-        1: const pw.FixedColumnWidth(48),
-        2: const pw.FixedColumnWidth(48),
-        3: const pw.FlexColumnWidth(),
+        0: const pw.FlexColumnWidth(3),
+        if (hall) 1: const pw.FlexColumnWidth(2),
+        board: const pw.FixedColumnWidth(48),
+        board + 1: const pw.FixedColumnWidth(48),
+        board + 2: const pw.FlexColumnWidth(3),
       },
       cellAlignments: {
         0: pw.Alignment.centerLeft,
-        1: pw.Alignment.center,
-        2: pw.Alignment.center,
-        3: pw.Alignment.centerLeft,
+        if (hall) 1: pw.Alignment.centerLeft,
+        board: pw.Alignment.center,
+        board + 1: pw.Alignment.center,
+        board + 2: pw.Alignment.centerLeft,
       },
       headerAlignments: {
         0: pw.Alignment.centerLeft,
-        1: pw.Alignment.center,
-        2: pw.Alignment.center,
-        3: pw.Alignment.centerLeft,
+        if (hall) 1: pw.Alignment.centerLeft,
+        board: pw.Alignment.center,
+        board + 1: pw.Alignment.center,
+        board + 2: pw.Alignment.centerLeft,
       },
       border: pw.TableBorder.all(color: PdfColors.black, width: 0.6),
       cellStyle: const pw.TextStyle(fontSize: 10),
