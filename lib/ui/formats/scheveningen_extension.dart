@@ -1,5 +1,4 @@
 import '../../domain/model.dart';
-import '../../domain/scheveningen.dart';
 import '../dialogs.dart' show FieldSpec;
 import '../format_extensions.dart';
 
@@ -25,5 +24,4 @@ final scheveningenFormatExtension = FormatExtension(
   summary: (section) => section.homeTeam.trim().isEmpty
       ? 'Choose the home team'
       : '${section.homeTeam.trim()} vs the rest',
-  problem: scheveningenProblem,
 );

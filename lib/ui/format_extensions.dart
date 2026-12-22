@@ -17,7 +17,6 @@ class FormatExtension {
     required this.values,
     required this.apply,
     this.summary,
-    this.problem,
   });
   final Format format;
 
@@ -35,9 +34,6 @@ class FormatExtension {
 
   /// The closed group's one-line summary, or null for "Standard rules".
   final String? Function(Section section)? summary;
-
-  /// Why the section cannot be created or paired as set, or null.
-  final String? Function(Event event, Section section)? problem;
 }
 
 /// Registered extensions, one per format that has any. Append yours here.

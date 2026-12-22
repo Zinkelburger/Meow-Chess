@@ -8,6 +8,7 @@ import '../domain/fixed_schedule.dart';
 import '../domain/model.dart';
 import '../domain/pairing.dart' show swissVariations, swissVariationLabels;
 import '../domain/prizes.dart';
+import '../domain/section_rules.dart';
 import '../domain/team_standings.dart';
 import '../domain/tiebreaks.dart';
 import '../domain/us_chess.dart';
@@ -205,11 +206,8 @@ readSection(
       'The lowest rating is a rating, like 800, or blank for none.',
     );
   }
-  if (cap > 0 && floor >= cap) {
-    throw SectionFieldProblem(
-      'ratingFloor',
-      'The lowest rating must be under the cap of $cap.',
-    );
+  if (ratingBandProblem(floor, cap) case final problem?) {
+    throw SectionFieldProblem('ratingFloor', problem);
   }
   final control = v['timeControl']?.trim() ?? '';
   if (control.isNotEmpty && control != previousControl) {
@@ -253,18 +251,6 @@ readSection(
       'Byes irrevocable from round',
     ),
   );
-  if (policy.lastHalfByeRound > rounds) {
-    throw SectionFieldProblem(
-      'lastHalfByeRound',
-      'Bye policy rounds cannot exceed the $rounds planned rounds.',
-    );
-  }
-  if (policy.irrevocableFromRound > rounds) {
-    throw SectionFieldProblem(
-      'irrevocableFromRound',
-      'Bye policy rounds cannot exceed the $rounds planned rounds.',
-    );
-  }
   return (
     name: v['name']?.trim() ?? '',
     format: format,
@@ -342,9 +328,6 @@ Section applySectionValues(
   }
   if (extensionFor(n.format) case final x?) {
     next = x.apply(next, extensionValues(n.format, values));
-    if (x.problem?.call(event, next) case final problem?) {
-      throw TournamentException(problem);
-    }
   }
   if (offersFide(next.format) && values['ratedBy'] != null) {
     final rated = RatedBy.values
@@ -360,20 +343,6 @@ Section applySectionValues(
       );
     }
   }
-  if (next.fideRated && next.doubleGames && next.format == Format.swiss) {
-    throw const SectionFieldProblem(
-      'ratedBy',
-      'FIDE Dutch pairings play one game per round. Choose one game per round, or rate this section by US Chess only.',
-    );
-  }
-  if (next.fideRated &&
-      next.accelerated != Acceleration.none &&
-      next.accelerated != Acceleration.baku) {
-    throw const SectionFieldProblem(
-      'ratedBy',
-      'US Chess accelerated pairings (28R) do not apply to a FIDE-rated section; its only acceleration is the Baku method. Set Accelerated pairings to Off first.',
-    );
-  }
   if (next.accelerated == Acceleration.baku &&
       !(next.fideRated && next.format == Format.swiss)) {
     next = next.copy(accelerated: Acceleration.none);
@@ -384,16 +353,10 @@ Section applySectionValues(
       problem,
     );
   }
-  if (next.rrTable == crenshawTable &&
-      next.format == Format.roundRobin &&
-      next.players.length > crenshawMaxPlayers) {
-    throw SectionFieldProblem(
-      'rrTable',
-      'The Crenshaw-Berger tables cover 3 to $crenshawMaxPlayers players; this section has ${next.players.length}.',
-    );
-  }
-  if (doubleCycleProblem(next) case final problem?) {
-    throw SectionFieldProblem('doubleCycle', problem);
+  if (sectionProblem(event, next) case (:final field, :final message)?) {
+    throw field.isEmpty
+        ? TournamentException(message)
+        : SectionFieldProblem(field, message);
   }
   return applyTeamAwardValues(next, values);
 }
@@ -486,7 +449,8 @@ String _formatSentence(Format format) => switch (format) {
     'Two teams: every player meets every player of the other team.',
   Format.knockout => 'A bracket of mini-matches; losers are out.',
   Format.ladder => 'A standing challenge list; games are recorded by hand.',
-  Format.bughouse => 'Partnerships on two boards, paired as a Swiss. Unrated.',
+  Format.bughouse =>
+    'Partnerships on two boards, paired as a Swiss. Unrated. Save, then form the partnerships with Partners on Pairings.',
 };
 
 const _setBeforeRound1 = 'Set before round 1';
@@ -578,6 +542,12 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
     if (text[key]?.text == v) return;
     text[key]?.text = v;
     widget.onChanged();
+  }
+
+  /// One game a round leaves no second cycle, whose tick goes unseen then.
+  void setDoubleGames(bool two) {
+    if (!two) text['doubleCycle']?.text = 'false';
+    set('doubleGames', '$two');
   }
 
   bool groupOpen(String group) =>
@@ -1079,6 +1049,10 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
         : null;
     final time = textField('timeControl', 'Time control', problemBelow: paired);
     final showDouble = supportsDoubleGames(format) && !holland;
+    // A knockout plays matches: the same setting as in its Pairing rules.
+    final knockout = format == Format.knockout;
+    final matchGames = extensionKey(Format.knockout, 'gamesPerMatch');
+    final two = knockout ? value(matchGames) == '2' : flag('doubleGames');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1116,10 +1090,10 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text('Games per round'),
+              Text(knockout ? 'Games per match' : 'Games per round'),
               if (locked) ...[
                 Text(
-                  flag('doubleGames') ? 'Two' : 'One',
+                  two ? 'Two' : 'One',
                   key: k('double-locked'),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
@@ -1132,12 +1106,14 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
                     ButtonSegment(value: false, label: Text('One')),
                     ButtonSegment(value: true, label: Text('Two')),
                   ],
-                  selected: {flag('doubleGames')},
-                  onSelectionChanged: (v) => set('doubleGames', '${v.first}'),
+                  selected: {two},
+                  onSelectionChanged: (v) => knockout
+                      ? set(matchGames, v.first ? '2' : '1')
+                      : setDoubleGames(v.first),
                 ),
             ],
           ),
-          if (flag('doubleGames'))
+          if (two)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(switch (format) {

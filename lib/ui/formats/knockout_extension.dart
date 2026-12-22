@@ -43,5 +43,4 @@ final knockoutFormatExtension = FormatExtension(
     );
   },
   summary: knockoutSummary,
-  problem: knockoutProblem,
 );

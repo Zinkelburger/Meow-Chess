@@ -58,7 +58,7 @@ String representativeOf(Event event, List<String> pair) {
 Round bughouseRound(Event event, Section section, int n, String Function() id) {
   if (section.partners.isEmpty) {
     throw const TournamentException(
-      'Pair everyone up first: a bughouse section pairs partnerships, not players.',
+      'Pair everyone up first, with Partners: a bughouse section pairs partnerships, not players.',
     );
   }
   final byes = <ByeAward>[];

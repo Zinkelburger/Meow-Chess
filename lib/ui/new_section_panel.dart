@@ -1,11 +1,10 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import '../application/failures.dart';
 import '../application/tournament_controller.dart';
 import '../domain/model.dart';
 import '../domain/pairing.dart' show planQuads;
+import '../domain/section_rules.dart' show roundRobinRounds;
 import 'drafts.dart';
 import 'player_format.dart';
 import 'section_panel.dart';
@@ -141,7 +140,11 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
       return null;
     }
     final n = int.tryParse(rounds);
-    final schedule = players.isOdd ? players : players - 1;
+    final cycle = text['doubleCycle']!.text == 'true';
+    final schedule = roundRobinRounds(
+      players,
+      doubleCycle: cycle && text['doubleGames']!.text == 'true',
+    );
     if (n == null || n <= schedule) return null;
     return 'A round robin of $players has $schedule '
         '${schedule == 1 ? 'round' : 'rounds'}. Enter $schedule or fewer.';
@@ -245,17 +248,9 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
         sideGames: n.format != Format.quad && n.sideGames,
         boardStart: n.board,
         timeControl: n.timeControl,
-      );
-      // Everything beyond what createSections takes: the announced rules
-      // and the format's own fields. Applied as one more step only when
-      // something differs from the defaults the sections were born with.
-      final made = [
-        for (final s in c.event!.sections)
-          if (created.contains(s.id)) s,
-      ];
-      final configured = <String, Section>{};
-      for (final s in made) {
-        final next = applySectionValues(c.event!, s, {
+        // Everything beyond what createSections takes: the announced rules
+        // and the format's own fields. A problem there makes no section.
+        configure: (event, s) => applySectionValues(event, s, {
           ...v,
           'name': s.name,
           'format': s.format.name,
@@ -263,21 +258,8 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
           'board': '${s.boardStart}',
           'doubleGames': '${s.doubleGames}',
           'sideGames': '${s.sideGames}',
-        });
-        if (jsonEncode(next.toJson()) != jsonEncode(s.toJson())) {
-          configured[s.id] = next;
-        }
-      }
-      if (configured.isNotEmpty) {
-        c.change(
-          'Set up ${made.length == 1 ? made.single.name : '${made.length} sections'}',
-          c.event!.copy(
-            sections: [
-              for (final s in c.event!.sections) configured[s.id] ?? s,
-            ],
-          ),
-        );
-      }
+        }),
+      );
       draft.reset(sectionValues(null));
       widget.onCreated(created);
     } on SectionFieldProblem catch (e) {

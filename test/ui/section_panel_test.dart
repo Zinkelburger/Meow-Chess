@@ -257,7 +257,7 @@ void main() {
       );
       expect(segments.selected, isEmpty);
       expect(find.text('A bracket of mini-matches; losers are out.'), findsOne);
-      expect(find.text('Games per round'), findsOneWidget);
+      expect(find.text('Games per match'), findsOneWidget);
       // Back to a common format from the segments.
       await tester.tap(find.text('Swiss'));
       await tester.pumpAndSettle();

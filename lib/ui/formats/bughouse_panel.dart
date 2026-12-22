@@ -20,11 +20,6 @@ final bughouseFormatExtension = FormatExtension(
   apply: (section, values) => section.copy(unrated: true),
   summary: (section) =>
       'Unrated · ${section.partners.length} partnership${section.partners.length == 1 ? '' : 's'}',
-  problem: (event, section) => section.players.length < 4
-      ? 'A bughouse section needs at least four players.'
-      : unpartnered(section).isNotEmpty
-      ? 'Pair everyone up first'
-      : null,
 );
 
 /// Docks the Partners panel for [sectionId].

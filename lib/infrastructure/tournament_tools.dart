@@ -13,6 +13,7 @@ import '../domain/model.dart';
 import '../domain/prizes.dart';
 import '../domain/pairing.dart';
 import '../domain/pairing_quality.dart';
+import '../domain/section_rules.dart';
 import '../domain/standings.dart';
 import '../domain/team_standings.dart';
 import '../domain/us_chess.dart';
@@ -962,18 +963,11 @@ class TournamentTools {
           ],
           bracket: Bracket.fromJson(_bracketArg(args['bracket'], const {})),
         );
-        if (section.format == Format.knockout) {
-          if (section.bracket.problem case final problem?) {
-            throw TournamentException(problem);
-          }
+        final next = event.copy(sections: [...event.sections, section]);
+        if (sectionProblem(next, section) case final problem?) {
+          throw TournamentException(problem.message);
         }
-        if (doubleCycleProblem(section) case final problem?) {
-          throw TournamentException(problem);
-        }
-        controller.change(
-          'Create ${section.name}',
-          event.copy(sections: [...event.sections, section]),
-        );
+        controller.change('Create ${section.name}', next);
         return {..._summary(), 'section': section.toJson()};
       case 'update_section':
         final current = _section(args['sectionId'] as String);
@@ -1033,16 +1027,6 @@ class TournamentTools {
             );
           }
         }
-        if (doubleCycleProblem(
-              current.copy(
-                plannedRounds: rounds,
-                rrTable: rrTable as String?,
-                doubleCycle: doubleCycle as bool?,
-              ),
-            )
-            case final problem?) {
-          throw TournamentException(problem);
-        }
         var prizes = args['prizes'] == null
             ? null
             : PrizeTable.fromJson({
@@ -1071,72 +1055,61 @@ class TournamentTools {
             : ByePolicy.fromJson(
                 Map<String, dynamic>.from(args['byeRules'] as Map),
               );
-        if (byeRules != null &&
-            (byeRules.lastHalfByeRound > rounds ||
-                byeRules.irrevocableFromRound > rounds)) {
-          throw TournamentException(
-            'Bye policy rounds cannot exceed the $rounds planned rounds.',
-          );
+        final next = current.copy(
+          name: name,
+          timeControl:
+              (args['timeControl'] ?? current.timeControl).trim() as String?,
+          plannedRounds: rounds,
+          // Stating the rounds is what a section started by
+          // a registration list was waiting for.
+          roundsUnset: args['plannedRounds'] == null ? null : false,
+          boardStart: (args['boardStart'] ?? current.boardStart) as int?,
+          rrTable: rrTable as String?,
+          doubleCycle: doubleCycle as bool?,
+          homeTeam: homeTeam as String?,
+          accelerated: accelerated,
+          unrated:
+              (current.format == Format.bughouse
+                      ? true
+                      : args['unrated'] ?? current.unrated)
+                  as bool?,
+          avoidTeammates:
+              (args['avoidTeammates'] ?? current.avoidTeammates) as bool?,
+          fideRated: (args['fideRated'] ?? current.fideRated) as bool?,
+          fideRanking: (args['fideRanking'] ?? current.fideRanking) as String?,
+          pabPoints: (args['pabPoints'] ?? current.pabPoints) as int?,
+          variations: args['variations'] == null
+              ? current.variations
+              : {
+                  for (final code in args['variations'] as Iterable)
+                    Variation.parse(code as String),
+                },
+          prizes: prizes,
+          bracket: bracket,
+          doubleGames: current.format == Format.knockout
+              ? knockoutGamesPerMatch(current.copy(bracket: bracket)) == 2
+              : null,
+          byeRules: byeRules,
+          partners: args['partners'] == null
+              ? current.partners
+              : [
+                  for (final p in args['partners'] as List)
+                    List<String>.from(p as Iterable),
+                ],
+        );
+        final edited = event.copy(
+          sections: [
+            for (final x in event.sections) x.id == current.id ? next : x,
+          ],
+        );
+        // A problem the section already had does not hold up other edits.
+        final problem = sectionProblem(edited, next);
+        if (problem != null && problem != sectionProblem(event, current)) {
+          throw TournamentException(problem.message);
         }
         controller.change(
           'Edit section ${current.name} via automation',
-          event.copy(
-            sections: [
-              for (final x in event.sections)
-                x.id == current.id
-                    ? x.copy(
-                        name: name,
-                        timeControl:
-                            (args['timeControl'] ?? x.timeControl).trim()
-                                as String?,
-                        plannedRounds: rounds,
-                        // Stating the rounds is what a section started by
-                        // a registration list was waiting for.
-                        roundsUnset: args['plannedRounds'] == null
-                            ? null
-                            : false,
-                        boardStart:
-                            (args['boardStart'] ?? x.boardStart) as int?,
-                        rrTable: rrTable,
-                        doubleCycle: doubleCycle,
-                        homeTeam: homeTeam as String?,
-                        accelerated: accelerated,
-                        unrated:
-                            (x.format == Format.bughouse
-                                    ? true
-                                    : args['unrated'] ?? x.unrated)
-                                as bool?,
-                        avoidTeammates:
-                            (args['avoidTeammates'] ?? x.avoidTeammates)
-                                as bool?,
-                        fideRated: (args['fideRated'] ?? x.fideRated) as bool?,
-                        fideRanking:
-                            (args['fideRanking'] ?? x.fideRanking) as String?,
-                        pabPoints: (args['pabPoints'] ?? x.pabPoints) as int?,
-                        variations: args['variations'] == null
-                            ? x.variations
-                            : {
-                                for (final code
-                                    in args['variations'] as Iterable)
-                                  Variation.parse(code as String),
-                              },
-                        prizes: prizes,
-                        bracket: bracket,
-                        doubleGames: x.format == Format.knockout
-                            ? knockoutGamesPerMatch(x.copy(bracket: bracket)) ==
-                                  2
-                            : null,
-                        byeRules: byeRules,
-                        partners: args['partners'] == null
-                            ? x.partners
-                            : [
-                                for (final p in args['partners'] as List)
-                                  List<String>.from(p as Iterable),
-                              ],
-                      )
-                    : x,
-            ],
-          ),
+          edited,
         );
         return {..._summary(), 'section': _section(current.id).toJson()};
       case 'advance_knockout':

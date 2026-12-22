@@ -79,7 +79,9 @@ mixin _SectionCommands on _CommandContext {
   /// [format] section called [name], or for [Format.quad] groups of four by
   /// rating with any leftovers in a small Swiss. Players leave the unpaired
   /// sections they were in, and a section left empty by this is removed.
-  /// An empty [players] makes an empty section. Returns the new ids.
+  /// An empty [players] makes an empty section. [configure] sets the rest of
+  /// each new section, given the event with all of them in it; what it
+  /// refuses, by throwing, leaves the event as it was. Returns the new ids.
   List<String> createSections(
     List<String> players, {
     required Format format,
@@ -89,6 +91,7 @@ mixin _SectionCommands on _CommandContext {
     bool sideGames = false,
     int? boardStart,
     String timeControl = '',
+    Section Function(Event event, Section section)? configure,
   }) {
     final e = event!, pool = players.toSet();
     checkNewSectionPlayers(pool.toList());
@@ -145,7 +148,14 @@ mixin _SectionCommands on _CommandContext {
       );
       label = 'Create $title';
     }
-    change(label, e.copy(sections: [...kept, ...created]));
+    var next = e.copy(sections: [...kept, ...created]);
+    if (configure != null) {
+      final set = {for (final s in created) s.id: configure(next, s)};
+      next = next.copy(
+        sections: [for (final s in next.sections) set[s.id] ?? s],
+      );
+    }
+    change(label, next);
     return [for (final s in created) s.id];
   }
 
