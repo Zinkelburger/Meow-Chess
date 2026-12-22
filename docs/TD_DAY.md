@@ -90,7 +90,8 @@ nothing to create: print the sheet and start.
 - **A withdrawal once games are under way.** **Re-pair unstarted boards**
   keeps the boards that have results and pairs the rest again.
 - **Two players paired wrongly.** **Edit pairings** swaps players on boards
-  that have no result yet.
+  that have no result yet. It says when a swap makes players meet again or
+  puts team-mates together, and leaves the choice to you.
 
 ## Results
 
@@ -100,7 +101,7 @@ cursor moves to the next board. **Delete** clears a result. **Missing only**
 hides the boards that are done.
 
 Typing over a result that is already there changes it at once and says so at
-the bottom of the window, with **Undo**. For a result from an earlier round,
+the top of the window, with **Undo**. For a result from an earlier round,
 choose the round and **Correct a result**: the panel shows each player's new
 score and asks what should happen to later rounds.
 

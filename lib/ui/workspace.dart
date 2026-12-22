@@ -143,6 +143,7 @@ class _WorkspaceState extends State<Workspace> {
   void initState() {
     super.initState();
     c.addListener(eventChanged);
+    FocusManager.instance.addListener(keepShortcuts);
     ratingRefresh.addListener(ratingsChanged);
     c.workspaceState.addListener(stateChanged);
     dock.addListener(dockChanged);
@@ -189,6 +190,7 @@ class _WorkspaceState extends State<Workspace> {
       ..removeListener(ratingsChanged)
       ..dispose();
     sectionScroll.dispose();
+    FocusManager.instance.removeListener(keepShortcuts);
     workspaceFocus.dispose();
     c.removeListener(eventChanged);
     c.workspaceState.removeListener(stateChanged);
@@ -198,6 +200,24 @@ class _WorkspaceState extends State<Workspace> {
       ..dispose();
     stateFailed.dispose();
     super.dispose();
+  }
+
+  /// Focus falls to the window when the control holding it goes, as a
+  /// swapped player's name does. The workspace takes it then, so Ctrl+Z and
+  /// the other shortcuts always work.
+  void keepShortcuts() {
+    final primary = FocusManager.instance.primaryFocus;
+    final state = WidgetsBinding.instance.lifecycleState;
+    // While another program has the keyboard, what had it here waits to
+    // get it back.
+    if (state != null && state != AppLifecycleState.resumed) return;
+    if (mounted &&
+        primary != null &&
+        primary != workspaceFocus &&
+        workspaceFocus.canRequestFocus &&
+        workspaceFocus.ancestors.contains(primary)) {
+      workspaceFocus.requestFocus();
+    }
   }
 
   void refresh() {

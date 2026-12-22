@@ -17,10 +17,12 @@ import 'package:flutter/services.dart';
 import '../application/diagnostics.dart';
 import '../application/failures.dart';
 import '../application/tournament_controller.dart';
+import '../domain/event_check.dart' show CheckFinding, pairingConcerns;
 import '../domain/model.dart';
 import '../domain/pairing.dart';
 import 'dialogs.dart';
 import 'focus_pool.dart';
+import 'membership_style.dart' show attentionColor;
 import 'live_results.dart';
 import 'result_correction_panel.dart';
 import 'player_panel.dart';
@@ -169,6 +171,19 @@ class ResultsViewState extends State<ResultsView> {
   /// Editing pairings: two clicked players swap places.
   bool swapping = false;
   String? swapPick;
+
+  /// Why the last swap was refused, until the next click.
+  String? swapProblem;
+
+  void startSwapping() => setState(() {
+    swapping = true;
+    swapPick = swapProblem = null;
+  });
+
+  void stopSwapping() {
+    swapping = false;
+    swapPick = swapProblem = null;
+  }
 
   /// The game whose pairing-only assumption is open in the side panel.
   String? assumeFor;
@@ -763,8 +778,7 @@ class ResultsViewState extends State<ResultsView> {
       repairing = true;
       assumeFor = null;
       openPlayerId = null;
-      swapping = false;
-      swapPick = null;
+      stopSwapping();
     });
   }
 
@@ -790,8 +804,7 @@ class ResultsViewState extends State<ResultsView> {
     };
     setState(() {
       repairingRound = true;
-      swapping = false;
-      swapPick = null;
+      stopSwapping();
     });
     try {
       final round = await c.repairRound(section.id, flipColors: flipColors);
@@ -866,7 +879,10 @@ class ResultsViewState extends State<ResultsView> {
   /// pairing revision. Two players on one board swap colours.
   void pickSwap(String id) {
     final next = pickForSwap(swapPick, id);
-    setState(() => swapPick = next.pick);
+    setState(() {
+      swapPick = next.pick;
+      swapProblem = null;
+    });
     final a = next.swapWith;
     if (a == null) return;
     final s = sections.single, r = s.rounds.last, e = c.event!;
@@ -877,6 +893,9 @@ class ResultsViewState extends State<ResultsView> {
         swapInRound(r, a, id),
         'Swapped ${e.player(a).name} and ${e.player(id).name}',
       );
+    } on TournamentException catch (error) {
+      // Said where the director is looking, and gone at the next click.
+      setState(() => swapProblem = error.message);
     } catch (error) {
       showFailure(context, error);
     }
@@ -940,10 +959,13 @@ class ResultsViewState extends State<ResultsView> {
     if (repair == null) repairing = false;
     final whole = wholeRoundRepairable(shown, singleSection: !everySection);
     final single = everySection ? null : shown.singleOrNull;
-    if (viewingPast || single == null || single.$2.hasPlay) {
-      swapping = false;
+    if (viewingPast || single == null || single.$2.hasPlay) stopSwapping();
+    if (swapPick case final id? when !e.players.any((p) => p.id == id)) {
       swapPick = null;
     }
+    final concerns = swapping
+        ? pairingConcerns(e, single!.$1, single.$2.number)
+        : const <CheckFinding>[];
     final heading = roundHeading(
       shown,
       sections,
@@ -1003,11 +1025,20 @@ class ResultsViewState extends State<ResultsView> {
       onEditPairings: (quad != null || editable) && !swapping
           ? quad != null
                 ? () => showQuadPairingsEditor(context, c, sectionId: quad.id)
-                : () => setState(() {
-                    swapping = true;
-                    swapPick = null;
-                  })
+                : startSwapping
           : null,
+      editing: !swapping
+          ? null
+          : _SwapBar(
+              picked: swapPick == null ? null : e.player(swapPick!).name,
+              problem: swapProblem,
+              concerns: [
+                for (final f in concerns)
+                  // The section is the one on screen.
+                  f.message.replaceFirst('${single!.$1.name}: ', ''),
+              ],
+              onDone: () => setState(stopSwapping),
+            ),
       repair: repair,
       onRepair: repair == null ? null : () => openRepair(repair.round),
       onRepairRound: viewingPast || whole == null
@@ -1058,14 +1089,6 @@ class ResultsViewState extends State<ResultsView> {
             sectionId: s.id,
             text: everySection ? '${s.name}: $issue' : issue,
           ),
-      if (swapping)
-        _SwapBanner(
-          picked: swapPick == null ? null : e.player(swapPick!).name,
-          onDone: () => setState(() {
-            swapping = false;
-            swapPick = null;
-          }),
-        ),
       if (repair != null)
         if (withdrawnOnUnstarted(repair.round, e) case final gone
             when gone.isNotEmpty)
@@ -1104,7 +1127,9 @@ class ResultsViewState extends State<ResultsView> {
         onFocusChange: () => setState(() {}),
       );
     } else {
-      boardTable = _table(e, shown, visible);
+      boardTable = _table(e, shown, visible, {
+        for (final f in concerns) ...f.players,
+      });
     }
     return PlayerDetailsLayout(
       expandContent: true,
@@ -1153,7 +1178,13 @@ class ResultsViewState extends State<ResultsView> {
 
   /// The boards on their sheet, with one column header that stays put while
   /// they scroll under it, and the status line and keys below.
-  Widget _table(Event e, List<(Section, Round)> shown, List<BoardRow> visible) {
+  /// While swapping, the players in [concerns] are marked.
+  Widget _table(
+    Event e,
+    List<(Section, Round)> shown,
+    List<BoardRow> visible,
+    Set<String> concerns,
+  ) {
     final layout = layoutSheet(
       event: e,
       shown: shown,
@@ -1181,6 +1212,7 @@ class ResultsViewState extends State<ResultsView> {
             past: isEarlierRound(row.section, row.round),
             swapping: swapping,
             swapPick: swapPick,
+            concerns: concerns,
             entryBox: entryBox,
             whiteBox: _scoreBox(row, white: true),
             blackBox: _scoreBox(row, white: false),

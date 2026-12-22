@@ -401,8 +401,15 @@ class _RoundLine extends StatelessWidget {
           // is no taller than one without.
           ?chips,
           // After the chips, so picking an earlier round never moves the
-          // chip just clicked.
-          if (pastStatus case final status?) line(status),
+          // chip just clicked. Its room is kept whatever it says, so neither
+          // picking a round nor Correct a result moves the boards.
+          if (chips != null)
+            SizedBox(
+              width: MediaQuery.textScalerOf(context).scale(190),
+              child: line(pastStatus ?? const SizedBox.shrink()),
+            )
+          else if (pastStatus case final status?)
+            line(status),
         ],
       ),
     );
@@ -423,6 +430,7 @@ class _BoardToolbar extends StatelessWidget {
     required this.onCorrect,
     required this.onDoneCorrecting,
     required this.onEditPairings,
+    required this.editing,
     required this.repair,
     required this.onRepair,
     required this.onRepairRound,
@@ -445,6 +453,10 @@ class _BoardToolbar extends StatelessWidget {
 
   /// Null hides Edit pairings.
   final VoidCallback? onEditPairings;
+
+  /// Shown over the toolbar while pairings are being edited: none of its
+  /// tools apply until that is done.
+  final Widget? editing;
   final ({Section section, Round round, List<int> boards})? repair;
   final VoidCallback? onRepair;
 
@@ -472,63 +484,77 @@ class _BoardToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    child: Stack(
       children: [
-        SearchField(
-          key: const ValueKey('board-search'),
-          controller: search,
-          enabled: searchable,
-          onChanged: onSearchChanged,
-          onSubmitted: onSearchSubmitted,
+        // Kept in place unseen while editing, so the boards keep theirs.
+        Visibility(
+          visible: editing == null,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: ExcludeFocus(excluding: editing != null, child: tools()),
         ),
-        if (prelim case final prelim?) HollandFinalsAction(controller, prelim),
-        if (viewingPast && correcting)
-          OutlinedButton(
-            key: const ValueKey('done-correcting'),
-            onPressed: onDoneCorrecting,
-            child: const Text('Done correcting'),
-          )
-        else if (viewingPast)
-          OutlinedButton(
-            key: const ValueKey('correct-round'),
-            onPressed: onCorrect,
-            child: const Text('Correct a result'),
-          )
-        else
-          // One button whatever the round allows, so the toolbar keeps its
-          // line when the first result makes Edit pairings and Re-pair
-          // round unavailable.
-          _ChangePairings(
-            onEditPairings: onEditPairings,
-            onRepairRound: repairingRound ? null : onRepairRound,
-            onFlipColors: repairingRound ? null : onFlipColors,
-            onUnpair: repairingRound ? null : onUnpair,
-            repair: repair,
-            onRepair: onRepair,
-          ),
-        FilterChip(
-          chipAnimationStyle: noChipAnimation,
-          label: const Text('Missing only'),
-          selected: missingOnly,
-          onSelected: onMissingOnly,
-        ),
-        // Only for an event whose results the club website can have: one
-        // imported from its entry list.
-        if (live case final live? when live.available)
-          LiveResultsButton(live, enabled: searchable),
-        IconButton(
-          key: const ValueKey('print-round'),
-          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-          padding: EdgeInsets.zero,
-          tooltip: printTooltip,
-          onPressed: onPrint,
-          icon: const Icon(Icons.print_outlined, size: 18),
-        ),
+        if (editing != null) Positioned.fill(child: editing!),
       ],
     ),
+  );
+
+  Widget tools() => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      SearchField(
+        key: const ValueKey('board-search'),
+        controller: search,
+        enabled: searchable,
+        onChanged: onSearchChanged,
+        onSubmitted: onSearchSubmitted,
+      ),
+      if (prelim case final prelim?) HollandFinalsAction(controller, prelim),
+      if (viewingPast && correcting)
+        OutlinedButton(
+          key: const ValueKey('done-correcting'),
+          onPressed: onDoneCorrecting,
+          child: const Text('Done correcting'),
+        )
+      else if (viewingPast)
+        OutlinedButton(
+          key: const ValueKey('correct-round'),
+          onPressed: onCorrect,
+          child: const Text('Correct a result'),
+        )
+      else
+        // One button whatever the round allows, so the toolbar keeps its
+        // line when the first result makes Edit pairings and Re-pair
+        // round unavailable.
+        _ChangePairings(
+          onEditPairings: onEditPairings,
+          onRepairRound: repairingRound ? null : onRepairRound,
+          onFlipColors: repairingRound ? null : onFlipColors,
+          onUnpair: repairingRound ? null : onUnpair,
+          repair: repair,
+          onRepair: onRepair,
+        ),
+      FilterChip(
+        chipAnimationStyle: noChipAnimation,
+        label: const Text('Missing only'),
+        selected: missingOnly,
+        onSelected: onMissingOnly,
+      ),
+      // Only for an event whose results the club website can have: one
+      // imported from its entry list.
+      if (live case final live? when live.available)
+        LiveResultsButton(live, enabled: searchable),
+      IconButton(
+        key: const ValueKey('print-round'),
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        padding: EdgeInsets.zero,
+        tooltip: printTooltip,
+        onPressed: onPrint,
+        icon: const Icon(Icons.print_outlined, size: 18),
+      ),
+    ],
   );
 }
 
@@ -964,6 +990,11 @@ class _PastStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final color = correcting ? colors.error : colors.onSurfaceVariant;
+    final text = correcting
+        ? 'Correcting · review each change before saving'
+        : nudged
+        ? '$what · choose Correct a result to change it'
+        : what;
     return Row(
       key: const ValueKey('past-round-banner'),
       mainAxisSize: MainAxisSize.min,
@@ -975,16 +1006,20 @@ class _PastStatus extends StatelessWidget {
         ),
         const SizedBox(width: 4),
         Flexible(
-          child: Text(
-            correcting
-                ? 'Correcting · review each change before saving'
-                : nudged
-                ? '$what · choose Correct a result to change it'
-                : what,
-            style: TextStyle(
-              fontSize: 14,
-              color: nudged && !correcting ? colors.onSurface : color,
-              fontWeight: nudged && !correcting ? FontWeight.w600 : null,
+          // Two lines of its fixed room; hovering shows a long section
+          // name in full.
+          child: Tooltip(
+            message: text,
+            child: Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.2,
+                color: nudged && !correcting ? colors.onSurface : color,
+                fontWeight: nudged && !correcting ? FontWeight.w600 : null,
+              ),
             ),
           ),
         ),
@@ -993,40 +1028,111 @@ class _PastStatus extends StatelessWidget {
   }
 }
 
-/// Editing pairings: how to swap two players, and the way out.
-class _SwapBanner extends StatelessWidget {
-  const _SwapBanner({required this.picked, required this.onDone});
+/// Editing pairings: how to swap two players, what is wrong with the pairings
+/// as they stand, and the way out. It lies over the boards' toolbar, whose
+/// room it takes, so neither starting to edit nor a click moves a board.
+class _SwapBar extends StatelessWidget {
+  const _SwapBar({
+    required this.picked,
+    required this.problem,
+    required this.concerns,
+    required this.onDone,
+  });
 
   /// The name of the player picked first, if one is.
   final String? picked;
+
+  /// Why the last swap was refused.
+  final String? problem;
+
+  /// Players who have met, asked not to, or are team-mates kept apart. They
+  /// may stay paired: the director decides.
+  final List<String> concerns;
   final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final ink = colors.onSecondaryContainer;
+    final prompt = picked == null
+        ? 'Click two players to swap them. Two on one board swap colors.'
+        : 'Swap $picked with… Click another player, or $picked again to cancel.';
+    final warning =
+        problem ??
+        switch (concerns.length) {
+          0 => null,
+          1 => concerns.single,
+          final n => '$n pairings to check: ${concerns.join(' ')}',
+        };
     return Container(
       key: const ValueKey('swap-banner'),
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+      padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
       decoration: BoxDecoration(
         color: colors.secondaryContainer,
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Row(
         children: [
-          Icon(Icons.swap_horiz, size: 18, color: colors.onSecondaryContainer),
+          Icon(Icons.swap_horiz, size: 18, color: ink),
           const SizedBox(width: 8),
-          Text(
-            picked == null
-                ? 'Click two players to swap them. Two on one board swap colours.'
-                : 'Swap $picked with… click another player, or click $picked again to cancel.',
-            style: TextStyle(color: colors.onSecondaryContainer),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: Text(
+                    prompt,
+                    maxLines: warning == null ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, height: 1.2, color: ink),
+                  ),
+                ),
+                if (warning != null)
+                  Flexible(
+                    child: Semantics(
+                      liveRegion: true,
+                      // One line may not hold it all; hovering does.
+                      child: Tooltip(
+                        message: problem ?? concerns.join('\n'),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              size: 14,
+                              color: ink,
+                              semanticLabel: 'Caution',
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                warning,
+                                key: const ValueKey('swap-warning'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w600,
+                                  color: ink,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(width: 8),
-          OutlinedButton(onPressed: onDone, child: const Text('Done editing')),
+          OutlinedButton(
+            key: const ValueKey('done-swapping'),
+            onPressed: onDone,
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 28)),
+            child: const Text('Done editing'),
+          ),
         ],
       ),
     );
@@ -1435,6 +1541,7 @@ class _GameRow extends StatelessWidget {
     required this.past,
     required this.swapping,
     required this.swapPick,
+    required this.concerns,
     required this.entryBox,
     required this.whiteBox,
     required this.blackBox,
@@ -1456,6 +1563,9 @@ class _GameRow extends StatelessWidget {
   final bool past;
   final bool swapping;
   final String? swapPick;
+
+  /// While swapping, the players whose pairing is worth a second look.
+  final Set<String> concerns;
   final String? entryBox;
   final Widget whiteBox, blackBox;
   final VoidCallback onTap;
@@ -1508,23 +1618,48 @@ class _GameRow extends StatelessWidget {
       );
       if (swapping) {
         final picked = swapPick == p.id;
+        final concern = concerns.contains(p.id);
+        final look = attentionColor(colors);
+        // The frame is drawn around the name, outside its place in the row:
+        // the row is no taller than when the boards are only read, so
+        // starting to edit moves nothing.
         return Semantics(
           selected: picked,
           button: true,
+          hint: concern ? 'Pairing to check' : null,
           child: InkWell(
             key: ValueKey('round-player-${g.id}-${p.id}'),
+            canRequestFocus: false,
             onTap: () => onPickSwap(p.id),
-            borderRadius: BorderRadius.circular(4),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: picked ? colors.primary.withValues(alpha: 0.12) : null,
-                border: Border.all(
-                  color: picked ? colors.primary : colors.outlineVariant,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  left: -6,
+                  right: -6,
+                  top: -2,
+                  bottom: -2,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: picked
+                          ? colors.primary.withValues(alpha: 0.12)
+                          : concern
+                          ? look.withValues(alpha: 0.12)
+                          : null,
+                      border: Border.all(
+                        color: picked
+                            ? colors.primary
+                            : concern
+                            ? look
+                            : colors.outlineVariant,
+                        width: picked || concern ? 2 : 1,
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: label,
+                SizedBox(width: double.infinity, child: label),
+              ],
             ),
           ),
         );
