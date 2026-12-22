@@ -5,6 +5,7 @@ import 'ladder.dart';
 import 'fide.dart';
 import 'fixed_schedule.dart' show crenshawTable;
 import 'model.dart';
+import 'pairing.dart' show hasFixedQuadSchedule;
 import 'team_standings.dart' show TeamScoring;
 import 'tiebreaks.dart';
 
@@ -398,6 +399,36 @@ const _toldGame = {
   'blackPartner',
   'shortGame',
 };
+/// Whether round [r] of [after] was, in [before], only on the section's
+/// fixed quad schedule. Its boards were on screen all along; entering its
+/// first result is what saved it.
+bool _onlyScheduled(Section before, Section after, Round r) =>
+    hasFixedQuadSchedule(before) &&
+    hasFixedQuadSchedule(after) &&
+    !before.rounds.any((x) => x.number == r.number);
+
+/// Round [r] of [after] as it stood in [before], or null when it was not
+/// there. A quad round first saved by its result stood on the schedule
+/// without one.
+Round? _roundBefore(Section before, Section after, Round r) =>
+    before.rounds.where((x) => x.number == r.number).firstOrNull ??
+    (_entered(r) && _onlyScheduled(before, after, r)
+        ? r.copy(
+            games: [
+              for (final g in r.games)
+                g.copy(
+                  outcome: Outcome.unreported,
+                  note: '',
+                  pairingAssumption: null,
+                  pairingReason: '',
+                ),
+            ],
+          )
+        : null);
+
+/// Whether anything was entered at a board of [r].
+bool _entered(Round r) =>
+    r.hasPlay || r.games.any((g) => g.pairingAssumption != null);
 
 /// Plain-language list of what differs from [before] to [after], for
 /// reviewing a history step or what a restore would change.
@@ -729,8 +760,12 @@ List<String> describeChanges(
     }
     for (final r in s.rounds) {
       final prefix = '$label round ${r.number}';
-      final old = o.rounds.where((x) => x.number == r.number).firstOrNull;
+      final old = _roundBefore(o, s, r);
       if (old == null) {
+        // Entering a later quad result also saves the rounds before it.
+        if (s.rounds.any((x) => _entered(x) && _onlyScheduled(o, s, x))) {
+          continue;
+        }
         out.add(
           '$label round ${r.number} paired (${r.games.length} boards${r.byes.isEmpty ? '' : ', ${r.byes.length} byes'})',
         );
@@ -881,7 +916,7 @@ HistoryStep summarizeStep(Event before, Event after) {
     if (o == null) continue;
     if (o.rounds.length > s.rounds.length) reopenedFrom = s.rounds.length + 1;
     for (final r in s.rounds) {
-      final old = o.rounds.where((x) => x.number == r.number).firstOrNull;
+      final old = _roundBefore(o, s, r);
       final games = {for (final g in old?.games ?? <Game>[]) g.id: g};
       for (final g in r.games) {
         final x = games[g.id];
@@ -923,7 +958,8 @@ HistoryStep summarizeStep(Event before, Event after) {
 /// Play recorded in [from] that moving to [to] would take away, when that is
 /// more than an ordinary undo: a round with play removed, a round start
 /// cleared, or more than one result reverted. Undoing a single result entry
-/// is routine and needs no warning.
+/// is routine and needs no warning, also when it was the first of a quad's
+/// round: the round goes back to the schedule, where its boards still show.
 List<String> playLost(Event from, Event to) {
   final out = <String>[];
   var results = 0, structural = false;
@@ -941,8 +977,10 @@ List<String> playLost(Event from, Event to) {
                 games[g.id]?.outcome != g.outcome,
           )
           .length;
-      final removed = other == null;
-      final start = !removed && r.startedAt != null && other.startedAt == null;
+      final scheduled =
+          other == null && target != null && _onlyScheduled(target, s, r);
+      final removed = other == null && !scheduled;
+      final start = r.startedAt != null && other?.startedAt == null && !removed;
       results += lost;
       structural |= removed || start;
       if (lost == 0 && !removed && !start) continue;

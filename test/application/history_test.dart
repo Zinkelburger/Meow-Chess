@@ -124,7 +124,9 @@ void main() {
   });
 
   test('removing a played round is always a warning', () async {
-    final c = fixture();
+    // A Swiss round: a quad's goes back to its fixed schedule instead (see
+    // quad_lifecycle_test.dart).
+    final c = fixture(format: Format.swiss);
     addTearDown(c.dispose);
     final unpaired = c.graph.head!;
     c.post(await c.propose());

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/domain/history.dart';
 import 'package:meow_chess/domain/model.dart';
 
 import '../support.dart';
@@ -148,5 +149,54 @@ void main() {
         c.dispose();
       }
     }
+  });
+
+  test('the first result of any quad round is undone like every other', () {
+    for (final round in [1, 3]) {
+      final c = fixture();
+      addTearDown(c.dispose);
+      final quad = c.pairingEvent.sections.first;
+      final game = quad.rounds[round - 1].games.first;
+      c.recordResult(game.id, Outcome.whiteWin);
+      final head = c.graph.head!, back = c.graph.back!;
+      // Named as the result, not as the round being paired.
+      final step = summarizeStep(
+        c.repository.snapshot(back),
+        c.repository.snapshot(head),
+      );
+      expect(step.title, contains(c.event!.player(game.white).name));
+      expect(step.title, contains(Outcome.whiteWin.label));
+      expect(
+        describeChanges(
+          c.repository.snapshot(back),
+          c.repository.snapshot(head),
+        ).where((line) => line.contains('paired')),
+        isEmpty,
+      );
+      // No play is lost but that one result, so nothing asks first.
+      expect(c.lossesTo(back), isEmpty);
+      c.undo();
+      final again = c.pairingEvent.games.firstWhere((g) => g.id == game.id);
+      expect(again.outcome, Outcome.unreported);
+      c.redo();
+      expect(
+        c.event!.games.firstWhere((g) => g.id == game.id).outcome,
+        Outcome.whiteWin,
+      );
+      // Two results are still more than an ordinary undo.
+      c.recordResult(quad.rounds[round - 1].games.last.id, Outcome.draw);
+      expect(c.lossesTo(back).single, contains('2 results'));
+    }
+  });
+
+  test('a quad round posted without a result still reads as paired', () async {
+    final c = fixture();
+    addTearDown(c.dispose);
+    c.post(await c.propose());
+    final step = summarizeStep(
+      c.repository.snapshot(c.graph.back!),
+      c.repository.snapshot(c.graph.head!),
+    );
+    expect(step.title, contains('paired'));
   });
 }
