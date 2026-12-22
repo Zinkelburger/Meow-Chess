@@ -28,6 +28,7 @@ class _TeamPanel extends StatelessWidget {
       fields: const [FieldSpec('team', 'Team')],
       values: {'team': teams.length == 1 ? teams.single : ''},
       onClose: onClose,
+      savedNotice: 'Saved the team.',
       onSave: (v) => c.assignTeam(ids, v['team'] ?? ''),
     );
   }

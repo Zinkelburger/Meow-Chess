@@ -88,7 +88,7 @@ void main() {
             .text,
         'not yet known',
       );
-      expect(find.text('Draft saved · not applied'), findsOneWidget);
+      expect(find.text('Player not added yet'), findsOneWidget);
       expect(c.event!.revision, revision);
       await tester.ensureVisible(find.text('Discard draft'));
       await tester.tap(find.text('Discard draft'));

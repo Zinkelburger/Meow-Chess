@@ -3,6 +3,12 @@ import 'package:flutter/material.dart';
 import '../application/workspace_state.dart';
 import '../domain/model.dart';
 
+/// A validation problem that belongs beside one field.
+class FieldProblem extends TournamentException {
+  const FieldProblem(this.field, super.message);
+  final String field;
+}
+
 /// Stores partial input, including invalid values, without applying it. A saved
 /// base keeps untouched fields in sync when another view edits the same record.
 class FormDraft {
@@ -111,7 +117,7 @@ class FormDraft {
 class DraftStatus extends StatelessWidget {
   const DraftStatus({
     required this.draft,
-    this.pending = 'Draft saved · not applied',
+    this.pending = 'Not saved yet · kept as a draft',
     super.key,
   });
   final FormDraft draft;

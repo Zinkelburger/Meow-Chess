@@ -16,7 +16,7 @@ import 'drafts.dart';
 import 'event_panel.dart' show eventPanelFocusKey;
 import 'format_extensions.dart';
 import 'membership_style.dart' show attentionColor;
-import 'panels.dart' show Dock, DockController;
+import 'panels.dart' show Dock, HeldOpenNote, SavesOnLeave, revealKey;
 import 'prize_panel.dart' show PrizeTableEditor;
 import 'select.dart';
 import 'side_panel.dart';
@@ -29,11 +29,8 @@ import 'workspace_status.dart' show showUndoNotice;
 /// twice. Values travel as strings in [text] so the workspace draft can
 /// keep them; [readSection] turns them back into a [Section].
 
-/// A validation problem that belongs beside one field.
-class SectionFieldProblem extends TournamentException {
-  const SectionFieldProblem(this.field, super.message);
-  final String field;
-}
+/// A validation problem that belongs beside one field of the section form.
+typedef SectionFieldProblem = FieldProblem;
 
 /// Formats with a "two games a round" variant: the blitz double round,
 /// the double round robin, two-game knockout matches, bughouse matches.
@@ -1765,27 +1762,7 @@ void revealSectionField(TournamentController c, String prefix, String field) {
   if (sectionGroupOf(field) case final group?) {
     c.workspaceState.write(sectionGroupPref(group), 'open');
   }
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    final element = _findKey(ValueKey('$prefix$field'));
-    if (element != null) {
-      Scrollable.ensureVisible(element, alignment: 0.3);
-    }
-  });
-}
-
-BuildContext? _findKey(Key key) {
-  BuildContext? found;
-  void visit(Element e) {
-    if (found != null) return;
-    if (e.widget.key == key) {
-      found = e;
-      return;
-    }
-    e.visitChildren(visit);
-  }
-
-  WidgetsBinding.instance.rootElement?.visitChildren(visit);
-  return found;
+  revealKey(ValueKey('$prefix$field'));
 }
 
 /// Section settings: the same form, saved as one undoable edit. Closing the
@@ -1807,15 +1784,12 @@ class SectionSettingsPanel extends StatefulWidget {
   State<SectionSettingsPanel> createState() => _SectionSettingsPanelState();
 }
 
-class _SectionSettingsPanelState extends State<SectionSettingsPanel> {
+class _SectionSettingsPanelState extends State<SectionSettingsPanel>
+    with SavesOnLeave {
   late final Map<String, TextEditingController> text;
   late final FormDraft draft;
   final problems = <String, String>{};
   String? error;
-
-  /// Set when the panel was asked to close with an edit it could not save.
-  bool heldOpen = false;
-  DockController? dock;
 
   TournamentController get c => widget.controller;
   Section? get section =>
@@ -1843,16 +1817,7 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final next = Dock.maybeOf(context);
-    if (!identical(next, dock)) dock?.clearLeaveGuard(this);
-    dock = next?..setLeaveGuard(this, applyOnLeave);
-  }
-
-  @override
   void dispose() {
-    dock?.clearLeaveGuard(this);
     draft.dispose();
     for (final t in text.values) {
       t.dispose();
@@ -1860,18 +1825,15 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel> {
     super.dispose();
   }
 
-  /// Saves an edit as the panel is closed or replaced. False keeps the
-  /// panel open on the problem.
-  bool applyOnLeave() {
-    if (!mounted || section == null || !draft.dirty) return true;
-    final saved = apply();
-    if (!saved) setState(() => heldOpen = true);
-    return saved;
-  }
+  @override
+  bool get unsaved => section != null && draft.dirty;
+
+  @override
+  bool saveEdit() => apply();
 
   /// The close button and Esc: save first, and stay open on a problem.
   void close() {
-    if (applyOnLeave()) widget.onClose();
+    if (saveBeforeLeaving()) widget.onClose();
   }
 
   Section currentSection() {
@@ -2003,18 +1965,7 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel> {
             ),
           ),
         if (heldOpen)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                'These changes are not saved yet. Fix the problem, or choose '
-                'Discard draft to close without them.',
-                key: const ValueKey('section-settings-held'),
-                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
-              ),
-            ),
-          ),
+          const HeldOpenNote(key: ValueKey('section-settings-held')),
         Wrap(
           spacing: 8,
           runSpacing: 8,

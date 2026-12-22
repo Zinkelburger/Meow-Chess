@@ -102,80 +102,89 @@ class SidePanel extends StatelessWidget {
           // List tiles inside draw their highlight on this.
           child: Material(
             type: MaterialType.transparency,
-            child: Column(
-              children: [
-                if (backLabel case final back?)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        key: const ValueKey('panel-back'),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          visualDensity: VisualDensity.compact,
-                          textStyle: const TextStyle(fontSize: 13),
-                        ),
-                        icon: const Icon(Icons.arrow_back, size: 16),
-                        label: Text(
-                          back,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onPressed: onClose,
-                      ),
-                    ),
-                  ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    backLabel == null ? 8 : 0,
-                    8,
-                    8,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: Theme.of(context).textTheme.titleMedium,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: backLabel == null
-                            ? 'Close (Esc)'
-                            : 'Back to $backLabel (Esc)',
-                        icon: const Icon(Icons.close),
-                        onPressed: onClose,
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(),
-                Expanded(
-                  child: scrolls
-                      ? SingleChildScrollView(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: children,
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                children: [
+                  if (backLabel case final back?)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: const ValueKey('panel-back'),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            visualDensity: VisualDensity.compact,
+                            textStyle: const TextStyle(fontSize: 13),
                           ),
-                        )
-                      : children.single,
-                ),
-                if (footer.isNotEmpty) ...[
-                  const Divider(height: 1),
+                          icon: const Icon(Icons.arrow_back, size: 16),
+                          label: Text(
+                            back,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: onClose,
+                        ),
+                      ),
+                    ),
                   Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: footer,
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      backLabel == null ? 8 : 0,
+                      8,
+                      8,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: backLabel == null
+                              ? 'Close (Esc)'
+                              : 'Back to $backLabel (Esc)',
+                          icon: const Icon(Icons.close),
+                          onPressed: onClose,
+                        ),
+                      ],
                     ),
                   ),
+                  const Divider(),
+                  Expanded(
+                    child: scrolls
+                        ? SingleChildScrollView(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: children,
+                            ),
+                          )
+                        : children.single,
+                  ),
+                  if (footer.isNotEmpty) ...[
+                    const Divider(height: 1),
+                    // In a low window with large text the footer scrolls
+                    // rather than push the fields out.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: box.maxHeight * 0.6,
+                      ),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: footer,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

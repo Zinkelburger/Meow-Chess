@@ -346,7 +346,7 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
       onClose: widget.onClose,
       footer: [
         // Down here beside Create, so typing never pushes the form down.
-        DraftStatus(draft: draft),
+        DraftStatus(draft: draft, pending: 'Section not created yet'),
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),

@@ -159,9 +159,9 @@ as "not on the website yet", not as an error.
 
 ## Player cards and section settings
 
-Changes typed into a player's card or a section's settings are saved when the
-panel closes or another player or section is opened, as one step that **Undo**
-takes back. A change that cannot be saved keeps the panel open on the problem;
+Changes typed into a player's card, a section's settings, **Set up** or
+**Event details** are saved when the panel closes or something else is opened,
+as one step that **Undo** takes back. A change that cannot be saved keeps the panel open on the problem;
 **Discard draft** throws the change away. The **Add player** form is different:
 a half-typed new player is kept as a draft and never registered by closing.
 

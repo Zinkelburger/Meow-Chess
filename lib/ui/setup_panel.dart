@@ -8,6 +8,7 @@ import '../domain/model.dart';
 import '../domain/us_chess.dart';
 import 'drafts.dart';
 import 'membership_style.dart';
+import 'panels.dart' show HeldOpenNote, SavesOnLeave, revealKey;
 import 'section_panel.dart';
 import 'select.dart';
 import 'side_panel.dart';
@@ -56,7 +57,7 @@ Map<String, String> setupValues(Event e) => {
   },
 };
 
-class _SetupPanelState extends State<SetupPanel> {
+class _SetupPanelState extends State<SetupPanel> with SavesOnLeave {
   TournamentController get c => widget.controller;
   final fields = <String, TextEditingController>{};
   final every = TextEditingController();
@@ -120,7 +121,7 @@ class _SetupPanelState extends State<SetupPanel> {
   void edited() {
     showShared();
     setState(() {
-      saved = false;
+      saved = heldOpen = false;
       error = null;
       problems.clear();
     });
@@ -184,7 +185,26 @@ class _SetupPanelState extends State<SetupPanel> {
             ));
   }
 
-  void save() {
+  @override
+  bool get unsaved => c.event != null && (draft?.dirty ?? false);
+
+  /// Leaving Set up saves it, and says so with Undo.
+  @override
+  bool saveEdit() {
+    final revision = c.event!.revision;
+    if (!save()) return false;
+    if (c.event!.revision != revision) {
+      showUndoNotice(context, c, 'Saved the section set-up.');
+    }
+    return true;
+  }
+
+  /// Done, the close button and Esc: save first, and stay open on a problem.
+  void close() {
+    if (saveBeforeLeaving()) widget.onClose();
+  }
+
+  bool save() {
     try {
       final e = c.event!;
       final v = draft!.prepareSave(
@@ -282,9 +302,11 @@ class _SetupPanelState extends State<SetupPanel> {
       showShared();
       setState(() {
         saved = c.event!.revision != revision;
+        heldOpen = false;
         error = null;
         problems.clear();
       });
+      return true;
     } on SectionFieldProblem catch (x) {
       setState(() {
         error = null;
@@ -292,11 +314,14 @@ class _SetupPanelState extends State<SetupPanel> {
           ..clear()
           ..[x.field] = x.message;
       });
+      revealKey(ValueKey('set-up-problem-${x.field}'));
+      return false;
     } catch (x) {
       setState(() {
         problems.clear();
         error = plainMessage(x);
       });
+      return false;
     }
   }
 
@@ -304,6 +329,7 @@ class _SetupPanelState extends State<SetupPanel> {
     draft!.reset(setupValues(c.event!));
     showShared();
     setState(() {
+      heldOpen = false;
       error = null;
       problems.clear();
     });
@@ -439,10 +465,13 @@ class _SetupPanelState extends State<SetupPanel> {
     return SidePanel(
       key: const ValueKey('set-up'),
       title: 'Set up',
-      onClose: widget.onClose,
+      onClose: close,
       footer: [
         // Down here beside Save, so typing never pushes the form down.
-        DraftStatus(draft: draft!, pending: 'Not saved yet'),
+        DraftStatus(
+          draft: draft!,
+          pending: 'Not saved yet · saves when this panel closes',
+        ),
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -452,6 +481,7 @@ class _SetupPanelState extends State<SetupPanel> {
               style: TextStyle(color: colors.error),
             ),
           ),
+        if (heldOpen) const HeldOpenNote(key: ValueKey('set-up-held')),
         if (saved && !dirty)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -493,7 +523,7 @@ class _SetupPanelState extends State<SetupPanel> {
                 ),
               OutlinedButton(
                 key: const ValueKey('set-up-done'),
-                onPressed: widget.onClose,
+                onPressed: close,
                 child: const Text('Done'),
               ),
             ],

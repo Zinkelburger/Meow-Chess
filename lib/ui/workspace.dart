@@ -433,7 +433,9 @@ class _WorkspaceState extends State<Workspace> {
   /// section that is ready with All sections chosen. Anything worth
   /// checking stays on screen until dismissed.
   Future<void> pair() async {
-    if (pairing) return;
+    // Rounds or a time control typed in Set up and not saved yet are meant
+    // for these pairings.
+    if (pairing || !dock.canLeave()) return;
     final only = c.event!.sections.where((s) => s.id == sectionId).firstOrNull;
     setState(() => pairing = true);
     try {

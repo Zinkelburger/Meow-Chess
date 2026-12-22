@@ -620,7 +620,8 @@ class _PlayersViewState extends State<PlayersView> {
       return false;
     }
     if (next != null) {
-      Dock.maybeOf(context)?.claim(panelOwner);
+      // A docked form that cannot save what it holds stays.
+      if (!(Dock.maybeOf(context)?.claim(panelOwner) ?? true)) return false;
     } else if (Dock.maybeOf(context)?.id == panelOwner) {
       Dock.maybeOf(context)?.close();
     }

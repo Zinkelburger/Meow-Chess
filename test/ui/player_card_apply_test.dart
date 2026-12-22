@@ -204,7 +204,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(fieldText(tester, 'name'), 'Walk Up');
     expect(fieldText(tester, 'rating'), '1400');
-    expect(find.text('Draft saved · not applied'), findsOneWidget);
+    expect(find.text('Player not added yet'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -230,7 +230,10 @@ void main() {
     shown.value = true;
     await tester.pumpAndSettle();
     expect(fieldText(tester, 'rating'), '2000');
-    expect(find.text('Draft saved · not applied'), findsNothing);
+    expect(
+      find.text('Not saved yet · saves when this card closes'),
+      findsNothing,
+    );
 
     // What cannot be saved is never applied; it waits on the player's card.
     await type(tester, 'rating', 'strong');
@@ -241,7 +244,10 @@ void main() {
     shown.value = true;
     await tester.pumpAndSettle();
     expect(fieldText(tester, 'rating'), 'strong');
-    expect(find.text('Draft saved · not applied'), findsOneWidget);
+    expect(
+      find.text('Not saved yet · saves when this card closes'),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 

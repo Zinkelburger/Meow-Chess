@@ -14,9 +14,11 @@ import '../domain/member_observation.dart';
 import 'history_panel.dart' show historyTime;
 import '../infrastructure/member_directory.dart';
 import 'member_identity_lookup.dart';
+import 'panels.dart' show HeldOpenNote, SavesOnLeave;
 import 'side_panel.dart';
 import 'drafts.dart';
 import 'workspace_actions.dart';
+import 'workspace_status.dart' show showUndoNotice;
 
 /// Event details, docked at the right like a player.
 /// Workspace-state key naming the field or group the event panel should
@@ -45,7 +47,7 @@ class EventPanel extends StatefulWidget {
   State<EventPanel> createState() => EventPanelState();
 }
 
-class EventPanelState extends State<EventPanel> {
+class EventPanelState extends State<EventPanel> with SavesOnLeave {
   static const _fields = [
     ('name', 'Event name', 1),
     ('date', 'Date (YYYY-MM-DD)', 1),
@@ -83,6 +85,9 @@ class EventPanelState extends State<EventPanel> {
   };
   final text = {for (final f in _fields) f.$1: TextEditingController()};
   String? error;
+
+  /// The field that kept the last edit from being saved, and why.
+  FieldProblem? problem;
   late FormDraft draft;
   final fieldFocus = <String, FocusNode>{};
   static const _tiebreaksPref = 'event-panel-group-tiebreaks';
@@ -153,6 +158,7 @@ class EventPanelState extends State<EventPanel> {
       e.value.text = shown[e.key]!;
     }
     error = null;
+    problem = null;
   }
 
   @override
@@ -195,6 +201,39 @@ class EventPanelState extends State<EventPanel> {
     super.dispose();
   }
 
+  @override
+  bool get unsaved => c.event != null && draft.dirty;
+
+  /// Closing saves the edit, and says so with Undo.
+  @override
+  bool saveEdit() {
+    final revision = c.event!.revision;
+    if (!commit()) return false;
+    if (c.event!.revision != revision) {
+      showUndoNotice(context, c, 'Saved the event details.');
+    }
+    return true;
+  }
+
+  /// The close button and Esc: save first, and stay open on a problem.
+  void close() {
+    if (saveBeforeLeaving()) widget.onClose();
+  }
+
+  void edited() => setState(() {
+    heldOpen = false;
+    error = null;
+    problem = null;
+  });
+
+  void discard() {
+    draft.reset(stored);
+    setState(() {
+      load();
+      heldOpen = false;
+    });
+  }
+
   /// Saves pending edits. Returns false and shows why if invalid.
   bool commit() {
     try {
@@ -204,15 +243,16 @@ class EventPanelState extends State<EventPanel> {
       );
       if (!draft.dirty) return true;
       if (v['name']!.trim().isEmpty) {
-        throw const TournamentException('Enter the event name.');
+        throw const FieldProblem('name', 'Enter the event name.');
       }
       if (!isEventDate(v['date']!)) {
-        throw const TournamentException('Use a valid YYYY-MM-DD date.');
+        throw const FieldProblem('date', 'Use a valid YYYY-MM-DD date.');
       }
       final end = v['endDate']!.trim();
       if (end.isNotEmpty &&
           (!isEventDate(end) || end.compareTo(v['date']!) < 0)) {
-        throw const TournamentException(
+        throw const FieldProblem(
+          'endDate',
           'The last day must be a YYYY-MM-DD date on or after the first.',
         );
       }
@@ -221,45 +261,54 @@ class EventPanelState extends State<EventPanel> {
       final td = v['td']!.trim(),
           affiliate = v['affiliate']!.trim().toUpperCase();
       if (td != c.event!.tdId && td.isNotEmpty && !isMemberId(td)) {
-        throw const TournamentException(
+        throw const FieldProblem(
+          'td',
           'The chief TD\'s US Chess ID has eight digits.',
         );
       }
       final atd = v['atd']!.trim(),
           others = otherTdList(v['otherTds']!).join(', ');
       if (atd != c.event!.assistantTdId && atd.isNotEmpty && !isMemberId(atd)) {
-        throw const TournamentException(
+        throw const FieldProblem(
+          'atd',
           'The assistant chief TD\'s US Chess ID has eight digits.',
         );
       }
       if (others != c.event!.otherTdIds) {
         if (otherTdProblem(others) case final problem?) {
-          throw TournamentException(problem);
+          throw FieldProblem('otherTds', problem);
         }
       }
       // Checked like a section's time control, and only when changed.
       final time = v['time']!.trim();
       if (time.isNotEmpty && time != c.event!.timeControl.trim()) {
-        TimeControl.parse(time);
+        try {
+          TimeControl.parse(time);
+        } on TournamentException catch (e) {
+          throw FieldProblem('time', e.message);
+        }
       }
       if (affiliate != c.event!.affiliateId &&
           affiliate.isNotEmpty &&
           !isAffiliateId(affiliate)) {
-        throw const TournamentException(
+        throw const FieldProblem(
+          'affiliate',
           'Affiliate IDs are the letter A and seven digits, like A6012345.',
         );
       }
       for (final key in ['chiefArbiterId', 'deputy1Id', 'deputy2Id']) {
         final id = v[key]!.trim();
         if (id.isNotEmpty && id != stored[key] && !isFideId(id)) {
-          throw TournamentException(
+          throw FieldProblem(
+            key,
             'A FIDE ID is digits only (${_fields.firstWhere((f) => f.$1 == key).$2}).',
           );
         }
       }
       final federation = v['federation']!.trim().toUpperCase();
       if (federation.isNotEmpty && !isFederationCode(federation)) {
-        throw const TournamentException(
+        throw const FieldProblem(
+          'federation',
           'The federation is a three-letter FIDE code, like USA.',
         );
       }
@@ -304,10 +353,24 @@ class EventPanelState extends State<EventPanel> {
       // Reload so normalized values (such as a capitalized affiliate ID)
       // show as saved.
       draft.reset(stored);
-      setState(load);
+      setState(() {
+        load();
+        heldOpen = false;
+      });
       return true;
+    } on FieldProblem catch (e) {
+      setState(() {
+        error = null;
+        problem = e;
+        if (e.field.startsWith('deputy')) deputiesOpen = true;
+      });
+      focusField(e.field);
+      return false;
     } catch (e) {
-      setState(() => error = plainMessage(e));
+      setState(() {
+        problem = null;
+        error = plainMessage(e);
+      });
       return false;
     }
   }
@@ -323,6 +386,9 @@ class EventPanelState extends State<EventPanel> {
     });
   }
 
+  String? problemWith(String key) =>
+      problem?.field == key ? problem!.message : null;
+
   /// A FIDE registration field: saved with the event fields by Save.
   Widget fideField(String key, String label) => Padding(
     padding: const EdgeInsets.only(top: 4, bottom: 8),
@@ -333,8 +399,12 @@ class EventPanelState extends State<EventPanel> {
       textCapitalization: key == 'federation'
           ? TextCapitalization.characters
           : TextCapitalization.words,
-      decoration: InputDecoration(labelText: label),
-      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        labelText: label,
+        errorText: problemWith(key),
+        errorMaxLines: 6,
+      ),
+      onChanged: (_) => edited(),
       onSubmitted: (_) => commit(),
     ),
   );
@@ -354,8 +424,47 @@ class EventPanelState extends State<EventPanel> {
         _fideFields.any(draft.isEdited);
     return SidePanel(
       title: 'Event details',
-      onClose: widget.onClose,
+      onClose: close,
       backLabel: widget.backLabel,
+      // Always in reach, however far down the form the typing is.
+      footer: [
+        DraftStatus(
+          draft: draft,
+          pending: 'Not saved yet · saves when this panel closes',
+        ),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(error!, style: TextStyle(color: colors.error)),
+          ),
+        if (heldOpen)
+          HeldOpenNote(
+            key: const ValueKey('event-held'),
+            field: problem == null
+                ? null
+                : _fields
+                      .firstWhere((f) => f.$1 == problem!.field)
+                      .$2
+                      .split(' (')
+                      .first,
+          ),
+        // Greyed until something is typed, so nothing moves when it is.
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton(
+              key: const ValueKey('save-event'),
+              onPressed: dirty ? commit : null,
+              child: const Text('Save'),
+            ),
+            TextButton(
+              onPressed: dirty ? discard : null,
+              child: const Text('Discard draft'),
+            ),
+          ],
+        ),
+      ],
       children: [
         for (final (key, label, lines) in _fields)
           if (!_fideFields.contains(key) &&
@@ -378,8 +487,10 @@ class EventPanelState extends State<EventPanel> {
                       ? 'ID or name to search'
                       : null,
                   alignLabelWithHint: lines > 1,
+                  errorText: problemWith(key),
+                  errorMaxLines: 6,
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => edited(),
                 onSubmitted: (_) => commit(),
               ),
             ),
@@ -396,9 +507,10 @@ class EventPanelState extends State<EventPanel> {
                 id: text[key]!,
                 lookup: (id) => widget.identityLookup(id),
                 search: widget.memberSearch,
-                onSelected: (member) => setState(() {
+                onSelected: (member) {
                   text[key]!.text = member.id;
-                }),
+                  edited();
+                },
               ),
           ],
         // FIDE registration, shown once a section is FIDE rated: short
@@ -428,29 +540,6 @@ class EventPanelState extends State<EventPanel> {
             ],
           ),
         ],
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(error!, style: TextStyle(color: colors.error)),
-          ),
-        // With Save, under the fields, so the field being typed in never
-        // moves when the draft starts.
-        DraftStatus(draft: draft),
-        if (dirty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton(onPressed: commit, child: const Text('Save')),
-              TextButton(
-                onPressed: () {
-                  draft.reset(stored);
-                  setState(load);
-                },
-                child: const Text('Discard draft'),
-              ),
-            ],
-          ),
         heading('Standings'),
         Focus(
           focusNode: fieldFocus.putIfAbsent(

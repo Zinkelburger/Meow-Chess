@@ -182,15 +182,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('pool-none')));
       await tester.pumpAndSettle();
-      expect(find.text('Draft saved · not applied'), findsNothing);
+      expect(find.text('Section not created yet'), findsNothing);
       expect(c.workspaceState.read('draft-new-section') ?? '', isEmpty);
       // A real choice is kept as a draft, and undoing it clears the draft.
       await tester.tap(find.text('Round robin'));
       await tester.pumpAndSettle();
-      expect(find.text('Draft saved · not applied'), findsOneWidget);
+      expect(find.text('Section not created yet'), findsOneWidget);
       await tester.tap(find.text('Swiss'));
       await tester.pumpAndSettle();
-      expect(find.text('Draft saved · not applied'), findsNothing);
+      expect(find.text('Section not created yet'), findsNothing);
     });
 
     testWidgets('round-robin rounds are checked against the field size', (

@@ -1197,7 +1197,7 @@ class PlayerPanelState extends State<PlayerPanel> {
           // Under the buttons, so the first keystroke moves nothing.
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: DraftStatus(draft: draft),
+            child: DraftStatus(draft: draft, pending: 'Player not added yet'),
           ),
           if (added != null)
             Padding(
@@ -1269,7 +1269,10 @@ class PlayerPanelState extends State<PlayerPanel> {
       footer: [
         // Down here with Save, so typing never pushes the card down.
         if (dirty || error != null || notice != null) ...[
-          DraftStatus(draft: draft),
+          DraftStatus(
+            draft: draft,
+            pending: 'Not saved yet · saves when this card closes',
+          ),
           ?problem,
           if (dirty)
             Wrap(

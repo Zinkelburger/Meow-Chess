@@ -59,37 +59,32 @@ class DockController extends ChangeNotifier {
     if (!_disposed) printStatus.value = status;
   }
 
-  Object? _guardOwner;
-  bool Function()? _leaveGuard;
+  final _leaveGuards = <Object, bool Function()>{};
 
-  /// Lets the panel showing now have its say before it is closed or
-  /// replaced: [canLeave] saves what the panel holds and answers true, or
+  /// Lets the form showing now have its say before it is closed or
+  /// replaced: [canLeave] saves what the form holds and answers true, or
   /// answers false to stay open on a problem it now shows. [owner] is the
-  /// panel's state, which calls [clearLeaveGuard] as it is disposed.
-  void setLeaveGuard(Object owner, bool Function() canLeave) {
-    _guardOwner = owner;
-    _leaveGuard = canLeave;
-  }
+  /// form's state, which calls [clearLeaveGuard] as it is disposed. A page
+  /// may hold a form of its own beside the docked one; both are asked.
+  void setLeaveGuard(Object owner, bool Function() canLeave) =>
+      _leaveGuards[owner] = canLeave;
 
-  /// Withdraws [owner]'s guard; one set since by another panel stays.
-  void clearLeaveGuard(Object owner) {
-    if (!identical(_guardOwner, owner)) return;
-    _guardOwner = null;
-    _leaveGuard = null;
-  }
+  /// Withdraws [owner]'s guard; any other form's stays.
+  void clearLeaveGuard(Object owner) => _leaveGuards.remove(owner);
 
-  /// Asks the panel showing now to save and go. False means it stays open,
+  /// Asks the forms showing now to save and go. False means one stays open,
   /// and whatever was about to replace it must not.
   bool canLeave() {
-    final guard = _leaveGuard;
-    if (guard == null) return true;
+    if (_leaveGuards.isEmpty) return true;
     // A panel can neither save nor show a problem while the tree is being
     // built; what it holds stays its draft.
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       return true;
     }
-    return guard();
+    return [
+      for (final guard in [..._leaveGuards.values]) guard(),
+    ].every((ready) => ready);
   }
 
   /// Claims the same panel slot for a view's embedded player editor. False
@@ -227,6 +222,85 @@ class Dock extends InheritedNotifier<DockController> {
       context.dependOnInheritedWidgetOfExactType<Dock>()?.notifier;
 }
 
+/// A form that saves as it is left: closed, replaced by another panel, or
+/// left behind with its page. What cannot be saved keeps it open, showing
+/// why. Its close button calls [saveBeforeLeaving] before closing.
+mixin SavesOnLeave<W extends StatefulWidget> on State<W> {
+  /// Whether the form holds an edit not saved yet.
+  bool get unsaved;
+
+  /// Saves the edit. False, with the problem shown, when it cannot be.
+  bool saveEdit();
+
+  /// Set when the form was asked to go with an edit it could not save.
+  bool heldOpen = false;
+  DockController? _dock;
+
+  bool saveBeforeLeaving() {
+    if (!mounted || !unsaved) return true;
+    final saved = saveEdit();
+    if (mounted && heldOpen == saved) setState(() => heldOpen = !saved);
+    return saved;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = Dock.maybeOf(context);
+    if (!identical(next, _dock)) _dock?.clearLeaveGuard(this);
+    _dock = next?..setLeaveGuard(this, saveBeforeLeaving);
+  }
+
+  @override
+  void dispose() {
+    _dock?.clearLeaveGuard(this);
+    super.dispose();
+  }
+}
+
+/// Under a form that would not close: what to do about it.
+class HeldOpenNote extends StatelessWidget {
+  const HeldOpenNote({this.field, super.key});
+
+  /// The field at fault, by its label; null when the message says enough.
+  final String? field;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(
+        'These changes are not saved yet. Fix ${field ?? 'the problem'}, or '
+        'choose Discard draft to close without them.',
+        style: TextStyle(
+          fontSize: 13,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Brings the control with [key] into view once the frame is laid out.
+void revealKey(Key key) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    BuildContext? found;
+    void visit(Element e) {
+      if (found != null) return;
+      if (e.widget.key == key) {
+        found = e;
+        return;
+      }
+      e.visitChildren(visit);
+    }
+
+    WidgetsBinding.instance.rootElement?.visitChildren(visit);
+    if (found case final target?) {
+      Scrollable.ensureVisible(target, alignment: 0.3);
+    }
+  });
+}
+
 /// A short form in the side panel. Save applies at once and closes; a
 /// problem stays in the panel beside the field that caused it.
 class FieldsPanel extends StatefulWidget {
@@ -242,8 +316,14 @@ class FieldsPanel extends StatefulWidget {
     this.controller,
     this.draftKey,
     this.footer = const [],
+    this.savedNotice,
     super.key,
   });
+
+  /// What to say, with Undo, when closing the panel saves the edit. Null
+  /// for a form whose button is a decision, such as assuming a result:
+  /// closing one of those only keeps the draft.
+  final String? savedNotice;
   final String title, saveLabel;
   final TournamentController? controller;
   final String? draftKey;
@@ -262,7 +342,7 @@ class FieldsPanel extends StatefulWidget {
   State<FieldsPanel> createState() => _FieldsPanelState();
 }
 
-class _FieldsPanelState extends State<FieldsPanel> {
+class _FieldsPanelState extends State<FieldsPanel> with SavesOnLeave {
   late final text = {
     for (final f in widget.fields)
       f.key: TextEditingController(
@@ -303,21 +383,45 @@ class _FieldsPanelState extends State<FieldsPanel> {
     super.dispose();
   }
 
+  /// The values to save, or why they cannot be.
+  Map<String, String> validated() {
+    final values =
+        draft?.prepareSave(
+          widget.currentValues?.call() ?? widget.values,
+          labels: {for (final f in widget.fields) f.key: f.label},
+        ) ??
+        text.map((k, v) => MapEntry(k, v.text));
+    final missing = widget.fields
+        .where((f) => f.required && values[f.key]!.trim().isEmpty)
+        .firstOrNull;
+    if (missing != null) {
+      throw TournamentException('Enter the ${missing.label.toLowerCase()}.');
+    }
+    return values;
+  }
+
+  @override
+  bool get unsaved =>
+      widget.savedNotice != null && !busy && (draft?.dirty ?? false);
+
+  @override
+  bool saveEdit() {
+    try {
+      final values = validated();
+      widget.onSave(values);
+      draft!.reset(values);
+      showUndoNotice(context, widget.controller!, widget.savedNotice!);
+      return true;
+    } catch (e) {
+      setState(() => error = plainMessage(e));
+      return false;
+    }
+  }
+
   Future<void> save() async {
     if (busy) return;
     try {
-      final values =
-          draft?.prepareSave(
-            widget.currentValues?.call() ?? widget.values,
-            labels: {for (final f in widget.fields) f.key: f.label},
-          ) ??
-          text.map((k, v) => MapEntry(k, v.text));
-      final missing = widget.fields
-          .where((f) => f.required && values[f.key]!.trim().isEmpty)
-          .firstOrNull;
-      if (missing != null) {
-        throw TournamentException('Enter the ${missing.label.toLowerCase()}.');
-      }
+      final values = validated();
       setState(() => busy = true);
       await widget.onSave(values);
       if (!mounted) {
@@ -354,7 +458,9 @@ class _FieldsPanelState extends State<FieldsPanel> {
         .firstOrNull;
     return SidePanel(
       title: widget.title,
-      onClose: widget.onClose,
+      onClose: () {
+        if (saveBeforeLeaving()) widget.onClose();
+      },
       children: [
         if (widget.description != null) ...[
           Text(
@@ -453,7 +559,12 @@ class _FieldsPanelState extends State<FieldsPanel> {
         if (draft != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: DraftStatus(draft: draft!),
+            child: DraftStatus(
+              draft: draft!,
+              pending: widget.savedNotice == null
+                  ? 'Not applied yet · kept as a draft'
+                  : 'Not saved yet · saves when this panel closes',
+            ),
           ),
         ...widget.footer,
       ],
@@ -829,7 +940,7 @@ class _CombinePanelState extends State<CombinePanel> {
           ),
         const SizedBox(height: 16),
         // Above the button, so typing a reason never pushes the form down.
-        DraftStatus(draft: draft),
+        DraftStatus(draft: draft, pending: 'Not combined yet'),
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton(

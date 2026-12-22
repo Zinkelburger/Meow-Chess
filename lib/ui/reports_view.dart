@@ -26,6 +26,7 @@ import 'player_panel.dart';
 import 'side_panel.dart';
 import '../infrastructure/member_directory.dart';
 import 'select.dart';
+import 'workspace_status.dart' show showUndoNotice;
 
 class ReportsView extends StatefulWidget {
   const ReportsView({
@@ -174,7 +175,15 @@ class _ReportsViewState extends State<ReportsView> {
     }
   }
 
+  /// Saves whatever is typed and not saved yet, here or in the docked
+  /// panel, so a file never goes out with the old details. False, with the
+  /// problem shown, when something cannot be saved.
+  bool saveTyped(BuildContext context) =>
+      (detailsKey.currentState?.saveBeforeLeaving() ?? true) &&
+      (Dock.maybeOf(context)?.canLeave() ?? true);
+
   Future<void> exportRating(BuildContext context) async {
+    if (!saveTyped(context)) return;
     final event = controller.event!;
     try {
       final String path;
@@ -202,6 +211,7 @@ class _ReportsViewState extends State<ReportsView> {
   }
 
   Future<void> exportFide(BuildContext context) async {
+    if (!saveTyped(context)) return;
     final event = controller.event!;
     try {
       final String path;
@@ -1111,6 +1121,8 @@ class _Pair extends StatelessWidget {
   }
 }
 
+const _pendingOnPage = 'Not saved yet · saves when you leave this page';
+
 /// Where the event was held and its type, saved with the event. Edits save on
 /// Enter or Save, like the event panel.
 class ReportDetails extends StatefulWidget {
@@ -1121,7 +1133,7 @@ class ReportDetails extends StatefulWidget {
   State<ReportDetails> createState() => ReportDetailsState();
 }
 
-class ReportDetailsState extends State<ReportDetails> {
+class ReportDetailsState extends State<ReportDetails> with SavesOnLeave {
   static const _fields = [
     ('city', 'City', 200.0),
     ('state', 'State', 90.0),
@@ -1174,6 +1186,22 @@ class ReportDetailsState extends State<ReportDetails> {
       t.dispose();
     }
     super.dispose();
+  }
+
+  @override
+  bool get unsaved => c.event != null && draft.dirty;
+
+  @override
+  bool saveEdit() {
+    final revision = c.event!.revision;
+    if (!commit()) {
+      focusField(_fields.first.$1);
+      return false;
+    }
+    if (c.event!.revision != revision) {
+      showUndoNotice(context, c, 'Saved the report details.');
+    }
+    return true;
   }
 
   bool commit() {
@@ -1350,7 +1378,7 @@ class ReportDetailsState extends State<ReportDetails> {
         // moves when the draft starts.
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: DraftStatus(draft: draft),
+          child: DraftStatus(draft: draft, pending: _pendingOnPage),
         ),
         if (dirty)
           Padding(
@@ -1383,7 +1411,7 @@ class SubmissionNotes extends StatefulWidget {
   State<SubmissionNotes> createState() => _SubmissionNotesState();
 }
 
-class _SubmissionNotesState extends State<SubmissionNotes> {
+class _SubmissionNotesState extends State<SubmissionNotes> with SavesOnLeave {
   late final text = TextEditingController(
     text: widget.controller.event!.submission,
   );
@@ -1417,21 +1445,36 @@ class _SubmissionNotesState extends State<SubmissionNotes> {
     super.dispose();
   }
 
-  void save() {
+  @override
+  bool get unsaved => widget.controller.event != null && draft.dirty;
+
+  @override
+  bool saveEdit() {
+    if (!save()) {
+      focus.requestFocus();
+      return false;
+    }
+    showUndoNotice(context, widget.controller, 'Saved the submission notes.');
+    return true;
+  }
+
+  bool save() {
     try {
       final values = draft.prepareSave(
         stored,
         labels: {'notes': 'Submission notes'},
       );
-      if (!draft.dirty) return;
+      if (!draft.dirty) return true;
       widget.controller.change(
         'Update submission record',
         widget.controller.event!.copy(submission: values['notes']),
       );
       draft.reset(stored);
       setState(() => error = null);
+      return true;
     } catch (e) {
       setState(() => error = plainMessage(e));
+      return false;
     }
   }
 
@@ -1469,7 +1512,7 @@ class _SubmissionNotesState extends State<SubmissionNotes> {
           ),
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: DraftStatus(draft: draft),
+          child: DraftStatus(draft: draft, pending: _pendingOnPage),
         ),
         if (dirty)
           Padding(
