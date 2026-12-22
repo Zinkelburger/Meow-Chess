@@ -83,6 +83,14 @@ The crosstable lists each section in rating order, highest first, before round
 place. The menu beside the search box lists it instead in **Standings order**,
 **Pairing number order** or **Name order**. The choice applies to every section
 of the event and is remembered with it; a new event starts in rating order.
+Name order goes by last name, however each name was typed.
+
+Pairing numbers (**#**) follow rating until round 1 is paired, which fixes them:
+a later rating change renumbers nobody and a late entry takes the next number. A
+round robin, quad or ladder keeps the order of its own list. Players who share a
+place share it on screen as on paper (**T-3**), listed in tie-break order.
+
+A wide Pairings page shows each player's rating beside the name.
 
 **Create pairings** names what it will pair. With a section tab selected it
 pairs that section only ("Create pairings · Open · Round 2"); with **All
@@ -212,7 +220,12 @@ sheet with all round-robin pairings, including future rounds. A larger round
 robin prints the same grid on its own page to post, then every round's board
 table. Swiss sections print only the selected posted round. Pairing sheets use
 **Board | Result | White | Black | Result**, with blank result boxes for
-handwriting and unused space left blank. Each section starts on a fresh page;
+handwriting and unused space left blank, and give each player's rating. A quad
+or round-robin grid names the board under each opponent. **Also list every
+player by name** adds one list for the whole hall, by last name, with section,
+board, color and opponent; printing one section lists its round alone. When a
+round is printed for all sections, the panel names any section that has no such
+round. Each section starts on a fresh page;
 large Swiss sections continue onto additional pages as needed.
 
 The first print asks for a printer; later prints use the saved device, with the
@@ -273,7 +286,9 @@ one color, and repeat pairings. **Copy report** puts all of it on the clipboard.
 In the prize table, each prize says how many entrants can win it, and warns
 when nobody can, which usually means a mistyped rating range. The **Awards**
 board names each section's biggest upset (the largest rating gap in a played
-win by the lower-rated player), for an upset prize you announced.
+win by the lower-rated player), for an upset prize you announced. Prizes that a
+tie pools are one line with the total and each player's share. Before the first
+result the board lists the prizes with nobody beside them.
 
 ## The scoreboard
 
@@ -356,6 +371,10 @@ An import never asks for rounds. Sections the list names are started with the
 rating cap in their name (U1800 is under 1800), and from a Boylston event page
 the announced rounds, time control and play-up rule are filled in. A section
 whose rounds are still unknown is not paired until they are set.
+
+When an event runs several days, **Section settings** has a **First day** and
+**Last day** for a section that plays only some of them. Left blank they are the
+event's; the rating report sends each section's own.
 
 ## Setting up the tournament
 

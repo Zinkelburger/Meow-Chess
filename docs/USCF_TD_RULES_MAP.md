@@ -109,7 +109,7 @@ All four are fixed and covered by fixtures (`28J and 29E2 first round`, `S1`, `2
 
 | Rule | TD operation | Status | Notes |
 |---|---|---|---|
-| 28A | Enter name, rating and US Chess ID; school/team code at scholastics | Done | Import, paste, walk-up and member lookup. |
+| 28A | Enter name, rating and US Chess ID; school/team code at scholastics | Done | Import, paste, walk-up and member lookup. A Swiss section's pairing numbers follow rating until round 1 is posted, which fixes them; later entries follow at the end. |
 | 28C | Pairing rating from the rating list named in the TLA | Done | Supplement chosen by date and system (R/Q/B); locked once pairings are posted. |
 | 28C1 | Combine a player's duplicate US Chess ratings | Missing | Rare. |
 | 28C2 / 28D1 | Foreign/FIDE rating disclosed and converted (FIDE+50, 0.895·FIDE+367, FIDE+100, other countries' formulas) | Done | `Player.foreignRating`/`foreignFederation`; `convertForeignRating` in `us_chess.dart` uses the 7th-edition formulas (FIDE two-part general conversion, FQE +100, England ×8+700, Ingo 2940−8×, USSR/Philippines +250, others +200; Brazil/Peru/Colombia and unknown codes return no number with a reason). Player panel "Assigned ratings" group with "Use converted rating". |
@@ -220,7 +220,7 @@ rulebook's worked examples under 32B5 and 33D2a.
 |---|---|---|---|
 | 21B | Appoint assistant TDs | Done | Chief, assistant and other TD IDs. |
 | 26A / 34B / 25 | Post variations, tiebreaks and prizes before round 1 | Done | `ReportKind.conditions`: one printable sheet per event with venue/TDs, time controls (with the 5E2 note), pairing settings and variations, tie-break order, bye policy, prize tables, irrevocable byes and the announced conditions text. From the Reports view ("Before round 1"). |
-| 28J TIP | Alphabetical pairings list as well as by board | Done | Print panel checkbox "Also list each round by name" (`reportPdf(alphabetical: true)`) adds a Player / Board / Color / Opponent table after each round's boards. |
+| 28J TIP | Alphabetical pairings list as well as by board | Done | Print panel checkbox (`reportPdf(alphabetical: true)`): one section gets a Player / Board / Color / Opponent table after its boards; several sections get one list for the whole hall, with a Section column. Filed by last name. |
 | 28O / 31F | Wall chart with cumulative score per round, circled or F for unplayed, NEW for unrated | Done | Text and PDF crosstables show the score after each round in every cell (`W12b 1.5`), `X`/`F` for forfeits, and `NEW` (no rating, no US Chess ID) or `UNR` in the rating column. Team wall charts (31F) remain with the team tranche. |
 | 22C4 | Post irrevocable byes near the wall chart | Done | Listed on the conditions sheet with the round (and whether cancelled). |
 | 17B1 | Note a delayed start time on the pairing sheet | Done | `Round.note` prints under the round title on the pairing sheet. |
