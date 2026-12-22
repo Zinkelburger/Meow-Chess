@@ -45,15 +45,16 @@ class EventFileOverwritten extends TournamentException {
 /// An event file that is damaged, or whose tables no longer agree with its
 /// own history. It is refused before anything in it is changed.
 class EventFileDamaged extends TournamentException {
-  EventFileDamaged({required this.recoverable, this.backup})
+  EventFileDamaged({this.revision, this.backup})
     : super(
         'This event file is damaged, so it was not opened and nothing in it '
-        'was changed. ${[backup == null ? 'Open your newest backup copy' : 'Open your newest backup copy ($backup)', if (recoverable) 'or recover the event as it was last saved, from the history in the file'].join(', ')}.',
+        'was changed. ${[backup == null ? 'Open your newest backup copy' : 'Open your newest backup copy ($backup)', if (revision != null) 'or recover the event from the history in the file, as it was at revision $revision, and check its latest results'].join(', ')}.',
       );
 
-  /// Whether the file still holds the event as last saved, so that it can
-  /// be recovered into a new file.
-  final bool recoverable;
+  /// The newest revision the file's history still holds, if any. It can be
+  /// older than the last one saved when the history is damaged too.
+  final int? revision;
+  bool get recoverable => revision != null;
 
   /// The last backup made of the event, where it is still there.
   final String? backup;

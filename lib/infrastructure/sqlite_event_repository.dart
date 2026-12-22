@@ -215,7 +215,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
           'damaged: open your newest backup copy.',
         );
       case 11: // SQLITE_CORRUPT
-        return EventFileDamaged(recoverable: false);
+        return EventFileDamaged();
       // SQLITE_IOERR: what a read-only file gives when its lock is refused.
       case 10 when !created && !eventFileWritable(path):
         return readOnly;
@@ -381,7 +381,7 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
     }
     Diagnostics.record('open event', 'refused as damaged', error: cause);
     throw EventFileDamaged(
-      recoverable: _newestState(db) != null,
+      revision: _newestState(db)?.revision,
       backup: _lastBackup(db),
     );
   }

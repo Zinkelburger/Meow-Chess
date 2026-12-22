@@ -86,7 +86,8 @@ void main() {
       expect(flips, 1);
       File(path).writeAsBytesSync(bytes);
       final error = refused(path);
-      expect(error.recoverable, isTrue);
+      expect(error.revision, event.revision);
+      expect(error.message, contains('revision ${event.revision}'));
       final copy = at('recovered.meow');
       SqliteEventRepository.recover(path, copy);
       expect(File(path).readAsBytesSync(), bytes);
