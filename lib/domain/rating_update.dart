@@ -34,7 +34,7 @@ String? ratingUpdateProblem({
     return 'No dated supplement. Retry later.';
   }
   if (current.sectionOf(player.id)?.rounds.isNotEmpty ?? false) {
-    return 'Pairings posted. Pairing rating kept.';
+    return 'Section already paired. Pairing rating kept.';
   }
   if (observation.alreadyApplied(player, category)) {
     return 'Already up to date.';

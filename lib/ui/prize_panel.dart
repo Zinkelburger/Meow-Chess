@@ -180,30 +180,21 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
           style: muted,
         ),
         const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: _CommitField(
-                key: const ValueKey('prize-based-on'),
-                label: 'Based on entries',
-                hint: '0 = guaranteed',
-                value: table.basedOn == 0 ? '' : '${table.basedOn}',
-                onCommit: (v) =>
-                    apply((t) => t.copy(basedOn: _whole(v, 'Based on'))),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _CommitField(
-                key: const ValueKey('prize-fund'),
-                label: 'Announced fund \$',
-                value: _money(table.fundCents),
-                onCommit: (v) => apply(
-                  (t) => t.copy(fundCents: _cents(v, 'Announced fund')),
-                ),
-              ),
-            ),
-          ],
+        // A line each: side by side the panel cut the label short.
+        _CommitField(
+          key: const ValueKey('prize-based-on'),
+          label: 'Based on this many entries',
+          hint: '0 = guaranteed',
+          value: table.basedOn == 0 ? '' : '${table.basedOn}',
+          onCommit: (v) => apply((t) => t.copy(basedOn: _whole(v, 'Based on'))),
+        ),
+        const SizedBox(height: 8),
+        _CommitField(
+          key: const ValueKey('prize-fund'),
+          label: 'Announced fund \$',
+          value: _money(table.fundCents),
+          onCommit: (v) =>
+              apply((t) => t.copy(fundCents: _cents(v, 'Announced fund'))),
         ),
         const SizedBox(height: 8),
         _CommitField(

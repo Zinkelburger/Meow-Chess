@@ -324,7 +324,7 @@ class RosterReview {
         if (event.sectionOf(old.id)?.rounds.isNotEmpty ?? false) {
           if (old.registrationNote == incoming.registrationNote) {
             throw const TournamentException(
-              'Pairings are posted. Keep the current rating; review changes before the event starts.',
+              'The section is paired. Keep the current rating; review changes before the event starts.',
             );
           }
           result[result.indexWhere((p) => p.id == old.id)] = old.copy(

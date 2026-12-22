@@ -1823,8 +1823,7 @@ class _RatingChoiceCell extends StatelessWidget {
       child: Tooltip(
         message: [
           '${choice.system.label} rating, ${choice.supplementDate} supplement',
-          if (onChoose == null)
-            'Pairings are posted. The pairing rating stays.',
+          if (onChoose == null) PlayerPanelState.ratingLockedNote,
         ].join('\n'),
         child: Row(
           children: [

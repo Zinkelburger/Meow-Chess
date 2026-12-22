@@ -555,10 +555,7 @@ void main() {
     await tester.pumpAndSettle();
     final rating = find.byKey(const ValueKey('panel-rating'));
     expect(tester.widget<TextField>(rating).enabled, false);
-    expect(
-      find.text('Pairings are posted; the pairing rating stays.'),
-      findsWidgets,
-    );
+    expect(find.text(PlayerPanelState.ratingLockedNote), findsWidgets);
     await tester.enterText(find.byKey(const ValueKey('panel-name')), 'Renamed');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();

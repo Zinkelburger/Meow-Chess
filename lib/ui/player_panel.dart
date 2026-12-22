@@ -905,7 +905,7 @@ class PlayerPanelState extends State<PlayerPanel> {
   }
 
   static const ratingLockedNote =
-      'Pairings are posted; the pairing rating stays.';
+      'This section is paired, so the pairing rating stays.';
 
   /// Once the player's section is paired, the pairing rating is fixed, as
   /// with the US Chess rating chips.
@@ -1731,10 +1731,7 @@ class PlayerPanelState extends State<PlayerPanel> {
                 if (s?.rounds.isNotEmpty ?? false)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Pairings are posted; the pairing rating stays.',
-                      style: muted,
-                    ),
+                    child: Text(ratingLockedNote, style: muted),
                   ),
                 if (pendingRating case final category?) ...[
                   const SizedBox(height: 12),
