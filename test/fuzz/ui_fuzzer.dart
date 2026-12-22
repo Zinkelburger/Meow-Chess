@@ -44,6 +44,7 @@ class FakePrinter extends PrintingPlatform {
     OutputType outputType,
     bool forceCustomPrintPaper,
     bool windowsModernDialog,
+    PrinterPaper? paper,
   ) async {
     await onLayout(format);
     printed++;

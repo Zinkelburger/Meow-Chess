@@ -32,6 +32,7 @@ class _Printer extends PrintingPlatform {
     OutputType outputType,
     bool forceCustomPrintPaper,
     bool windowsModernDialog,
+    PrinterPaper? paper,
   ) async {
     jobs.add((bytes: await onLayout(format), name: name));
     return true;

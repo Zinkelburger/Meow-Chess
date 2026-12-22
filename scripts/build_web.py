@@ -27,12 +27,12 @@ PAGES_FILE_LIMIT = 25 * 1024 * 1024
 
 # SQLite compiled for package:sqlite3/wasm.dart. It must match the sqlite3
 # version in pubspec.lock; update both together.
-SQLITE_VERSION = '3.6.0'
+SQLITE_VERSION = '3.9.3'
 SQLITE_WASM_URL = (
     'https://github.com/simolus3/sqlite3.dart/releases/download/'
     f'sqlite3-{SQLITE_VERSION}/sqlite3.wasm'
 )
-SQLITE_WASM_SHA256 = '13d3f11d05b39ba0618a7115fb41640a5d48b6300f5d3f325f554b42bd6688a4'
+SQLITE_WASM_SHA256 = 'e7451780e78c56ff864fe9317a0fbcd6aeb2e8de3beba7f5efd963202f7ec3d9'
 
 
 def sha256(data):
