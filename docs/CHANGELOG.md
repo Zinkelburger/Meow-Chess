@@ -15,6 +15,7 @@ From a review in which mock directors ran whole events and tried to break them.
   rulebook's order is followed within it. Color switches can take three boards,
   and a full-point bye moves up a score group when every bye below would make
   someone play the same opponent again; the review after pairing says so.
+  When repeats can't be avoided, there are never more than necessary.
   Checked against every possible pairing of 400 small random events and in
   hundreds of simulated tournaments.
 
@@ -52,9 +53,10 @@ From a review in which mock directors ran whole events and tried to break them.
   view.
 
 - **The event file.**
-  - Files saved by this version are refused by 1.5 and earlier with a message
-    to update. Version 1.5.1 used to open a 1.6.0 file and drop the play-up
-    limit, dealt-with notes and unset round counts.
+  - Files saved by this version are refused by 1.6 and earlier with a message
+    to update, so update every computer at the event. Version 1.5.1 used to
+    open a 1.6.0 file and drop the play-up limit, dealt-with notes and unset
+    round counts.
   - A damaged file is refused before anything in it changes, naming the last
     backup and offering to recover the event into a new file. A file that is
     sound but doesn't match its own history opens and says where to look.
@@ -71,9 +73,12 @@ From a review in which mock directors ran whole events and tried to break them.
 
 - **Screens and prints agree.**
   - Tied players share a place on screen as on paper ("T-3").
-  - Pooled prizes show as one payment with each player's share. When a share
-    is capped, the report says where the rest went, for you to check. Class
+  - Pooled prizes show as one payment with each player's share, and class
     prizes are numbered within their class.
+  - A tied group takes a class prize whenever dividing it pays more than an
+    equal share of the pool. In rare ties with a class prize, they used to
+    get a different amount. When a share is capped, the report says where the
+    rest went, for you to check.
   - **Find player** is right for bughouse partners, double rounds and quads
     not yet posted. A player moved to another section keeps a row on the old
     crosstable.
