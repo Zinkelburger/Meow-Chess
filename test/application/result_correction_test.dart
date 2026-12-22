@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/history.dart';
 import 'package:meow_chess/domain/model.dart';
+import 'package:meow_chess/domain/result_correction.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import '../support.dart';
 
@@ -289,4 +290,75 @@ void main() {
       expect(reversibleResult(before, c.event!, c.event!), isNull);
     },
   );
+
+  test(
+    'a walk-up moved between sections before round 1 links no result',
+    () async {
+      // Four in the quad once the walk-up has gone again, six in the Swiss.
+      final c = fixture(count: 9);
+      addTearDown(c.dispose);
+      final quad = c.event!.sections.first, swiss = c.event!.sections.last;
+      expect((quad.format, swiss.format), (Format.quad, Format.swiss));
+      c.importPlayers([Player(id: 'walk', name: 'Walk Up', rating: 1500)]);
+      c.movePlayers(['walk'], quad.id);
+      c.movePlayers(['walk'], swiss.id);
+      c.post(await c.propose(sectionId: swiss.id));
+      final games = c.event!.sections.last.rounds.single.games;
+      expect(games.any((g) => [g.white, g.black].contains('walk')), isTrue);
+      for (final g in games) {
+        expect(c.correctionHasDependencies(g.id), isFalse, reason: g.id);
+        c.recordResult(g.id, Outcome.whiteWin);
+      }
+      // With round 2 paired, correcting round 1 can still unpair it.
+      c.post(await c.propose(sectionId: swiss.id));
+      final review = c.reviewResult(games.first.id);
+      expect(review.hasTransfers, isFalse);
+      expect(review.relatedRounds, isEmpty);
+      expect(review.canReopenFrom(2), isTrue);
+    },
+  );
+
+  test('a player who leaves after a round and comes back still carried it', () {
+    final c = fixture(count: 8, format: Format.swiss);
+    addTearDown(c.dispose);
+    final a = c.event!.sections.first, b = c.event!.sections.last;
+    Round played(int n, List<String> ids) => Round(
+      number: n,
+      games: [
+        for (var i = 0; i < ids.length; i += 2)
+          Game(
+            id: '${ids[i]}-$n',
+            white: ids[i],
+            black: ids[i + 1],
+            board: 1 + i ~/ 2 + (ids.first == a.players.first ? 0 : 2),
+            outcome: Outcome.whiteWin,
+          ),
+      ],
+    );
+    final mover = a.players.first;
+    Map<String, dynamic> move(String to, int round) => {
+      'players': [mover],
+      'target': to,
+      'effectiveRound': round,
+      'reason': 'Moved',
+      'revision': round,
+    };
+    // Round 1 in A, round 2 in B, round 3 in A again.
+    final e = c.event!.copy(
+      sections: [
+        a.copy(
+          rounds: [
+            played(1, a.players),
+            Round(number: 2, games: const []),
+            played(3, a.players),
+          ],
+        ),
+        b.copy(rounds: [played(1, b.players)]),
+      ],
+      transitions: [move(b.id, 2), move(a.id, 3)],
+    );
+    expect(ResultCorrection(e, '$mover-1').connectedSections, {a.id, b.id});
+    // By round 3 the move to B was already over.
+    expect(ResultCorrection(e, '$mover-3').hasTransfers, isFalse);
+  });
 }

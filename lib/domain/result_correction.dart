@@ -36,19 +36,34 @@ class ResultCorrection {
   /// `effectiveRound` numbers the target's rounds, so it is comparable with
   /// this round only while the two sections are in step. A transfer of a
   /// player who played (or had a bye) here in this round or later happened
-  /// after this round too, however few rounds the target had then.
+  /// after this round too, however few rounds the target had then, unless
+  /// they only came here afterwards: a walk-up put in one section and moved
+  /// to this one before round 1 carried nothing out of it.
   bool _carriesThisRound(Json t) {
     if ((t['effectiveRound'] as int) > round.number) return true;
     if (t['target'] == section.id) return false;
     final moved = (t['players'] as List).cast<String>().toSet();
+    // The first round each of them could play here after coming back.
+    final arrived = <String, int>{};
+    for (final next in event.transitions.skip(
+      event.transitions.indexWhere((x) => identical(x, t)) + 1,
+    )) {
+      if (next['target'] != section.id) continue;
+      for (final id in (next['players'] as List).cast<String>()) {
+        final at = next['effectiveRound'] as int;
+        if (at < (arrived[id] ?? at + 1)) arrived[id] = at;
+      }
+    }
+    bool before(String id, int number) =>
+        moved.contains(id) && number < (arrived[id] ?? number + 1);
     return section.rounds
         .where((r) => r.number >= round.number)
         .any(
           (r) =>
               r.games.any(
-                (g) => moved.contains(g.white) || moved.contains(g.black),
+                (g) => before(g.white, r.number) || before(g.black, r.number),
               ) ||
-              r.byes.any((b) => moved.contains(b.player)),
+              r.byes.any((b) => before(b.player, r.number)),
         );
   }
 
