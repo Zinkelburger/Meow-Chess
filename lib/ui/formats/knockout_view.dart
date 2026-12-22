@@ -174,7 +174,7 @@ class _KnockoutBracketViewState extends State<KnockoutBracketView> {
       builder: (context, constraints) {
         final room = constraints.hasBoundedWidth ? constraints.maxWidth : 900.0;
         final narrow = room < 900;
-        final width = math.max(560.0, room);
+        final width = math.max(480.0, room);
         final (stageWidth, boardWidth, matchWidth, gamesWidth) = narrow
             ? (88.0, 56.0, width * 0.26, 88.0)
             : (120.0, 60.0, 260.0, 150.0);

@@ -1,5 +1,7 @@
 // Edit pairings: nothing moves under the pointer, a swap that makes a poor
 // pairing says so without stopping it, and Undo works throughout.
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -162,14 +164,31 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Undo takes back a swap from the keyboard', (tester) async {
+  testWidgets('Undo takes back a swap made with the mouse, from the keyboard', (
+    tester,
+  ) async {
     final c = await secondRound(tester);
     await mountWorkspace(tester, c);
     await openPairings(tester, c);
-    await editPairings(tester);
+    Future<void> click(Finder f) async {
+      await tester.tap(f, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+    }
+
+    // From a board being scored, whose game the swap replaces.
+    await click(find.byKey(ValueKey('score-${last(c).games.first.id}-w')));
+    await click(find.byKey(const ValueKey('change-pairings')));
+    await click(find.byKey(const ValueKey('edit-pairings')));
     final before = meetings(last(c));
     final [a, b] = last(c).games;
-    await swap(tester, c, a.white, b.white);
+    await click(playerOn(c, a.white));
+    await click(playerOn(c, b.white));
+    expect(meetings(last(c)), isNot(before));
+    await chord(tester, LogicalKeyboardKey.keyZ);
+    expect(meetings(last(c)), before);
+    // Again, now that Undo itself has replaced the games.
+    await click(playerOn(c, a.white));
+    await click(playerOn(c, b.black));
     expect(meetings(last(c)), isNot(before));
     await chord(tester, LogicalKeyboardKey.keyZ);
     expect(meetings(last(c)), before);

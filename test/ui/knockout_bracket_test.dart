@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -151,6 +153,15 @@ void main() {
       await tester.pumpAndSettle();
       // Both within the bracket's own frame, with nothing past its edge.
       final frame = tester.getRect(bracket(s));
+      final stage = find.descendant(
+        of: bracket(s),
+        matching: find.text('Stage'),
+      );
+      expect(
+        tester.getRect(stage).left,
+        greaterThanOrEqualTo(frame.left),
+        reason: 'nothing scrolled away to show them',
+      );
       for (final f in [who, why]) {
         final at = tester.getRect(f);
         expect(at.left, greaterThanOrEqualTo(frame.left));
@@ -159,10 +170,10 @@ void main() {
       }
       await tester.enterText(why, 'Coin toss');
       final before = c.event!.encode();
-      await tester.tap(who);
+      await tester.tap(who, kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       final name = c.event!.player(s.rounds.last.games.first.white).name;
-      await tester.tap(find.text(name).last);
+      await tester.tap(find.text(name).last, kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       expect(c.event!.encode(), isNot(before));
       expect(find.textContaining('Coin toss'), findsOneWidget);
