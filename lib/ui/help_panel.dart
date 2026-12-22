@@ -6,7 +6,7 @@ import '../infrastructure/diagnostic_log.dart';
 import '../application/diagnostics.dart';
 import '../application/failures.dart';
 import '../application/tournament_controller.dart';
-import '../domain/fide.dart' show fideModeDefault;
+import 'fide_mode.dart';
 import 'side_panel.dart';
 
 class HelpArticle {
@@ -118,11 +118,10 @@ const helpArticles = [
         'The FIDE report',
         'Export shows the FIDE rating report below the US Chess one, with what still needs fixing. Generate TRF files writes one TRF-2026 file per FIDE-rated section, the format FIDE\'s rating server reads. Event details → FIDE holds the chief arbiter, deputies and federation. In the United States, US Chess takes FIDE-rated events only as the file of a FIDE-endorsed pairing program, not as TRF. Meow-Chess is not endorsed. SwissSys, for one, can open a TRF file.',
       ),
-      if (fideModeDefault)
-        (
-          'Import a TRF file',
-          'Import FIDE report, on the start screen, makes a new event from a TRF file (TRF26, TRF16 or TRF06, as other pairing programs write them): players with their FIDE data, every round with its games, forfeits and byes, the tie-break order, the bye\'s value and the Baku acceleration. Absences announced for later rounds become requested byes, so a tournament begun elsewhere can be paired on here. Anything the file holds that Meow-Chess cannot keep is listed in the event\'s notes.',
-        ),
+      (
+        'Import a TRF file',
+        'Import FIDE report, on the start screen, makes a new event from a TRF file (TRF26, TRF16 or TRF06, as other pairing programs write them): players with their FIDE data, every round with its games, forfeits and byes, the tie-break order, the bye\'s value and the Baku acceleration. Absences announced for later rounds become requested byes, so a tournament begun elsewhere can be paired on here. Anything the file holds that Meow-Chess cannot keep is listed in the event\'s notes.',
+      ),
       (
         'Check a tournament, or simulate one',
         'The FIDE tools run from a terminal. meow_chess -check FILE.trf rebuilds the tournament in a TRF, pairs every round again with the FIDE Dutch engine, ranks the standings by the file\'s tie-breaks and lists every difference (--inputs DIR also saves what the engine read for each round). meow_chess -generate --output FILE simulates FIDE Swiss tournaments with results drawn from the FIDE rating table, with options for byes, forfeits, withdrawals, late entries, the Baku acceleration and the bye\'s value. meow_chess -pair FILE pairs the next round of a TRF. meow_chess -help lists every option.',
@@ -501,6 +500,18 @@ class _HelpPanelState extends State<HelpPanel> {
           Text(article.title, style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 8),
           Text(article.summary),
+          if (article.id == 'fide')
+            if (FideMode.maybeOf(context) case final mode?)
+              SwitchListTile(
+                key: const ValueKey('fide-mode'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('FIDE features'),
+                subtitle: const Text(
+                  'Off, only US Chess choices are offered. Sections already FIDE rated keep working. Applies to every event on this computer.',
+                ),
+                value: mode.on,
+                onChanged: mode.onChanged,
+              ),
           for (final (heading, text) in article.sections) ...[
             const SizedBox(height: 24),
             Text(heading, style: Theme.of(context).textTheme.titleMedium),

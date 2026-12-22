@@ -27,6 +27,7 @@ import 'infrastructure/proxy_client.dart';
 import 'infrastructure/sqlite_event_repository.dart';
 import 'infrastructure/sqlite_platform_web.dart';
 import 'ui/brand.dart';
+import 'ui/fide_mode.dart';
 import 'ui/dialogs.dart';
 import 'ui/select.dart';
 import 'ui/theme.dart';
@@ -160,7 +161,9 @@ class _MeowWebAppState extends State<MeowWebApp> {
     webStorage.addListener(_storageChanged);
     try {
       if (readEventFile(_settings) case final bytes?) {
-        light = jsonDecode(utf8.decode(bytes))['theme'] != 'dark';
+        final saved = jsonDecode(utf8.decode(bytes)) as Map;
+        light = saved['theme'] != 'dark';
+        fide = saved['fide'] as bool? ?? fideModeDefault;
       }
     } catch (_) {}
   }
@@ -175,15 +178,32 @@ class _MeowWebAppState extends State<MeowWebApp> {
     super.dispose();
   }
 
+  /// FIDE features, off unless turned on in Help (see [FideMode]).
+  bool fide = fideModeDefault;
+
+  void setFide(bool value) {
+    setState(() => fide = value);
+    _writeSettings();
+  }
+
   void toggleTheme() {
     setState(() => light = !light);
+    _writeSettings();
+  }
+
+  void _writeSettings() {
     try {
       writeEventFile(
         _settings,
-        utf8.encode(jsonEncode({'theme': light ? 'light' : 'dark'})),
+        utf8.encode(
+          jsonEncode({
+            'theme': light ? 'light' : 'dark',
+            if (fide != fideModeDefault) 'fide': fide,
+          }),
+        ),
       );
     } catch (_) {
-      // The theme still switches; it just will not be remembered.
+      // The choice still applies now; it just will not be remembered.
     }
   }
 
@@ -592,10 +612,14 @@ class _MeowWebAppState extends State<MeowWebApp> {
     themeAnimationStyle: AnimationStyle.noAnimation,
     darkTheme: meowTheme(Brightness.dark),
     themeMode: light ? ThemeMode.light : ThemeMode.dark,
-    builder: (context, child) => LogoEntrance(
-      targetKey: welcomeLogo,
-      onComplete: () => setState(() => launchComplete = true),
-      child: child!,
+    builder: (context, child) => FideMode(
+      on: fide,
+      onChanged: setFide,
+      child: LogoEntrance(
+        targetKey: welcomeLogo,
+        onComplete: () => setState(() => launchComplete = true),
+        child: child!,
+      ),
     ),
     home: controller != null
         ? Workspace(
@@ -658,7 +682,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
                         icon: const Icon(Icons.upload_outlined),
                         label: const Text('Upload event'),
                       ),
-                      if (fideModeDefault)
+                      if (fide)
                         OutlinedButton.icon(
                           key: const ValueKey('import-trf'),
                           onPressed: () => importTrf(context),

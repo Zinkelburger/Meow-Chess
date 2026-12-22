@@ -5,6 +5,14 @@ FIDE) or FIDE only. This page says what is built, where it lives, what was check
 and what is not claimed. The sources are summarized in
 [research/notes/FIDE.md](../research/notes/FIDE.md) and saved under `research/local/`.
 
+## Turning FIDE features on
+
+Meow-Chess is a US Chess program, so FIDE features are off until the director turns
+on **FIDE features** in Help → FIDE-rated sections. The choice is kept on that
+computer (`settings.json`, `FideMode` in `lib/ui/fide_mode.dart`). Off, **Rated by**
+offers only US Chess and Not rated, and the start screen has no FIDE import. An event
+that already has a FIDE-rated section keeps its FIDE fields, reports and choices.
+
 ## What is not claimed
 
 - **Meow-Chess is not a FIDE-endorsed pairing program, and is not applying.**
@@ -238,9 +246,7 @@ full rating report, never a partial export (the COPP report's concern).
 
 ## Importing a TRF
 
-The button is hidden: Meow-Chess is a US Chess program, and the start screen shows
-**Import FIDE report** only in a build with `fideModeDefault` on (`fide.dart`). The
-reader behind it is still used by `-check` and stays tested.
+**Import FIDE report** is on the start screen when **FIDE features** are on.
 
 Import FIDE report reads a TRF26, TRF16 or TRF06 file (and
 the `XX*`/`BB*` records of JaVaFo and BBP Pairings files) with `TrfFile.parse` and
@@ -287,7 +293,7 @@ endorsement reports applied it, and C.02.03 7:
 
 | Item | Where Meow-Chess meets it |
 |---|---|
-| FIDE mode default (VCL.01–03) | US Chess stays the default; `fideModeDefault` in `fide.dart` makes new sections FIDE only and shows Import FIDE report. A FIDE Swiss always pairs by the Dutch system. |
+| FIDE mode default (VCL.01–03) | US Chess stays the default; `fideModeDefault` in `fide.dart` makes new sections FIDE only and starts **FIDE features** on. A FIDE Swiss always pairs by the Dutch system. |
 | Correct pairing services, nothing prohibited (VCL.04–07) | BBP Pairings; checked both ways against BBP's checker and generator. |
 | Pairing numbers, frozen (VCL.08–09) | Fixed at round 1, stricter than C.04.2 2.3's round 4. |
 | Acceleration (VCL.10, C.02.03 7.1.1b) | Baku, the only FIDE method. |

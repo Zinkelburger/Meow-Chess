@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/main.dart';
 
+import '../support.dart';
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('meow_chess/file_open');
@@ -102,11 +104,47 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the start screen offers no FIDE import', (tester) async {
+  testWidgets('FIDE features start off, and Help turns them on for good', (
+    tester,
+  ) async {
     await tester.pumpWidget(MeowApp(dataDirectory: directory));
     await tester.pumpAndSettle();
     expect(find.text('Open event'), findsOneWidget);
     expect(find.text('Import FIDE report'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    // From inside an event: Help, the FIDE article, its switch.
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final path = '${directory.path}/quads.meow';
+    fixture(count: 4, path: path).dispose();
+    await tester.pumpWidget(
+      MeowApp(key: UniqueKey(), dataDirectory: directory, initialPath: path),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('help')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('help-search')), 'fide');
+    await tester.pumpAndSettle();
+    final article = find.text('FIDE-rated sections');
+    await tester.ensureVisible(article);
+    await tester.tap(article);
+    await tester.pumpAndSettle();
+    final mode = find.byKey(const ValueKey('fide-mode'));
+    await tester.ensureVisible(mode);
+    expect(tester.widget<SwitchListTile>(mode).value, isFalse);
+    await tester.tap(mode);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(mode).value, isTrue);
+    await tester.pumpWidget(const SizedBox());
+
+    // Remembered at the next launch.
+    await tester.pumpWidget(
+      MeowApp(key: UniqueKey(), dataDirectory: directory),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Import FIDE report'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

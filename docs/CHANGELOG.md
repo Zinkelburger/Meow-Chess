@@ -94,8 +94,11 @@ From a review in which mock directors ran whole events and tried to break them.
   - **New event like…** is now **Duplicate event…**, and each recent event has
     a button for it. It copies the set-up, never players or results.
   - Recent events no longer have an X, except one whose file is gone.
-  - **Import FIDE report** is no longer offered. Sections can still be FIDE
-    rated in their settings.
+
+- **FIDE features are off until you turn them on**, in **Help** under
+  **FIDE-rated sections**. Off, there is no **Import FIDE report** on the
+  start screen and **Rated by** offers only US Chess and Not rated. Sections
+  already FIDE rated keep working.
 
 - **Explanations.** A player's card and Help say why someone plays down or has
   Black again, and Help covers sending the report to US Chess. **History**

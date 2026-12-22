@@ -176,8 +176,8 @@ List<Player> fidePairingOrder(Event event, Section section) {
 /// Whether new Swiss, round-robin and quad sections start FIDE rated (FIDE
 /// only), as FIDE's checklist asks of an endorsed program's FIDE mode
 /// (VCL.01). Meow-Chess is a US Chess program first, so this is off; it is
-/// the one switch to turn on for a FIDE-first build. It also shows Import FIDE
-/// report on the start screen.
+/// the one switch to turn on for a FIDE-first build. Whether FIDE features are
+/// offered at all is the director's setting (`FideMode`), which starts as this.
 const fideModeDefault = false;
 
 /// The formats FIDE rates here: each section is its own tournament.

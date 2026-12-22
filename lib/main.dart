@@ -28,6 +28,7 @@ import 'infrastructure/remembered_printing.dart';
 import 'infrastructure/sqlite_event_repository.dart';
 import 'infrastructure/save_location.dart' show chooseSaveLocation, fileStem;
 import 'ui/brand.dart';
+import 'ui/fide_mode.dart';
 import 'ui/desktop_window.dart';
 import 'ui/dialogs.dart';
 import 'ui/select.dart';
@@ -188,6 +189,14 @@ class _MeowAppState extends State<MeowApp> {
   String? get newEventsFolder =>
       tournamentsFolder ?? widget.defaultTournamentsFolder;
 
+  /// FIDE features, off unless turned on in Help (see [FideMode]).
+  bool fide = fideModeDefault;
+
+  void setFide(bool value) {
+    setState(() => fide = value);
+    _writeSettings();
+  }
+
   void toggleTheme() {
     setState(() => light = !light);
     _writeSettings();
@@ -198,6 +207,7 @@ class _MeowAppState extends State<MeowApp> {
       settings.writeAsStringSync(
         jsonEncode({
           'theme': light ? 'light' : 'dark',
+          if (fide != fideModeDefault) 'fide': fide,
           'tournamentsFolder': ?tournamentsFolder,
         }),
         flush: true,
@@ -283,6 +293,7 @@ class _MeowAppState extends State<MeowApp> {
       if (settings.existsSync()) {
         final saved = jsonDecode(settings.readAsStringSync()) as Map;
         light = saved['theme'] != 'dark';
+        fide = saved['fide'] as bool? ?? fideModeDefault;
         tournamentsFolder = saved['tournamentsFolder'] as String?;
       }
     } catch (_) {}
@@ -749,10 +760,14 @@ class _MeowAppState extends State<MeowApp> {
     themeAnimationStyle: AnimationStyle.noAnimation,
     darkTheme: meowTheme(Brightness.dark),
     themeMode: light ? ThemeMode.light : ThemeMode.dark,
-    builder: (context, child) => LogoEntrance(
-      targetKey: welcomeLogo,
-      onComplete: () => setState(() => launchComplete = true),
-      child: child!,
+    builder: (context, child) => FideMode(
+      on: fide,
+      onChanged: setFide,
+      child: LogoEntrance(
+        targetKey: welcomeLogo,
+        onComplete: () => setState(() => launchComplete = true),
+        child: child!,
+      ),
     ),
     home: controller != null
         ? Workspace(
@@ -812,7 +827,7 @@ class _MeowAppState extends State<MeowApp> {
                                 icon: const Icon(Icons.folder_open),
                                 label: const Text('Open event'),
                               ),
-                              if (fideModeDefault)
+                              if (fide)
                                 OutlinedButton.icon(
                                   key: const ValueKey('import-trf'),
                                   onPressed: () => importTrf(context),

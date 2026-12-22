@@ -23,6 +23,7 @@ import '../domain/rating_choice.dart';
 import 'pairing_reasons.dart';
 import 'player_actions.dart';
 import 'fide_list_panel.dart';
+import 'fide_mode.dart';
 import 'side_panel.dart';
 import 'player_format.dart';
 import 'rating_refresh.dart';
@@ -1690,7 +1691,9 @@ class PlayerPanelState extends State<PlayerPanel> {
                         ),
                       ),
                     if (m.fideId case final fid?
-                        when isFideId(fid) && fid != p.fideId)
+                        when (FideMode.of(context) || hasFideSection(e)) &&
+                            isFideId(fid) &&
+                            fid != p.fideId)
                       ActionChip(
                         key: const ValueKey('use-uscf-fide-id'),
                         chipAnimationStyle: noChipAnimation,
@@ -1768,8 +1771,9 @@ class PlayerPanelState extends State<PlayerPanel> {
           summaryColor: membershipColor(colors, membership),
         ),
         if (hasFideSection(e) ||
-            p.fideId.isNotEmpty ||
-            p.fideStandard + p.fideRapid + p.fideBlitz > 0)
+            FideMode.of(context) &&
+                (p.fideId.isNotEmpty ||
+                    p.fideStandard + p.fideRapid + p.fideBlitz > 0))
           group(
             'fide',
             'FIDE',

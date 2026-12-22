@@ -17,6 +17,7 @@ import 'drafts.dart';
 import 'event_panel.dart' show eventPanelFocusKey;
 import 'format_extensions.dart';
 import 'membership_style.dart' show attentionColor;
+import 'fide_mode.dart';
 import 'panels.dart' show Dock, HeldOpenNote, SavesOnLeave, revealKey;
 import 'prize_panel.dart' show PrizeTableEditor;
 import 'select.dart';
@@ -1203,6 +1204,12 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
       RatedBy.fide => 'FIDE only',
       RatedBy.none => 'Not rated',
     };
+    // FIDE is a choice only where FIDE features are on, or where the section
+    // is FIDE rated already.
+    final offered =
+        FideMode.of(context) ||
+        chosen.fideRated ||
+        (widget.current?.fideRated ?? false);
     // A paired Swiss keeps its pairing system: stated, not editable.
     final fixed = locked && format == Format.swiss;
     return Column(
@@ -1227,7 +1234,8 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
             label: 'Rated by',
             value: chosen.name,
             options: [
-              for (final r in RatedBy.values) SelectOption(r.name, label(r)),
+              for (final r in RatedBy.values)
+                if (offered || !r.fideRated) SelectOption(r.name, label(r)),
             ],
             onChanged: (v) => set('ratedBy', v),
           ),

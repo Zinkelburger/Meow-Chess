@@ -4,18 +4,56 @@ import 'package:meow_chess/domain/fide.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/ui/event_panel.dart';
 import 'package:meow_chess/ui/player_panel.dart';
+import 'package:meow_chess/ui/select.dart';
 import 'package:meow_chess/ui/theme.dart';
 
 import '../support.dart';
 import 'section_panel_test.dart'
     show mountWorkspace, openGroup, openSettings, summaryOf;
 
+/// The choices in a section's Rated by list.
+Future<List<String>> ratedByChoices(WidgetTester tester) async {
+  final select = find.byKey(const ValueKey('field-ratedBy'));
+  await tester.ensureVisible(select);
+  return [
+    for (final option in tester.widget<PlainSelect<String>>(select).options)
+      option.label,
+  ];
+}
+
 void main() {
+  testWidgets('with FIDE features off, a section is US Chess or not rated', (
+    tester,
+  ) async {
+    final c = fixture(count: 8, format: Format.swiss);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c);
+    await openSettings(tester, c.event!.sections.first.id);
+    expect(await ratedByChoices(tester), ['US Chess', 'Not rated']);
+  });
+
+  testWidgets('a section already FIDE rated keeps its choices with it off', (
+    tester,
+  ) async {
+    final c = fixture(count: 8, format: Format.swiss);
+    addTearDown(c.dispose);
+    final s = c.event!.sections.first;
+    c.change('FIDE', c.event!.copy(sections: [s.copy(fideRated: true)]));
+    await mountWorkspace(tester, c);
+    await openSettings(tester, s.id);
+    expect(await ratedByChoices(tester), [
+      'US Chess',
+      'US Chess and FIDE',
+      'FIDE only',
+      'Not rated',
+    ]);
+  });
+
   testWidgets('a section becomes dual rated from its settings', (tester) async {
     final c = fixture(count: 8, format: Format.swiss);
     addTearDown(c.dispose);
     final s = c.event!.sections.first;
-    await mountWorkspace(tester, c);
+    await mountWorkspace(tester, c, fide: true);
     await openSettings(tester, s.id);
     // US Chess only: no FIDE note, US Chess pairing rules.
     expect(find.byKey(const ValueKey('field-fide-note')), findsNothing);

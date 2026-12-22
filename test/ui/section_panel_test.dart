@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
+import 'package:meow_chess/ui/fide_mode.dart';
 import 'package:meow_chess/ui/new_section_panel.dart';
 import 'package:meow_chess/ui/section_panel.dart';
 import 'package:meow_chess/ui/theme.dart';
@@ -11,19 +12,27 @@ import 'package:meow_chess/ui/workspace.dart';
 
 import '../support.dart';
 
-Future<void> mountWorkspace(WidgetTester tester, TournamentController c) async {
+Future<void> mountWorkspace(
+  WidgetTester tester,
+  TournamentController c, {
+  bool fide = false,
+}) async {
   tester.view.physicalSize = const Size(1400, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-    MaterialApp(
-      theme: meowTheme(Brightness.light),
-      home: Workspace(
-        controller: c,
-        path: ':memory:',
-        onClose: () {},
-        onTheme: () {},
+    FideMode(
+      on: fide,
+      onChanged: (_) {},
+      child: MaterialApp(
+        theme: meowTheme(Brightness.light),
+        home: Workspace(
+          controller: c,
+          path: ':memory:',
+          onClose: () {},
+          onTheme: () {},
+        ),
       ),
     ),
   );
