@@ -653,6 +653,13 @@ class ResultsViewState extends State<ResultsView> {
   }
 
   /// Shows round [n], or the current round when [n] is the latest.
+  /// Shows round [n] of the section on screen, as when Check event points
+  /// at a board there.
+  void showRound(int n) {
+    final rounds = sections.expand((s) => s.rounds).map((r) => r.number);
+    if (rounds.contains(n)) pickRound(n, rounds.reduce(math.max));
+  }
+
   void pickRound(int? n, int latest) {
     setState(() => selection.pick(n, latest));
     WidgetsBinding.instance.addPostFrameCallback((_) => focusFirst());

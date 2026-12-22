@@ -1070,8 +1070,13 @@ class _WorkspaceState extends State<Workspace> {
       sectionId: scope,
       // Changing section closes the panel; the check comes back beside
       // the section it pointed at.
-      onOpenSection: (id, scope) {
-        if (pickSection(id, next: TaskView.results)) showCheck(scope);
+      onOpen: (id, round, scope) {
+        if (!pickSection(id, next: TaskView.results)) return;
+        showCheck(scope);
+        if (round == 0) return;
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => resultsKeys[id]?.currentState?.showRound(round),
+        );
       },
       onClose: dock.close,
     ),

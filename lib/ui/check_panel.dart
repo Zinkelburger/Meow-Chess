@@ -18,7 +18,7 @@ class CheckPanel extends StatefulWidget {
     required this.controller,
     required this.onClose,
     this.sectionId,
-    this.onOpenSection,
+    this.onOpen,
     super.key,
   });
   final TournamentController controller;
@@ -27,9 +27,10 @@ class CheckPanel extends StatefulWidget {
   /// The section to check first; null checks the whole event.
   final String? sectionId;
 
-  /// Shows a finding's section in the workspace; [scope] is what the panel
-  /// is checking, to come back to.
-  final void Function(String sectionId, String? scope)? onOpenSection;
+  /// Shows a finding's section in the workspace, at the round it is about
+  /// (0 when it is about none); [scope] is what the panel is checking, to
+  /// come back to.
+  final void Function(String sectionId, int round, String? scope)? onOpen;
 
   @override
   State<CheckPanel> createState() => _CheckPanelState();
@@ -186,7 +187,16 @@ class _CheckPanelState extends State<CheckPanel>
     String? scope,
   ) {
     final colors = Theme.of(context).colorScheme;
-    final open = widget.onOpenSection;
+    final open = widget.onOpen;
+    final where = [
+      if (f.sectionId != scope)
+        e.sections
+                .where((s) => s.id == f.sectionId)
+                .map((s) => s.name)
+                .firstOrNull ??
+            'section',
+      if (f.round > 0) 'round ${f.round}',
+    ].join(' ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -202,14 +212,12 @@ class _CheckPanelState extends State<CheckPanel>
         ),
         const SizedBox(height: 2),
         SelectableText(f.message),
-        if (open != null && f.sectionId.isNotEmpty && f.sectionId != scope)
+        if (open != null && f.sectionId.isNotEmpty && where.isNotEmpty)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
-              onPressed: () => open(f.sectionId, scope),
-              child: Text(
-                'Show ${e.sections.where((s) => s.id == f.sectionId).map((s) => s.name).firstOrNull ?? 'section'}',
-              ),
+              onPressed: () => open(f.sectionId, f.round, scope),
+              child: Text('Show $where'),
             ),
           ),
       ],

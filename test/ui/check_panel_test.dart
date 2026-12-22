@@ -7,6 +7,7 @@ import 'package:meow_chess/ui/check_panel.dart';
 import 'package:meow_chess/ui/theme.dart';
 
 import '../support.dart';
+import 'workspace_host.dart';
 
 Future<void> mount(WidgetTester tester, Widget panel) async {
   tester.view.physicalSize = const Size(1200, 1600);
@@ -132,5 +133,52 @@ void main() {
     // A single section leaves out the event-wide checks.
     expect(find.text('Players in no section'), findsNothing);
     expect(find.text('Do-not-pair requests'), findsOne);
+  });
+
+  testWidgets('a finding opens its own round, not the last one', (
+    tester,
+  ) async {
+    final c = fixture(count: 4, format: Format.swiss);
+    addTearDown(c.dispose);
+    final s = c.event!.sections.single;
+    c.change(
+      'Rounds',
+      c.event!.copy(
+        sections: [
+          s.copy(
+            plannedRounds: 4,
+            rounds: [
+              Round(number: 1, games: [game(1, 1, 0, 1), game(1, 2, 2, 3)]),
+              Round(
+                number: 2,
+                games: [
+                  game(2, 1, 1, 2).copy(outcome: Outcome.unreported),
+                  game(2, 2, 3, 0),
+                ],
+              ),
+              Round(number: 3, games: [game(3, 1, 0, 2), game(3, 2, 1, 3)]),
+            ],
+          ),
+        ],
+      ),
+    );
+    await mountWorkspace(tester, c);
+    await tester.tap(find.text('Pairings').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('score-r3-b1-w')), findsOne);
+    await tester.tap(find.byTooltip('Check event'));
+    await tester.pumpAndSettle();
+    final show = find.descendant(
+      of: find.byType(CheckPanel),
+      matching: find.textContaining(RegExp('^Show .*round 2')),
+    );
+    await tester.ensureVisible(show);
+    await tester.pumpAndSettle();
+    await tester.tap(show);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('score-r2-b1-w')), findsOne);
+    expect(find.byKey(const ValueKey('score-r3-b1-w')), findsNothing);
+    expect(find.byType(CheckPanel), findsOne);
+    await tester.pumpWidget(const SizedBox());
   });
 }
