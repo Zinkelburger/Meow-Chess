@@ -315,4 +315,45 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
   });
+
+  testWidgets('the recorded result can be called adjudicated, or given a note, '
+      'without changing it', (tester) async {
+    final c = fixture(format: Format.swiss);
+    addTearDown(c.dispose);
+    await prepare(tester, c);
+    Game game() => c.event!.games.first;
+    await mount(tester, c, () => opener(c, game().id));
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    expect(canSave(tester), isFalse);
+    final adjudicated = find.byKey(const ValueKey('result-adjudicated'));
+    await tester.ensureVisible(adjudicated);
+    await tester.pumpAndSettle();
+    await tester.tap(adjudicated);
+    await tester.pumpAndSettle();
+    expect(canSave(tester), isTrue);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect((game().outcome, game().adjudicated), (Outcome.whiteWin, true));
+    // The confirmation does not claim the result changed.
+    expect(find.textContaining('is now'), findsNothing);
+    expect(find.byKey(const ValueKey('correction-saved')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('correction-done')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    expect(canSave(tester), isFalse);
+    await tester.enterText(
+      find.byKey(const ValueKey('result-reason')),
+      'Checked with both players',
+    );
+    await tester.pumpAndSettle();
+    expect(canSave(tester), isTrue);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(game().note, 'Checked with both players');
+    expect((game().outcome, game().adjudicated), (Outcome.whiteWin, true));
+    await tester.pumpWidget(const SizedBox());
+  });
 }

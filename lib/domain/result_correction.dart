@@ -187,6 +187,43 @@ class ResultCorrection {
       later.any((r) => r.number == number) &&
       later.where((r) => r.number >= number).every((r) => !r.hasPlay);
 
+  /// Whether saving these would change anything about the game. A ruling of
+  /// the director's, such as calling the recorded result adjudicated, counts
+  /// though the result stays as it was. An empty [reason] keeps the note.
+  bool changes(
+    Outcome outcome, {
+    String reason = '',
+    bool? adjudicated,
+    bool? shortGame,
+  }) =>
+      outcome != game.outcome ||
+      (adjudicated ?? game.adjudicated) != game.adjudicated ||
+      (shortGame ?? game.shortGame) != game.shortGame ||
+      (reason.trim().isNotEmpty && reason.trim() != game.note);
+
+  /// What [changes] finds, in words for the history: the result when that
+  /// changed, or else what about it did.
+  String describe(
+    Outcome outcome, {
+    String reason = '',
+    bool? adjudicated,
+    bool? shortGame,
+  }) {
+    if (outcome != game.outcome) {
+      return '${game.outcome.label} → ${outcome.label}';
+    }
+    final parts = [
+      if (adjudicated != null && adjudicated != game.adjudicated)
+        adjudicated ? 'adjudicated by the director' : 'no longer adjudicated',
+      if (shortGame != null && shortGame != game.shortGame)
+        shortGame ? 'lasted less than one move' : 'a full game',
+    ];
+    if (parts.isNotEmpty) return parts.join(', ');
+    return changes(outcome, reason: reason)
+        ? 'note changed'
+        : '${game.outcome.label} → ${outcome.label}';
+  }
+
   /// The event with this game's result set to [outcome]. With [reopenFrom],
   /// this section's rounds from that number on are removed as well; rounds
   /// of other sections are never touched, which is sound only because

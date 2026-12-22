@@ -286,7 +286,10 @@ Shift+Enter starts a new line. Each player's score change shows before saving. L
 default to **Keep the pairings**; **Unpair from round N** removes that round and
 every later one, and requires both no recorded play in that suffix and an
 explicit check that no games have actually started. Later section transfers
-disable unpairing and name the linked sections. The note is optional. Closing
+disable unpairing and name the linked sections. In a window tall enough this
+choice sits beside Save, so it shows without scrolling. The note is optional; a
+note, or a ruling such as **Adjudicated by the director**, can also be saved with
+the result unchanged. Closing
 keeps the draft. Saving commits the result and unpairing in one revision and
 leaves a confirmation in the panel with Undo and a reminder to reprint posted
 copies; Undo disappears once any other change lands. New pairings are created separately; the panel always saves against the

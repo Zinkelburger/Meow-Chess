@@ -73,8 +73,9 @@ On **Pairings**, click a score box on a board, or a round cell in the
 crosstable beside the boards, then type **1**/**W** for a win, **0**/**L** for a
 loss, or **D** for a draw. Results display as **1**, **0** and **½**. Typing
 saves and advances; mouse clicks only focus cells. A key that replaces a result
-already recorded still applies at once, and a notice at the bottom of the window
-names the board and the change ("Board 7 was 1–0, now ½–½") with **Undo**.
+already recorded still applies at once, and a notice beside the page buttons, for
+ten seconds or until the next change, names the board and the change
+("Board 7 was 1–0, now ½–½") with **Undo**.
 Historical corrections retain their review step. The full contract is in
 [keyboard results entry](RESULT_ENTRY.md).
 

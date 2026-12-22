@@ -361,4 +361,55 @@ void main() {
     // By round 3 the move to B was already over.
     expect(ResultCorrection(e, '$mover-3').hasTransfers, isFalse);
   });
+
+  test('a new note on the same result is kept; the same note is no step', () {
+    final c = fixture(format: Format.swiss);
+    addTearDown(c.dispose);
+    final s = c.event!.sections.first;
+    c.change(
+      'Pair',
+      c.event!.copy(
+        sections: [
+          s.copy(
+            rounds: [
+              Round(
+                number: 1,
+                games: [
+                  Game(
+                    id: 'g',
+                    white: s.players[0],
+                    black: s.players[1],
+                    board: 1,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          ...c.event!.sections.skip(1),
+        ],
+      ),
+    );
+    Game game() => c.event!.games.firstWhere((g) => g.id == 'g');
+    c.recordResult('g', Outcome.draw, reason: 'Agreed');
+    c.recordResult('g', Outcome.draw, reason: 'Threefold repetition');
+    expect(game().note, 'Threefold repetition');
+    final revision = c.event!.revision;
+    c.recordResult('g', Outcome.draw, reason: 'Threefold repetition');
+    expect(c.event!.revision, revision);
+
+    // A ruling about the recorded result is a change of its own, named in
+    // History for what it is.
+    c.correctResult(c.reviewResult('g'), Outcome.draw, adjudicated: true);
+    expect((game().outcome, game().adjudicated), (Outcome.draw, true));
+    expect(game().note, 'Threefold repetition');
+    expect(c.graph.nodes[c.graph.head]!.action, contains('adjudicated'));
+    final review = c.reviewResult('g');
+    expect(review.changes(Outcome.draw, adjudicated: true), isFalse);
+    expect(
+      review.changes(Outcome.draw, reason: 'Threefold repetition'),
+      isFalse,
+    );
+    expect(review.changes(Outcome.draw, reason: 'Fifty moves'), isTrue);
+    expect(review.changes(Outcome.whiteWin), isTrue);
+  });
 }

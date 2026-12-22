@@ -37,13 +37,9 @@ mixin _ResultCommands on _CommandContext, _QuadCommands {
       ),
       review.gameId,
     );
-    final shortChanged =
-        outcome == review.game.outcome &&
-        shortGame != null &&
-        shortGame != review.game.shortGame;
     change(
       'Correct ${review.section.name} round ${review.round.number}, board ${review.game.board}: '
-      '${shortChanged ? (shortGame ? 'lasted less than one move' : 'a full game') : '${review.game.outcome.label} → ${outcome.label}'}'
+      '${review.describe(outcome, reason: reason, adjudicated: adjudicated, shortGame: shortGame)}'
       '${reopenFrom == null ? '' : ', unpair from round $reopenFrom'}'
       '${reason.trim().isEmpty ? '' : ' · ${reason.trim()}'}',
       next,

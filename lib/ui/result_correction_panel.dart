@@ -87,7 +87,15 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
   String? error;
 
   /// What was saved, so the panel can confirm it and offer Undo in place.
-  ({String game, Outcome from, Outcome to, int? reopened, int head})? saved;
+  ({
+    String game,
+    String change,
+    Outcome from,
+    Outcome to,
+    int? reopened,
+    int head,
+  })?
+  saved;
 
   // Reviews are rebuilt per revision, so an edit made beside the open panel
   // never leaves it saving against stale data.
@@ -118,7 +126,7 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
     adjudicated =
         draft['adjudicated'] as bool? ?? review?.game.adjudicated ?? false;
     shortGame = draft['shortGame'] as bool? ?? review?.game.shortGame ?? false;
-    note.addListener(remember);
+    note.addListener(noted);
     c.addListener(changed);
     final initial = outcome ?? review?.game.outcome;
     more = initial != null && !_main.contains(initial);
@@ -154,6 +162,12 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
       'adjudicated': adjudicated,
       'shortGame': shortGame,
     });
+  }
+
+  /// A note alone can be saved, so typing one may free Save.
+  void noted() {
+    remember();
+    setState(() {});
   }
 
   void pick(Outcome next) {
@@ -197,11 +211,18 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
   bool offersShortGame(ResultCorrection r, Outcome chosen) =>
       r.section.fideRated && chosen.played && !chosen.unusual;
 
+  /// Whether saving would change anything about the game.
+  bool edited(ResultCorrection r, Outcome chosen) => r.changes(
+    chosen,
+    reason: note.text,
+    adjudicated: adjudicated,
+    shortGame: offersShortGame(r, chosen) && shortGame,
+  );
+
   /// Why Save is unavailable, said beside it instead of greying it silently.
   String? blocker(ResultCorrection r, Outcome chosen) {
-    if (chosen == r.game.outcome &&
-        (!offersShortGame(r, chosen) || shortGame == r.game.shortGame)) {
-      return 'Choose a result different from the recorded ${r.game.outcome.label}.';
+    if (!edited(r, chosen)) {
+      return 'Choose a result different from the recorded ${r.game.outcome.label}, or change what is noted about it.';
     }
     if (reopenFrom != null && !confirmed) {
       return 'Confirm that no game from round $reopenFrom on has started.';
@@ -232,6 +253,12 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
         saved = (
           game:
               '${r.section.name} round ${r.round.number}, board ${r.game.board}',
+          change: r.describe(
+            chosen,
+            reason: note.text,
+            adjudicated: adjudicated,
+            shortGame: offersShortGame(r, chosen) && shortGame,
+          ),
           from: r.game.outcome,
           to: chosen,
           reopened: reopened,
@@ -363,6 +390,15 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
       for (final round in r.later)
         if (r.canReopenFrom(round.number)) round.number,
     ];
+    // What happens to rounds already paired around this result. It sits by
+    // Save, where a small window shows it without scrolling, unless the
+    // choices or the text are too many or too large to leave room above.
+    final rounds = _laterRounds(context, r, later, reopenable);
+    final pinned =
+        reopenable.length <= 1 &&
+        MediaQuery.heightOf(context) /
+                MediaQuery.textScalerOf(context).scale(1) >=
+            700;
     return KeyedSubtree(
       key: const ValueKey('result-correction-review'),
       child: CallbackShortcuts(
@@ -374,15 +410,47 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
           title: 'Correct board ${g.board}',
           onClose: widget.onClose,
           footer: [
-            if (error != null)
-              _Notice(
-                key: const ValueKey('correction-error'),
-                icon: Icons.error_outline,
-                text: error!,
-                color: colors.error,
-              )
-            else if (why != null)
-              Text(why, style: muted),
+            if (pinned && later.isNotEmpty) ...[
+              ...rounds,
+              const SizedBox(height: 8),
+            ],
+            // One place for what Save waits for, so choosing above it does
+            // not move the choices.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: later.isEmpty
+                    ? 0
+                    : MediaQuery.textScalerOf(context).scale(44),
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                heightFactor: 1,
+                child: error != null
+                    ? _Notice(
+                        key: const ValueKey('correction-error'),
+                        icon: Icons.error_outline,
+                        text: error!,
+                        color: colors.error,
+                      )
+                    : reopenFrom != null && edited(r, chosen)
+                    ? _Confirm(
+                        key: const ValueKey('confirm-unstarted'),
+                        value: confirmed,
+                        label:
+                            'Confirm that no game from round $reopenFrom on has started.',
+                        onChanged: (v) => setState(() => confirmed = v),
+                      )
+                    : Text(
+                        why ??
+                            (later.isEmpty
+                                ? ''
+                                : later.length == 1
+                                ? 'The round already paired after this one stays as it is.'
+                                : 'The rounds already paired after this one stay as they are.'),
+                        style: muted,
+                      ),
+              ),
+            ),
             const SizedBox(height: 8),
             FilledButton(
               key: const ValueKey('apply-correction'),
@@ -451,6 +519,7 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
                 label: Text(more ? 'Fewer results' : 'Forfeits and more'),
               ),
             ),
+            if (!pinned) ...rounds,
             if (chosen != g.outcome) ...[
               const SizedBox(height: 8),
               _ScoreChange(
@@ -466,64 +535,6 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
                     : 'This game will be open again. Finish it or set a pairing assumption before pairing the next round.',
                 style: muted,
               ),
-            ],
-            if (later.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              Text(
-                later.length == 1
-                    ? '${later.single.$3 ? '${later.single.$1.name} round' : 'Round'} ${later.single.$2.number} is already paired'
-                    : 'Later rounds are already paired',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              const SizedBox(height: 8),
-              _ChoiceGroup(
-                semanticLabel: 'Later rounds',
-                children: [
-                  _Choice(
-                    key: const ValueKey('keep-pairings'),
-                    label: 'Keep the pairings',
-                    detail: 'Games already paired stand as they are.',
-                    selected: reopenFrom == null,
-                    onTap: () => pickReopen(null),
-                  ),
-                  for (final n in reopenable)
-                    _Choice(
-                      key: ValueKey('reopen-round-$n'),
-                      label: 'Unpair from round $n',
-                      detail: n == r.later.last.number
-                          ? 'Removes round $n so it can be paired again.'
-                          : 'Removes round $n and every round after it so they can be paired again.',
-                      selected: reopenFrom == n,
-                      onTap: () => pickReopen(n),
-                    ),
-                ],
-              ),
-              for (final (s, round, related) in later)
-                if (related || !reopenable.contains(round.number))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      related || r.hasTransfers
-                          ? '${s.name} round ${round.number} is linked by a section transfer and stays paired. Fix its pairings separately if needed.'
-                          : 'Round ${round.number} has recorded play, so it stays paired.',
-                      style: muted,
-                    ),
-                  ),
-              if (reopenFrom != null) ...[
-                const SizedBox(height: 12),
-                _Confirm(
-                  key: const ValueKey('confirm-unstarted'),
-                  value: confirmed,
-                  label:
-                      'No game from round $reopenFrom on has started at the boards.',
-                  onChanged: (v) => setState(() => confirmed = v),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'After saving, pair round $reopenFrom again with Create pairings.',
-                  style: muted,
-                ),
-              ],
             ],
             const SizedBox(height: 16),
             // Rule 18G: emergency adjudications are marked ADJ on the chart.
@@ -575,6 +586,61 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
     );
   }
 
+  /// Which later rounds are paired already, and whether they stay.
+  List<Widget> _laterRounds(
+    BuildContext context,
+    ResultCorrection r,
+    List<(Section, Round, bool)> later,
+    List<int> reopenable,
+  ) {
+    if (later.isEmpty) return const [];
+    final muted = TextStyle(
+      fontSize: 13,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return [
+      Text(
+        later.length == 1
+            ? '${later.single.$3 ? '${later.single.$1.name} round' : 'Round'} ${later.single.$2.number} is already paired'
+            : 'Later rounds are already paired',
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      const SizedBox(height: 8),
+      _ChoiceGroup(
+        semanticLabel: 'Later rounds',
+        children: [
+          _Choice(
+            key: const ValueKey('keep-pairings'),
+            label: 'Keep the pairings',
+            selected: reopenFrom == null,
+            onTap: () => pickReopen(null),
+          ),
+          for (final n in reopenable)
+            _Choice(
+              key: ValueKey('reopen-round-$n'),
+              label: 'Unpair from round $n',
+              detail: n == r.later.last.number
+                  ? 'Removes round $n so it can be paired again.'
+                  : 'Removes round $n and every round after it so they can be paired again.',
+              selected: reopenFrom == n,
+              onTap: () => pickReopen(n),
+            ),
+        ],
+      ),
+      for (final (s, round, related) in later)
+        if (related || !reopenable.contains(round.number))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              related || r.hasTransfers
+                  ? '${s.name} round ${round.number} is linked by a section transfer and stays paired. Fix its pairings separately if needed.'
+                  : 'Round ${round.number} has recorded play, so it stays paired.',
+              style: muted,
+            ),
+          ),
+    ];
+  }
+
   Widget _savedState(BuildContext context) {
     final s = saved!;
     final colors = Theme.of(context).colorScheme;
@@ -616,7 +682,9 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
           children: [
             _Notice(
               icon: Icons.check_circle_outline,
-              text: '${s.game} is now ${s.to.label} (was ${s.from.label}).',
+              text: s.to == s.from
+                  ? '${s.game}: ${s.change}. The result is still ${s.to.label}.'
+                  : '${s.game} is now ${s.to.label} (was ${s.from.label}).',
               color: colors.onSurface,
             ),
             const SizedBox(height: 12),
