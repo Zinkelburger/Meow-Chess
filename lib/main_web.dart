@@ -28,8 +28,8 @@ import 'infrastructure/sqlite_event_repository.dart';
 import 'infrastructure/sqlite_platform_web.dart';
 import 'ui/brand.dart';
 import 'ui/fide_mode.dart';
+import 'ui/new_event_form.dart';
 import 'ui/dialogs.dart';
-import 'ui/select.dart';
 import 'ui/theme.dart';
 import 'ui/workspace.dart';
 
@@ -142,6 +142,10 @@ class _MeowWebAppState extends State<MeowWebApp> {
   TournamentController? controller;
   String? path, error;
   bool light = true;
+
+  /// Made once: working out the colors on every redraw is slow.
+  final lightTheme = meowTheme(Brightness.light),
+      darkTheme = meowTheme(Brightness.dark);
   List<StoredEvent> events = [];
   final navigator = GlobalKey<NavigatorState>();
   final welcomeLogo = GlobalKey();
@@ -171,8 +175,8 @@ class _MeowWebAppState extends State<MeowWebApp> {
   @override
   void dispose() {
     webStorage.removeListener(_storageChanged);
-    newName.dispose();
     startScroll.dispose();
+    form.dispose();
     _closeRetiring();
     controller?.dispose();
     super.dispose();
@@ -369,26 +373,24 @@ class _MeowWebAppState extends State<MeowWebApp> {
     unawaited(keepWebStorage());
   }
 
-  /// The new event's name, entered below the start screen actions.
-  bool naming = false;
-  final newName = TextEditingController();
+  /// The form for a new event, which stands in for the start screen's
+  /// buttons, or null while they show. Only their corner of the screen
+  /// listens, so opening the form does not redraw the rest.
+  final form = ValueNotifier<({int opened, String? source})?>(null);
 
-  /// Duplicate event: the stored event whose set-up the new one copies.
-  bool templating = false;
-  String? templatePath;
+  /// Opens the form for a new event, or to duplicate the one at [source].
+  void nameEvent([String? source]) {
+    if (error != null) setState(() => error = null);
+    _templateRead = null;
+    form.value = (opened: (form.value?.opened ?? 0) + 1, source: source);
+  }
 
   final startScroll = ScrollController();
 
   /// Duplicate event: opens the name form at the top of the start screen,
   /// set to copy the set-up of the event at [path].
   void duplicate(String path) {
-    setState(() {
-      naming = true;
-      templating = true;
-      templatePath = path;
-      _templateRead = null;
-      error = null;
-    });
+    nameEvent(path);
     // A row far down the list would open the form out of sight.
     if (startScroll.hasClients) startScroll.jumpTo(0);
   }
@@ -419,25 +421,20 @@ class _MeowWebAppState extends State<MeowWebApp> {
   /// The stored event whose row is asking "Delete?", if one is.
   String? deleting;
 
-  void create(BuildContext context) {
-    final name = newName.text.trim();
-    if (name.isEmpty) {
-      setState(() => error = 'Enter the event name.');
-      return;
-    }
+  /// Makes the event the form named, copying the set-up of the one at
+  /// [duplicated]; returns what stopped it, for the form to say.
+  Future<String?> create(
+    BuildContext context,
+    String name,
+    String? duplicated,
+  ) async {
     Event? source;
-    if (templating) {
-      if (templatePath == null) {
-        setState(() => error = 'Choose the event to copy the set-up from.');
-        return;
-      }
+    if (duplicated != null) {
+      // Read again: the set-up copied is the event's as it is now.
       _templateRead = null;
-      source = templateSource(templatePath!);
+      source = templateSource(duplicated);
       if (source == null) {
-        setState(
-          () => error = 'That event could not be read, so nothing was copied.',
-        );
-        return;
+        return 'That event could not be read, so nothing was copied.';
       }
     }
     final target = _newPath();
@@ -459,10 +456,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
       } finally {
         fresh.dispose();
       }
-      newName.clear();
-      naming = false;
-      templating = false;
-      templatePath = null;
+      form.value = null;
       open(target);
       unawaited(keepWebStorage());
     } catch (e, stack) {
@@ -470,6 +464,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
       _deleteDatabase(target);
       if (context.mounted) showFailure(context, e);
     }
+    return null;
   }
 
   /// Upload event: a .meow downloaded from here or saved by the desktop app
@@ -608,9 +603,9 @@ class _MeowWebAppState extends State<MeowWebApp> {
     navigatorKey: navigator,
     title: 'Meow-Chess',
     debugShowCheckedModeBanner: false,
-    theme: meowTheme(Brightness.light),
+    theme: lightTheme,
     themeAnimationStyle: AnimationStyle.noAnimation,
-    darkTheme: meowTheme(Brightness.dark),
+    darkTheme: darkTheme,
     themeMode: light ? ThemeMode.light : ThemeMode.dark,
     builder: (context, child) => FideMode(
       on: fide,
@@ -655,110 +650,57 @@ class _MeowWebAppState extends State<MeowWebApp> {
                     onTheme: toggleTheme,
                   ),
                   const SizedBox(height: 32),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: () => setState(() {
-                          naming = true;
-                          templating = false;
-                          templatePath = null;
-                          error = null;
-                        }),
-                        icon: const Icon(Icons.add),
-                        label: const Text('New tournament'),
-                      ),
-                      if (events.isNotEmpty)
-                        OutlinedButton.icon(
-                          key: const ValueKey('new-event-like'),
-                          onPressed: () =>
-                              duplicate(templatePath ?? events.first.path),
-                          icon: const Icon(Icons.copy_outlined),
-                          label: const Text('Duplicate event…'),
-                        ),
-                      OutlinedButton.icon(
-                        onPressed: upload,
-                        icon: const Icon(Icons.upload_outlined),
-                        label: const Text('Upload event'),
-                      ),
-                      if (fide)
-                        OutlinedButton.icon(
-                          key: const ValueKey('import-trf'),
-                          onPressed: () => importTrf(context),
-                          icon: const Icon(Icons.upload_file_outlined),
-                          label: const Text('Import FIDE report'),
-                        ),
-                    ],
+                  StartActions(
+                    child: ValueListenableBuilder(
+                      valueListenable: form,
+                      builder: (context, open, _) => open != null
+                          ? NewEventForm(
+                              opened: open.opened,
+                              source: open.source,
+                              events: [
+                                for (final e in events) (e.path, e.name),
+                              ],
+                              read: templateSource,
+                              saveLabel: 'Create',
+                              onSave: (name, source) =>
+                                  create(context, name, source),
+                              onCancel: () => form.value = null,
+                            )
+                          : Wrap(
+                              spacing: 12,
+                              runSpacing: 12,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: nameEvent,
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('New tournament'),
+                                ),
+                                if (events.isNotEmpty)
+                                  OutlinedButton.icon(
+                                    key: const ValueKey('new-event-like'),
+                                    onPressed: () =>
+                                        duplicate(events.first.path),
+                                    icon: const Icon(Icons.copy_outlined),
+                                    label: const Text('Duplicate event…'),
+                                  ),
+                                OutlinedButton.icon(
+                                  onPressed: upload,
+                                  icon: const Icon(Icons.upload_outlined),
+                                  label: const Text('Upload event'),
+                                ),
+                                if (fide)
+                                  OutlinedButton.icon(
+                                    key: const ValueKey('import-trf'),
+                                    onPressed: () => importTrf(context),
+                                    icon: const Icon(
+                                      Icons.upload_file_outlined,
+                                    ),
+                                    label: const Text('Import FIDE report'),
+                                  ),
+                              ],
+                            ),
+                    ),
                   ),
-                  if (naming)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (templating)
-                            SizedBox(
-                              width: 320,
-                              child: PlainSelect<String>(
-                                key: const ValueKey('new-event-template'),
-                                label: 'Event to duplicate',
-                                value: templatePath ?? '',
-                                options: [
-                                  for (final stored in events)
-                                    SelectOption(stored.path, stored.name),
-                                ],
-                                onChanged: (v) => setState(() {
-                                  templatePath = v;
-                                  error = null;
-                                }),
-                              ),
-                            ),
-                          SizedBox(
-                            width: 320,
-                            child: TextField(
-                              key: const ValueKey('new-event-name'),
-                              controller: newName,
-                              autofocus: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Event name',
-                              ),
-                              onSubmitted: (_) => create(context),
-                            ),
-                          ),
-                          FilledButton(
-                            onPressed: () => create(context),
-                            child: const Text('Create'),
-                          ),
-                          TextButton(
-                            onPressed: () => setState(() {
-                              naming = false;
-                              templating = false;
-                              newName.clear();
-                            }),
-                            child: const Text('Cancel'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (naming && templating && templatePath != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Builder(
-                        builder: (context) {
-                          final source = templateSource(templatePath!);
-                          return Text(
-                            source == null
-                                ? 'That event could not be read.'
-                                : templateNote(source),
-                            key: const ValueKey('new-event-template-note'),
-                            style: muted,
-                          );
-                        },
-                      ),
-                    ),
                   if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 24),
@@ -782,7 +724,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
                         ),
                       ),
                     ),
-                  const SizedBox(height: 48),
+                  const SizedBox(height: 16),
                   Text(
                     'Events in this browser',
                     style: Theme.of(context).textTheme.titleLarge,

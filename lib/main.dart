@@ -29,9 +29,9 @@ import 'infrastructure/sqlite_event_repository.dart';
 import 'infrastructure/save_location.dart' show chooseSaveLocation, fileStem;
 import 'ui/brand.dart';
 import 'ui/fide_mode.dart';
+import 'ui/new_event_form.dart';
 import 'ui/desktop_window.dart';
 import 'ui/dialogs.dart';
-import 'ui/select.dart';
 import 'ui/theme.dart';
 import 'ui/workspace.dart';
 
@@ -153,6 +153,10 @@ class _MeowAppState extends State<MeowApp> {
   TournamentController? controller;
   String? path, error;
   bool light = true;
+
+  /// Made once: working out the colors on every redraw is slow.
+  final lightTheme = meowTheme(Brightness.light),
+      darkTheme = meowTheme(Brightness.dark);
   List<String> recent = [];
 
   /// [recent] with each file's modification time, refreshed when the list
@@ -334,8 +338,8 @@ class _MeowAppState extends State<MeowApp> {
 
   @override
   void dispose() {
-    newName.dispose();
     startScroll.dispose();
+    form.dispose();
     files.dispose();
     exits.dispose();
     fileWatch.cancel();
@@ -457,27 +461,24 @@ class _MeowAppState extends State<MeowApp> {
     }
   }
 
-  /// The new event's name, entered below the welcome screen actions.
-  bool naming = false;
-  final newName = TextEditingController();
+  /// The form for a new event, which stands in for the start screen's
+  /// buttons, or null while they show. Only their corner of the screen
+  /// listens, so opening the form does not redraw the rest.
+  final form = ValueNotifier<({int opened, String? source})?>(null);
 
-  /// Duplicate event: the recent event whose set-up the new one copies, or
-  /// null for a plain new event. [templating] shows the chooser.
-  bool templating = false;
-  String? templatePath;
+  /// Opens the form for a new event, or to duplicate the one at [source].
+  void nameEvent([String? source]) {
+    if (error != null) setState(() => error = null);
+    _templateRead = null;
+    form.value = (opened: (form.value?.opened ?? 0) + 1, source: source);
+  }
 
   final startScroll = ScrollController();
 
   /// Duplicate event: opens the name form at the top of the start screen,
   /// set to copy the set-up of the event at [path].
   void duplicate(String path) {
-    setState(() {
-      naming = true;
-      templating = true;
-      templatePath = path;
-      _templateRead = null;
-      error = null;
-    });
+    nameEvent(path);
     // A row far down the list would open the form out of sight.
     if (startScroll.hasClients) startScroll.jumpTo(0);
   }
@@ -508,32 +509,26 @@ class _MeowAppState extends State<MeowApp> {
   Event? _template;
   String? _templateRead;
 
-  Future<void> create(BuildContext context) async {
-    final name = newName.text.trim();
-    if (name.isEmpty) {
-      setState(() => error = 'Enter the event name.');
-      return;
-    }
+  /// Makes the event the form named, copying the set-up of the one at
+  /// [duplicated]; returns what stopped it, for the form to say.
+  Future<String?> create(
+    BuildContext context,
+    String name,
+    String? duplicated,
+  ) async {
     Event? source;
-    if (templating) {
-      if (templatePath == null) {
-        setState(() => error = 'Choose the event to copy the set-up from.');
-        return;
-      }
-      // Read again: the set-up copied is the file's as it is now.
+    if (duplicated != null) {
+      // Read again: the set-up copied is the event's as it is now.
       _templateRead = null;
-      source = templateSource(templatePath!);
+      source = templateSource(duplicated);
       if (source == null) {
-        setState(
-          () => error = 'That event could not be read, so nothing was copied.',
-        );
-        return;
+        return 'That event could not be read, so nothing was copied.';
       }
     }
     String? destination, folder;
     try {
       final parent = await _tournamentsFolder();
-      if (parent == null || !context.mounted) return;
+      if (parent == null || !context.mounted) return null;
       // Each event gets a folder of its own, holding its .meow file and
       // everything saved from it.
       final made = createEventFolder(parent, name);
@@ -566,11 +561,8 @@ class _MeowAppState extends State<MeowApp> {
         fresh.dispose();
       }
       final remembered = await rememberFileAccess(destination);
-      if (!mounted) return;
-      newName.clear();
-      naming = false;
-      templating = false;
-      templatePath = null;
+      if (!mounted) return null;
+      form.value = null;
       open(destination);
       if (!remembered && context.mounted) {
         showFailure(
@@ -589,6 +581,7 @@ class _MeowAppState extends State<MeowApp> {
       _removeIfEmpty(folder);
       if (context.mounted) showFailure(context, e);
     }
+    return null;
   }
 
   /// A new event's folder, when saving the event into it failed.
@@ -755,10 +748,10 @@ class _MeowAppState extends State<MeowApp> {
     navigatorKey: navigator,
     title: 'Meow-Chess',
     debugShowCheckedModeBanner: false,
-    theme: meowTheme(Brightness.light),
+    theme: lightTheme,
     // Switch light/dark instantly rather than cross-fading every colour.
     themeAnimationStyle: AnimationStyle.noAnimation,
-    darkTheme: meowTheme(Brightness.dark),
+    darkTheme: darkTheme,
     themeMode: light ? ThemeMode.light : ThemeMode.dark,
     builder: (context, child) => FideMode(
       on: fide,
@@ -796,174 +789,116 @@ class _MeowAppState extends State<MeowApp> {
                             onTheme: toggleTheme,
                           ),
                           const SizedBox(height: 32),
-                          Wrap(
-                            spacing: 12,
-                            runSpacing: 12,
-                            children: [
-                              // Filled until it is pressed; then Save below
-                              // is the one next step.
-                              (naming
-                                  ? OutlinedButton.icon
-                                  : FilledButton.icon)(
-                                onPressed: () => setState(() {
-                                  naming = true;
-                                  templating = false;
-                                  templatePath = null;
-                                  error = null;
-                                }),
-                                icon: const Icon(Icons.add),
-                                label: const Text('New tournament'),
-                              ),
-                              if (recent.isNotEmpty)
-                                OutlinedButton.icon(
-                                  key: const ValueKey('new-event-like'),
-                                  onPressed: () =>
-                                      duplicate(templatePath ?? recent.first),
-                                  icon: const Icon(Icons.copy_outlined),
-                                  label: const Text('Duplicate event…'),
-                                ),
-                              OutlinedButton.icon(
-                                onPressed: choose,
-                                icon: const Icon(Icons.folder_open),
-                                label: const Text('Open event'),
-                              ),
-                              if (fide)
-                                OutlinedButton.icon(
-                                  key: const ValueKey('import-trf'),
-                                  onPressed: () => importTrf(context),
-                                  icon: const Icon(Icons.upload_file_outlined),
-                                  label: const Text('Import FIDE report'),
-                                ),
-                            ],
-                          ),
-                          if (naming)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: Wrap(
-                                spacing: 12,
-                                runSpacing: 12,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  if (templating)
-                                    SizedBox(
-                                      width: 320,
-                                      child: PlainSelect<String>(
-                                        key: const ValueKey(
-                                          'new-event-template',
-                                        ),
-                                        label: 'Event to duplicate',
-                                        value: templatePath ?? '',
-                                        options: [
-                                          for (final filename in recent)
-                                            SelectOption(
-                                              filename,
-                                              p.basenameWithoutExtension(
-                                                filename,
+                          StartActions(
+                            child: ValueListenableBuilder(
+                              valueListenable: form,
+                              builder: (context, open, _) => open != null
+                                  ? NewEventForm(
+                                      opened: open.opened,
+                                      source: open.source,
+                                      events: [
+                                        for (final path in recent)
+                                          (
+                                            path,
+                                            p.basenameWithoutExtension(path),
+                                          ),
+                                      ],
+                                      read: templateSource,
+                                      saveLabel: 'Save',
+                                      onSave: (name, source) =>
+                                          create(context, name, source),
+                                      onCancel: () => form.value = null,
+                                      // One line: a long path must not push the list down.
+                                      folder: (name) => Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        spacing: 4,
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              newEventsFolder == null
+                                                  ? 'Each event gets a folder of its '
+                                                        'own. Choose where they go.'
+                                                  : name.trim().isEmpty
+                                                  ? 'Saved in a new folder in $newEventsFolder'
+                                                  : 'Saved in ${p.join(newEventsFolder!, eventFolderName(name))}',
+                                              key: const ValueKey(
+                                                'new-event-folder',
                                               ),
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurfaceVariant,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                             ),
+                                          ),
+                                          TextButton(
+                                            key: const ValueKey(
+                                              'choose-tournaments-folder',
+                                            ),
+                                            onPressed: () async {
+                                              try {
+                                                await chooseTournamentsFolder();
+                                              } catch (e) {
+                                                if (context.mounted) {
+                                                  showFailure(context, e);
+                                                }
+                                              }
+                                            },
+                                            child: Text(
+                                              newEventsFolder == null
+                                                  ? 'Choose folder…'
+                                                  : 'Change…',
+                                            ),
+                                          ),
                                         ],
-                                        onChanged: (v) => setState(() {
-                                          templatePath = v;
-                                          error = null;
-                                        }),
                                       ),
+                                    )
+                                  : Wrap(
+                                      spacing: 12,
+                                      runSpacing: 12,
+                                      children: [
+                                        FilledButton.icon(
+                                          onPressed: nameEvent,
+                                          icon: const Icon(Icons.add),
+                                          label: const Text('New tournament'),
+                                        ),
+                                        if (recent.isNotEmpty)
+                                          OutlinedButton.icon(
+                                            key: const ValueKey(
+                                              'new-event-like',
+                                            ),
+                                            onPressed: () =>
+                                                duplicate(recent.first),
+                                            icon: const Icon(
+                                              Icons.copy_outlined,
+                                            ),
+                                            label: const Text(
+                                              'Duplicate event…',
+                                            ),
+                                          ),
+                                        OutlinedButton.icon(
+                                          onPressed: choose,
+                                          icon: const Icon(Icons.folder_open),
+                                          label: const Text('Open event'),
+                                        ),
+                                        if (fide)
+                                          OutlinedButton.icon(
+                                            key: const ValueKey('import-trf'),
+                                            onPressed: () => importTrf(context),
+                                            icon: const Icon(
+                                              Icons.upload_file_outlined,
+                                            ),
+                                            label: const Text(
+                                              'Import FIDE report',
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                                  SizedBox(
-                                    width: 320,
-                                    child: TextField(
-                                      key: const ValueKey('new-event-name'),
-                                      controller: newName,
-                                      autofocus: true,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Event name',
-                                      ),
-                                      onSubmitted: (_) => create(context),
-                                      // The folder line below names it.
-                                      onChanged: (_) => setState(() {}),
-                                    ),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () => create(context),
-                                    child: const Text('Save'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => setState(() {
-                                      naming = false;
-                                      templating = false;
-                                      newName.clear();
-                                    }),
-                                    child: const Text('Cancel'),
-                                  ),
-                                ],
-                              ),
                             ),
-                          if (naming)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Wrap(
-                                spacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  Text(
-                                    newEventsFolder == null
-                                        ? 'Each event gets a folder of its '
-                                              'own. Choose where they go.'
-                                        : newName.text.trim().isEmpty
-                                        ? 'Saved in a new folder in $newEventsFolder'
-                                        : 'Saved in ${p.join(newEventsFolder!, eventFolderName(newName.text))}',
-                                    key: const ValueKey('new-event-folder'),
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  TextButton(
-                                    key: const ValueKey(
-                                      'choose-tournaments-folder',
-                                    ),
-                                    onPressed: () async {
-                                      try {
-                                        await chooseTournamentsFolder();
-                                      } catch (e) {
-                                        if (context.mounted) {
-                                          showFailure(context, e);
-                                        }
-                                      }
-                                    },
-                                    child: Text(
-                                      newEventsFolder == null
-                                          ? 'Choose folder…'
-                                          : 'Change…',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          if (naming && templating && templatePath != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Builder(
-                                builder: (context) {
-                                  final source = templateSource(templatePath!);
-                                  return Text(
-                                    source == null
-                                        ? 'That event could not be read.'
-                                        : templateNote(source),
-                                    key: const ValueKey(
-                                      'new-event-template-note',
-                                    ),
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
+                          ),
                           if (error != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 24),
@@ -987,7 +922,7 @@ class _MeowAppState extends State<MeowApp> {
                                 ),
                               ),
                             ),
-                          const SizedBox(height: 48),
+                          const SizedBox(height: 16),
                           if (recent.isNotEmpty) ...[
                             Text(
                               'Recent events',

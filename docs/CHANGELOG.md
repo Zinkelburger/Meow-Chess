@@ -94,6 +94,8 @@ From a review in which mock directors ran whole events and tried to break them.
   - **New event like…** is now **Duplicate event…**, and each recent event has
     a button for it. It copies the set-up, never players or results.
   - Recent events no longer have an X, except one whose file is gone.
+  - **New tournament** opens its form where the buttons were, with the cursor
+    in **Event name**. Nothing below it moves, and Esc brings the buttons back.
 
 - **FIDE features are off until you turn them on**, in **Help** under
   **FIDE-rated sections**. Off, there is no **Import FIDE report** on the
