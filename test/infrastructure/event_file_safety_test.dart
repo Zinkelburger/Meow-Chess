@@ -149,6 +149,32 @@ void main() {
       expect(SqliteEventRepository.schemaVersion, greaterThan(2));
     });
 
+    test('a 1.6.0 event (version 3) keeps its new fields and moves up', () {
+      final path = p.join(directory.path, 'saved-by-1.6.0.meow');
+      final c = fixture(path: path);
+      c.change(
+        'Set up',
+        c.event!.copy(
+          playUpLimit: 200,
+          sections: [
+            for (final s in c.event!.sections) s.copy(roundsUnset: true),
+          ],
+        ),
+      );
+      final saved = c.event!.encode();
+      c.dispose();
+      sqlite3.open(path)
+        ..execute('PRAGMA user_version = 3')
+        ..close();
+      final event = opened(path);
+      expect(event.encode(), saved);
+      expect(event.playUpLimit, 200);
+      expect(event.sections.every((s) => s.roundsUnset), isTrue);
+      // Out of reach of 1.5, which would drop them on its first save.
+      expect(versionOf(path), greaterThan(3));
+      expect(integrity(path), 'ok');
+    });
+
     test('an event from a newer version is refused in plain words', () {
       final path = version2();
       sqlite3.open(path)

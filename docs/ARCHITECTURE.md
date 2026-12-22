@@ -145,7 +145,7 @@ and promise concurrent TD editing.
 ### File format version
 
 An event file's format version is SQLite's `user_version`
-(`SqliteEventRepository.schemaVersion`, now 3). Every build refuses a file whose
+(`SqliteEventRepository.schemaVersion`, now 4). Every build refuses a file whose
 version is higher than its own, before reading or writing anything, and says
 that the event was created by a newer version of Meow Chess and to update this
 copy. Lower versions are migrated when the event is opened to work in; looking
@@ -161,9 +161,13 @@ existing field. It does not mean bumping for a new preference key, a new report
 or anything computed from the stored event. Add the migration from the previous
 version (often only the number changes), a line in the version's history beside
 `schemaVersion`, and a test that builds a file of the previous version and opens
-it (`test/infrastructure/event_file_safety_test.dart`). Version 3 changed no
-table: it exists so releases up to 1.4.0, which had this defect, refuse later
-files.
+it (`test/infrastructure/event_file_safety_test.dart`).
+`test/infrastructure/stored_fields_test.dart` lists every stored key and enum
+value by the version that first stored it, and fails when the model writes one
+that is not listed, so a new field cannot ship without this decision. Versions 3
+and 4 changed no table: 3 exists so releases up to 1.4.0, which had this defect,
+refuse later files, and 4 so that 1.5 refuses files holding what 1.6 added
+(1.6.0 itself still wrote 3).
 
 Use foreign keys, schema versions, migration fixtures, transactions and explicit
 constraints. Store original source values alongside normalized ones when needed.

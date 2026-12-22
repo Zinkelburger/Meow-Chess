@@ -20,8 +20,13 @@ class SqliteEventRepository implements EventRepository {
   ///
   /// 1: the first release. 2: history as a graph of saved states. 3: no
   /// change to the tables; stops releases up to 1.4.0, which rewrite a whole
-  /// event from the fields they know, from opening later files.
-  static const schemaVersion = 3;
+  /// event from the fields they know, from opening later files. 4: no change
+  /// to the tables; stops 1.5 dropping what 1.6 saves (the play-up limit,
+  /// rounds not announced yet, registration notes dealt with).
+  ///
+  /// `test/infrastructure/stored_fields_test.dart` lists what each version
+  /// stores and fails when the model gains anything not listed there.
+  static const schemaVersion = 4;
 
   /// For tests: read the event back after every save and compare it with
   /// what was saved. Only in debug builds; a release never pays for it.
