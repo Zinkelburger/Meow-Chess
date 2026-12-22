@@ -17,6 +17,7 @@ import 'application/event_template.dart';
 import 'application/failures.dart';
 import 'application/tournament_controller.dart';
 import 'application/tournament_controller_core.dart' show backupFileStem;
+import 'domain/fide.dart' show fideModeDefault;
 import 'domain/model.dart';
 import 'domain/trf_read.dart';
 import 'infrastructure/browser_download.dart';
@@ -168,6 +169,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
   void dispose() {
     webStorage.removeListener(_storageChanged);
     newName.dispose();
+    startScroll.dispose();
     _closeRetiring();
     controller?.dispose();
     super.dispose();
@@ -351,9 +353,25 @@ class _MeowWebAppState extends State<MeowWebApp> {
   bool naming = false;
   final newName = TextEditingController();
 
-  /// New event like…: the stored event whose set-up the new one copies.
+  /// Duplicate event: the stored event whose set-up the new one copies.
   bool templating = false;
   String? templatePath;
+
+  final startScroll = ScrollController();
+
+  /// Duplicate event: opens the name form at the top of the start screen,
+  /// set to copy the set-up of the event at [path].
+  void duplicate(String path) {
+    setState(() {
+      naming = true;
+      templating = true;
+      templatePath = path;
+      _templateRead = null;
+      error = null;
+    });
+    // A row far down the list would open the form out of sight.
+    if (startScroll.hasClients) startScroll.jumpTo(0);
+  }
 
   /// What a template would copy, read once when it is chosen and only read.
   Event? templateSource(String path) {
@@ -410,7 +428,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
           fresh.create(name);
         } else {
           fresh.change(
-            'Create event like ${source.name}',
+            'Duplicate ${source.name}',
             templateFrom(
               source,
               name: name,
@@ -603,6 +621,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
               child: ListView(
+                controller: startScroll,
                 padding: const EdgeInsets.all(40),
                 children: [
                   WelcomeBrandHeader(
@@ -629,27 +648,23 @@ class _MeowWebAppState extends State<MeowWebApp> {
                       if (events.isNotEmpty)
                         OutlinedButton.icon(
                           key: const ValueKey('new-event-like'),
-                          onPressed: () => setState(() {
-                            naming = true;
-                            templating = true;
-                            templatePath ??= events.first.path;
-                            _templateRead = null;
-                            error = null;
-                          }),
+                          onPressed: () =>
+                              duplicate(templatePath ?? events.first.path),
                           icon: const Icon(Icons.copy_outlined),
-                          label: const Text('New event like…'),
+                          label: const Text('Duplicate event…'),
                         ),
                       OutlinedButton.icon(
                         onPressed: upload,
                         icon: const Icon(Icons.upload_outlined),
                         label: const Text('Upload event'),
                       ),
-                      OutlinedButton.icon(
-                        key: const ValueKey('import-trf'),
-                        onPressed: () => importTrf(context),
-                        icon: const Icon(Icons.upload_file_outlined),
-                        label: const Text('Import FIDE report'),
-                      ),
+                      if (fideModeDefault)
+                        OutlinedButton.icon(
+                          key: const ValueKey('import-trf'),
+                          onPressed: () => importTrf(context),
+                          icon: const Icon(Icons.upload_file_outlined),
+                          label: const Text('Import FIDE report'),
+                        ),
                     ],
                   ),
                   if (naming)
@@ -665,7 +680,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
                               width: 320,
                               child: PlainSelect<String>(
                                 key: const ValueKey('new-event-template'),
-                                label: 'Set up like',
+                                label: 'Event to duplicate',
                                 value: templatePath ?? '',
                                 options: [
                                   for (final stored in events)
@@ -819,6 +834,14 @@ class _MeowWebAppState extends State<MeowWebApp> {
                                       size: 18,
                                     ),
                                     onPressed: () => download(context, stored),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Duplicate event',
+                                    icon: const Icon(
+                                      Icons.copy_outlined,
+                                      size: 18,
+                                    ),
+                                    onPressed: () => duplicate(stored.path),
                                   ),
                                   IconButton(
                                     tooltip: 'Delete from this browser',

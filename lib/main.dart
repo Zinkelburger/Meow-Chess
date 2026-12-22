@@ -19,6 +19,7 @@ import 'application/event_repository.dart' show EventFileDamaged;
 import 'application/event_template.dart';
 import 'application/failures.dart';
 import 'application/tournament_controller.dart';
+import 'domain/fide.dart' show fideModeDefault;
 import 'domain/model.dart';
 import 'domain/trf_read.dart';
 import 'infrastructure/fide_cli.dart';
@@ -323,6 +324,7 @@ class _MeowAppState extends State<MeowApp> {
   @override
   void dispose() {
     newName.dispose();
+    startScroll.dispose();
     files.dispose();
     exits.dispose();
     fileWatch.cancel();
@@ -448,10 +450,26 @@ class _MeowAppState extends State<MeowApp> {
   bool naming = false;
   final newName = TextEditingController();
 
-  /// New event like…: the recent event whose set-up the new one copies, or
+  /// Duplicate event: the recent event whose set-up the new one copies, or
   /// null for a plain new event. [templating] shows the chooser.
   bool templating = false;
   String? templatePath;
+
+  final startScroll = ScrollController();
+
+  /// Duplicate event: opens the name form at the top of the start screen,
+  /// set to copy the set-up of the event at [path].
+  void duplicate(String path) {
+    setState(() {
+      naming = true;
+      templating = true;
+      templatePath = path;
+      _templateRead = null;
+      error = null;
+    });
+    // A row far down the list would open the form out of sight.
+    if (startScroll.hasClients) startScroll.jumpTo(0);
+  }
 
   /// What a template would copy; null when its file is missing or
   /// unreadable. The file is read once when it is chosen, not on every
@@ -518,7 +536,7 @@ class _MeowAppState extends State<MeowApp> {
           fresh.create(name);
         } else {
           fresh.change(
-            'Create event like ${source.name}',
+            'Duplicate ${source.name}',
             templateFrom(
               source,
               name: name,
@@ -753,6 +771,7 @@ class _MeowAppState extends State<MeowApp> {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1120),
                       child: ListView(
+                        controller: startScroll,
                         padding: const EdgeInsets.all(40),
                         children: [
                           WelcomeBrandHeader(
@@ -783,27 +802,23 @@ class _MeowAppState extends State<MeowApp> {
                               if (recent.isNotEmpty)
                                 OutlinedButton.icon(
                                   key: const ValueKey('new-event-like'),
-                                  onPressed: () => setState(() {
-                                    naming = true;
-                                    templating = true;
-                                    templatePath ??= recent.first;
-                                    _templateRead = null;
-                                    error = null;
-                                  }),
+                                  onPressed: () =>
+                                      duplicate(templatePath ?? recent.first),
                                   icon: const Icon(Icons.copy_outlined),
-                                  label: const Text('New event like…'),
+                                  label: const Text('Duplicate event…'),
                                 ),
                               OutlinedButton.icon(
                                 onPressed: choose,
                                 icon: const Icon(Icons.folder_open),
                                 label: const Text('Open event'),
                               ),
-                              OutlinedButton.icon(
-                                key: const ValueKey('import-trf'),
-                                onPressed: () => importTrf(context),
-                                icon: const Icon(Icons.upload_file_outlined),
-                                label: const Text('Import FIDE report'),
-                              ),
+                              if (fideModeDefault)
+                                OutlinedButton.icon(
+                                  key: const ValueKey('import-trf'),
+                                  onPressed: () => importTrf(context),
+                                  icon: const Icon(Icons.upload_file_outlined),
+                                  label: const Text('Import FIDE report'),
+                                ),
                             ],
                           ),
                           if (naming)
@@ -821,7 +836,7 @@ class _MeowAppState extends State<MeowApp> {
                                         key: const ValueKey(
                                           'new-event-template',
                                         ),
-                                        label: 'Set up like',
+                                        label: 'Event to duplicate',
                                         value: templatePath ?? '',
                                         options: [
                                           for (final filename in recent)
@@ -980,22 +995,41 @@ class _MeowAppState extends State<MeowApp> {
                                   ),
                                   trailing: Row(
                                     mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        tooltip: 'View in file explorer',
-                                        icon: const Icon(
-                                          Icons.folder_open_outlined,
-                                          size: 18,
-                                        ),
-                                        onPressed: () =>
-                                            reveal(context, entry.path),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Remove from recent events',
-                                        icon: const Icon(Icons.close, size: 18),
-                                        onPressed: () => forget(entry.path),
-                                      ),
-                                    ],
+                                    // With its file gone, taking the event off
+                                    // the list is all that is left to do.
+                                    children: entry.missing
+                                        ? [
+                                            IconButton(
+                                              tooltip:
+                                                  'Remove from recent events',
+                                              icon: const Icon(
+                                                Icons.close,
+                                                size: 18,
+                                              ),
+                                              onPressed: () =>
+                                                  forget(entry.path),
+                                            ),
+                                          ]
+                                        : [
+                                            IconButton(
+                                              tooltip: 'View in file explorer',
+                                              icon: const Icon(
+                                                Icons.folder_open_outlined,
+                                                size: 18,
+                                              ),
+                                              onPressed: () =>
+                                                  reveal(context, entry.path),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Duplicate event',
+                                              icon: const Icon(
+                                                Icons.copy_outlined,
+                                                size: 18,
+                                              ),
+                                              onPressed: () =>
+                                                  duplicate(entry.path),
+                                            ),
+                                          ],
                                   ),
                                   onTap: () => open(entry.path),
                                 ),

@@ -113,7 +113,7 @@ void main() {
     expect(find.text('Not saved'), findsOneWidget);
   });
 
-  testWidgets('New event like… only reads the event it copies from', (
+  testWidgets('Duplicate event only reads the event it copies from', (
     tester,
   ) async {
     final gone = p.join(directory.path, 'gone.meow');
@@ -132,7 +132,10 @@ void main() {
       find.byKey(const ValueKey('new-event-template')),
       'event',
     );
-    expect(find.textContaining('Copies from Saturday Quads'), findsOneWidget);
+    expect(
+      find.textContaining('Copies the set-up of Saturday Quads'),
+      findsOneWidget,
+    );
     // Redrawing does not read it again, and reading never changed it.
     await tester.enterText(
       find.byKey(const ValueKey('new-event-name')),

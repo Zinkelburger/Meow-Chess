@@ -93,11 +93,11 @@ Mode: Operate. Visual world: the incumbent "Wall Sheet" system in `DESIGN.md`; t
    Tie-breaks stay event-wide in Event details, and the group header for Pairing rules carries one muted line "Tie-breaks: US Chess default · Event details" as a link, so a TD looking for them in the section finds the way.
 4. **Lock, do not disable.** Once round 1 is posted, Format, Games per round and Pairing rules show a lock glyph and "Set before round 1" in the summary instead of greyed fields; Byes, Prizes and Players stay editable. This replaces SwissSys's workaround folklore with a plain statement of what is fixed.
 5. **New section and Section settings become one panel.** The New section panel keeps its "Who goes in" radio group on top; below it the format row, the announcement line and the four groups are the same component the settings panel shows, so nothing is learned twice. The filled button stays the only blue in the panel and keeps naming the outcome.
-6. **The preset is the last event.** No template gallery. The welcome screen's New event offers **New event like…** with the recent events list; it copies sections (names, formats, announcement lines, groups, prizes), the event's tie-break order, time control and TD IDs, never players or results, and says so in one line. A club that runs the same Friday blitz every week makes it in one click. This is the pattern that works in Swiss-Manager and chessroster and the one SwissSys lacks.
+6. **The preset is the last event.** No template gallery. The welcome screen's New event offers **Duplicate event…** with the recent events list, and each recent event has its own Duplicate button; it copies sections (names, formats, announcement lines, groups, prizes), the event's tie-break order, time control and TD IDs, never players or results, and says so in one line. A club that runs the same Friday blitz every week makes it in one click. This is the pattern that works in Swiss-Manager and chessroster and the one SwissSys lacks.
 7. **Format-specific intelligence stays in the format, not in settings.** Quads already decide the bottom Swiss; a round robin shows "n players: n−1 rounds"; two games per round sets bye values and doubles reported rounds; a Swiss with team labels on its players offers **Team awards** (top-N scoring) as a fifth group only when at least two teams exist (this is the scholastic feature to build next); the future Teams format brings its own panel section (boards, lineup, match scoring) and hides the Swiss-only groups.
 8. **What never appears anywhere:** the engine's internals (look-ahead versus top-down, the 80/200 limits, odd-player ordering, bye tiers, search budgets). They are the rulebook's defaults, they are explained per round in the pairing explanations, and the event conditions sheet names the variation set. A TD who wants a different engine behavior changes an announced rule, never a dial.
 
-**Scope and boundaries.** Fidelity: production panel, laptop width, 200% text, keyboard-only; the 360px dock. Breadth: New section panel, Section settings panel, the section context menu (Prizes… and Draw lots move into the panel), Welcome screen's New event like…. Untouched: Players, Pairings, Reports, Export, the import window, the Event details panel beyond its existing Standings group. Anti-goals: no wizard with steps, no modal, no "advanced mode" toggle, no icons for formats, no per-laptop settings file, no fourth format segment before the Teams tranche exists.
+**Scope and boundaries.** Fidelity: production panel, laptop width, 200% text, keyboard-only; the 360px dock. Breadth: New section panel, Section settings panel, the section context menu (Prizes… and Draw lots move into the panel), Welcome screen's Duplicate event…. Untouched: Players, Pairings, Reports, Export, the import window, the Event details panel beyond its existing Standings group. Anti-goals: no wizard with steps, no modal, no "advanced mode" toggle, no icons for formats, no per-laptop settings file, no fourth format segment before the Teams tranche exists.
 
 **States and ranges.** Sections from 2 to 300 players; 1 to 32 rounds; summaries must fit the 360px panel at 200% text (two lines allowed, truncated with the full text on open). Empty prize table, no teams, a section already paired (locked), a section converted from quad to Swiss by player count (the format row shows "Swiss (was quads: 6 players)").
 
@@ -106,14 +106,14 @@ Mode: Operate. Visual world: the incumbent "Wall Sheet" system in `DESIGN.md`; t
 **Constraints and open decisions (assumptions to confirm).**
 - A1: Tie-breaks stay event-wide (rule 34B posts one order for the event). If a club wants per-section orders, that is a later change.
 - A2: Prizes move from the section context menu into the panel's Prizes group; the context menu keeps Print, Rename or settings, Combine, Delete.
-- A3: "New event like…" copies structure only; it never copies players, even withdrawn ones.
+- A3: "Duplicate event" copies structure only; it never copies players, even withdrawn ones.
 - A4: Team awards (scholastic top-N) is the next format feature to build; fixed-roster Teams is a separate tranche and does not get a placeholder segment.
 - A5: The seventeen-field settings panel shipped on 2026-10-09 is replaced by this layout before the next release; the fields themselves (and their MCP tools) keep their current names.
 
 ## 6. Build order suggested by this research
 
 1. The panel restructure in §5 (one or two days): it removes today's clutter and needs no new engine work.
-2. New event like… on the welcome screen.
+2. Duplicate event… on the welcome screen.
 3. Scholastic team awards: top-N team standings, team tie-breaks (Scholastic Regulations §12.3.3), a team standings report and a Team awards group.
 4. Fixed-roster team events (31B–31G, 34G2) as the Teams format, after a TD confirms the demand.
 5. FIDE Dutch pairings and FIDE tie-breaks for FIDE-rated clubs (built 2026-10-10; see `docs/FIDE.md`).

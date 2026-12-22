@@ -98,5 +98,6 @@ String templateNote(Event source) {
     if (source.tdId.isNotEmpty) 'TD ${source.tdId}',
     if (source.affiliateId.isNotEmpty) 'affiliate ${source.affiliateId}',
   ];
-  return 'Copies from ${source.name}: ${parts.join(' · ')}';
+  return 'Copies the set-up of ${source.name}, not its players or results'
+      '${parts.isEmpty ? '' : ': ${parts.join(' · ')}'}';
 }

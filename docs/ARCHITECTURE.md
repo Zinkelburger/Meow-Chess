@@ -149,7 +149,7 @@ An event file's format version is SQLite's `user_version`
 version is higher than its own, before reading or writing anything, and says
 that the event was created by a newer version of Meow Chess and to update this
 copy. Lower versions are migrated when the event is opened to work in; looking
-at a file (a "New event like…" template) reads it without migrating it.
+at a file (the one **Duplicate event** copies) reads it without migrating it.
 
 **Raise the version in the same change as anything an older build would lose or
 misread.** A save rewrites rows from the fields the running build knows, so an

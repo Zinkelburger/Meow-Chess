@@ -238,7 +238,11 @@ full rating report, never a partial export (the COPP report's concern).
 
 ## Importing a TRF
 
-Import FIDE report, on the start screen, reads a TRF26, TRF16 or TRF06 file (and
+The button is hidden: Meow-Chess is a US Chess program, and the start screen shows
+**Import FIDE report** only in a build with `fideModeDefault` on (`fide.dart`). The
+reader behind it is still used by `-check` and stays tested.
+
+Import FIDE report reads a TRF26, TRF16 or TRF06 file (and
 the `XX*`/`BB*` records of JaVaFo and BBP Pairings files) with `TrfFile.parse` and
 `trfToEvent` (`lib/domain/trf_read.dart`), and saves it as a new event. Starting
 ranks become the fixed pairing numbers; every round keeps its games, forfeits,
@@ -283,7 +287,7 @@ endorsement reports applied it, and C.02.03 7:
 
 | Item | Where Meow-Chess meets it |
 |---|---|
-| FIDE mode default (VCL.01–03) | US Chess stays the default; `fideModeDefault` in `fide.dart` makes new sections FIDE only. A FIDE Swiss always pairs by the Dutch system. |
+| FIDE mode default (VCL.01–03) | US Chess stays the default; `fideModeDefault` in `fide.dart` makes new sections FIDE only and shows Import FIDE report. A FIDE Swiss always pairs by the Dutch system. |
 | Correct pairing services, nothing prohibited (VCL.04–07) | BBP Pairings; checked both ways against BBP's checker and generator. |
 | Pairing numbers, frozen (VCL.08–09) | Fixed at round 1, stricter than C.04.2 2.3's round 4. |
 | Acceleration (VCL.10, C.02.03 7.1.1b) | Baku, the only FIDE method. |

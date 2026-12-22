@@ -65,7 +65,7 @@ standings, the rating report's DBF files and the SwissSys files below. While
 the event is open, those saves go straight into its folder without asking.
 An event file that shares its folder with other `.meow` files, or that is in
 a folder Meow-Chess did not make for it (an older event saved alone on the
-Desktop, or a copy saved elsewhere), keeps asking where to save, as before. **Import FIDE report** makes a folder the same way.
+Desktop, or a copy saved elsewhere), keeps asking where to save, as before.
 
 ## Results
 

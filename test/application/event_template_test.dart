@@ -73,7 +73,8 @@ void main() {
     expect(prizes.list.single.eligible, isEmpty);
     expect(
       templateNote(source),
-      'Copies from Saturday Quads: Sections Quad 1, Quad 2 · time control G/25 d5 · '
+      'Copies the set-up of Saturday Quads, not its players or results: '
+      'Sections Quad 1, Quad 2 · time control G/25 d5 · '
       'tie-breaks Solkoff, Cumulative · TD 12345678 · affiliate A6012345',
     );
   });

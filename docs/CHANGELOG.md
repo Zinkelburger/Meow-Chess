@@ -90,6 +90,13 @@ From a review in which mock directors ran whole events and tried to break them.
   imported, and **Check event** and the export name anyone expired or never
   checked. A section can have its own first and last day.
 
+- **The start screen.**
+  - **New event like…** is now **Duplicate event…**, and each recent event has
+    a button for it. It copies the set-up, never players or results.
+  - Recent events no longer have an X, except one whose file is gone.
+  - **Import FIDE report** is no longer offered. Sections can still be FIDE
+    rated in their settings.
+
 - **Explanations.** A player's card and Help say why someone plays down or has
   Black again, and Help covers sending the report to US Chess. **History**
   names every setting that changed and shows whole notes.

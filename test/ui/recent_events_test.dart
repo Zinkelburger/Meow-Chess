@@ -41,11 +41,16 @@ void main() {
     await tester.pumpWidget(MeowApp(dataDirectory: directory));
     await tester.pumpAndSettle();
     final reveal = find.byTooltip('View in file explorer');
-    final remove = find.byTooltip('Remove from recent events');
+    final duplicate = find.byTooltip('Duplicate event');
     // The recent list sits below the start actions; scroll it into view.
     await tester.scrollUntilVisible(reveal, 100);
     await tester.pumpAndSettle();
-    expect(tester.getCenter(reveal).dx, lessThan(tester.getCenter(remove).dx));
+    expect(
+      tester.getCenter(reveal).dx,
+      lessThan(tester.getCenter(duplicate).dx),
+    );
+    // Only an event whose file has gone can be taken off the list.
+    expect(find.byTooltip('Remove from recent events'), findsNothing);
 
     await tester.tap(reveal);
     await tester.pumpAndSettle();
@@ -56,19 +61,61 @@ void main() {
     expect(jsonDecode(library.readAsStringSync()), [event.path]);
     expect(event.readAsStringSync(), 'unchanged');
 
-    await tester.tap(remove);
-    await tester.pumpAndSettle();
-    expect(find.text('Recent events'), findsNothing);
-    expect(jsonDecode(library.readAsStringSync()), isEmpty);
-    expect(event.existsSync(), isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('removing an event drops every spelling of its path', (
+  testWidgets('duplicating from a row fills in that event', (tester) async {
+    final others = [
+      for (var i = 0; i < 11; i++)
+        File('${directory.path}/Event $i.meow')..writeAsStringSync('other'),
+    ];
+    library.writeAsStringSync(
+      jsonEncode([for (final f in others) f.path, event.path]),
+    );
+    await tester.pumpWidget(MeowApp(dataDirectory: directory));
+    await tester.pumpAndSettle();
+    final row = find.ancestor(
+      of: find.text('Saturday café #1'),
+      matching: find.byType(ListTile),
+    );
+    final button = find.descendant(
+      of: row,
+      matching: find.byTooltip('Duplicate event'),
+    );
+    await tester.scrollUntilVisible(button, 100);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    // The form is at the top, in view, and not set to the first event.
+    expect(
+      find.byKey(const ValueKey('new-event-name')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('new-event-template')),
+        matching: find.text('Saturday café #1'),
+      ),
+      findsOneWidget,
+    );
+    expect(event.readAsStringSync(), 'unchanged');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the start screen offers no FIDE import', (tester) async {
+    await tester.pumpWidget(MeowApp(dataDirectory: directory));
+    await tester.pumpAndSettle();
+    expect(find.text('Open event'), findsOneWidget);
+    expect(find.text('Import FIDE report'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('removing a missing event drops every spelling of its path', (
     tester,
   ) async {
     final alias = '${directory.path}/./${event.path.split('/').last}';
     library.writeAsStringSync(jsonEncode([event.path, alias]));
+    event.deleteSync();
     await tester.pumpWidget(MeowApp(dataDirectory: directory));
     await tester.pumpAndSettle();
 

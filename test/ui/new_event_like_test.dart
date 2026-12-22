@@ -29,7 +29,7 @@ void main() {
     directory.deleteSync(recursive: true);
   });
 
-  testWidgets('New event like… copies a recent event\'s set-up only', (
+  testWidgets('Duplicate event copies a recent event\'s set-up only', (
     tester,
   ) async {
     final source = p.join(directory.path, 'friday-blitz.meow');
@@ -64,7 +64,8 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
     expect(
       find.text(
-        'Copies from Friday Blitz: Sections Quad 1, Quad 2 · '
+        'Copies the set-up of Friday Blitz, not its players or results: '
+        'Sections Quad 1, Quad 2 · '
         'time control G/5 d0',
       ),
       findsOneWidget,
