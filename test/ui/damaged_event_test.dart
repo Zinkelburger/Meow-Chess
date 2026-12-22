@@ -134,8 +134,15 @@ void main() {
     );
     // The copy is made and checked in the background, in real time.
     await tester.pump(const Duration(seconds: 11));
+    // Until it is checked it stands there under a .partial name.
+    bool copied() {
+      final files = backups.listSync();
+      return files.length != before &&
+          !files.any((f) => f.path.contains('.partial'));
+    }
+
     await tester.runAsync(() async {
-      for (var i = 0; i < 200 && backups.listSync().length == before; i++) {
+      for (var i = 0; i < 200 && !copied(); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
     });
