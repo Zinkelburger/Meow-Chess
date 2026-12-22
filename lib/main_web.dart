@@ -583,7 +583,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
         ? Workspace(
             key: ValueKey(path),
             controller: controller!,
-            path: 'Saved in this browser',
+            path: 'In this browser',
             storage: webStorage,
             onClose: close,
             onTheme: toggleTheme,

@@ -64,8 +64,9 @@ class SqliteEventRepository implements EventRepository {
       _openNotice = _setAsideLeftover(path),
       _db = _open(path) {
     try {
-      // Until the event is known to be whole, closing it changes nothing.
-      _keepRecoveryFile(_db, true);
+      // Until the event is known to be whole, closing it changes nothing. An
+      // empty recovery file goes, so a refused event leaves nothing behind.
+      _keepRecoveryFile(_db, waitingSaves('$path-wal') > 0);
       _db.execute('PRAGMA foreign_keys = ON');
       _db.execute('PRAGMA busy_timeout = 1000');
       _db.execute('PRAGMA locking_mode = EXCLUSIVE');
@@ -1424,7 +1425,13 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       if (_faithful(path, _expect(event))) return null;
       cause = 'the copy differs from the event';
     } on SqliteException catch (error) {
-      if (event == null || (!_overwritten && _readable())) rethrow;
+      if (event == null || (!_overwritten && _readable())) {
+        if (error.resultCode != 14) rethrow; // SQLITE_CANTOPEN
+        throw TournamentException(
+          'The copy could not be written in ${p.dirname(path)}. Check that '
+          'you can save files there, or choose another folder.',
+        );
+      }
       cause = error;
     }
     deleteEventFile(path);

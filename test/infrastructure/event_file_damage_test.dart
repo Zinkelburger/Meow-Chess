@@ -158,6 +158,9 @@ void main() {
         File(path).writeAsBytesSync(whole.sublist(0, length));
         expect(refused(path).message, contains('backup copy'));
       }
+      expect(directory.listSync().map((file) => p.basename(file.path)), [
+        'event.meow',
+      ], reason: 'a refused event leaves nothing beside it');
     });
 
     test('in its newest history point opens, and says so', () {
@@ -425,6 +428,32 @@ void main() {
       final c = fixture(path: path);
       addTearDown(c.dispose);
       expect(c.repository.backup(at('copy.meow')), isNull);
+    });
+
+    test('to a folder that takes no files is refused in plain words', () {
+      if (Platform.isWindows) return;
+      final c = fixture(path: at('event.meow'));
+      addTearDown(c.dispose);
+      final folder = Directory(at('locked'))..createSync();
+      Process.runSync('chmod', ['555', folder.path]);
+      addTearDown(() => Process.runSync('chmod', ['755', folder.path]));
+      try {
+        File(p.join(folder.path, 'probe')).createSync();
+        markTestSkipped('File permissions are not enforced here.');
+        return;
+      } on FileSystemException {
+        // As wanted.
+      }
+      expect(
+        () => c.repository.backup(p.join(folder.path, 'copy.meow')),
+        throwsA(
+          isA<TournamentException>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains(folder.path), isNot(contains('statement'))),
+          ),
+        ),
+      );
     });
   });
 
