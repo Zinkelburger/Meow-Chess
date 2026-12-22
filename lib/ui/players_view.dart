@@ -130,6 +130,8 @@ class _PlayersViewState extends State<PlayersView> {
     final setUp = widget.onSetUp;
     if (setUp != null && c.event!.sections.any((s) => s.roundsUnset)) {
       showUndoNotice(context, c, summary);
+      // The paste form is done with; Set up closes onto the players.
+      if (side == PlayersSide.paste) showSide(restingSide);
       setUp();
       return;
     }

@@ -88,7 +88,7 @@ class PasteRosterPanelState extends State<PasteRosterPanel> {
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
               draftError == null
-                  ? 'Draft saved · not imported'
+                  ? 'Not imported yet · kept as a draft'
                   : 'Draft not saved to disk. $draftError',
               style: TextStyle(
                 color: draftError == null
