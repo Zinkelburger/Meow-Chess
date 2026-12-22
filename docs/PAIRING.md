@@ -25,9 +25,20 @@ When a repeat cannot be avoided the engine pairs the fewest boards that must
 repeat, lowest in the standings first, and names them in the round's
 explanations. Team-mates kept apart are a preference, not a restriction: a
 section mostly from one school still pairs, with the fewest team-mate games.
-Every search in the engine is bounded (a maximum matching decides whether a
-group can be paired at all), and the controller stops and refuses a proposal
-that runs past its time limit instead of waiting.
+Rule 29D's first priority after repeats is to keep players as close to their
+score groups as possible. Pairing one group at a time cannot guarantee that: an
+odd player's natural opponent may be the only one a player further down could
+have met. So before each choice (an odd player's opponent, who drops, a switch
+for colors) the engine works out the closest complete pairing of everyone still
+unpaired, with an exact minimum-cost matching (`least_cost_pairing.dart`), and
+takes the first option in rulebook order that keeps it. A color switch never
+sends more players out of their groups, or one further. Upper groups come first:
+one is broken up only when that spares many players below.
+`test/domain/swiss_drops_test.dart` checks the result against every possible
+pairing of small random fields.
+
+Every search in the engine is bounded, and the controller stops and refuses a
+proposal that runs past its time limit instead of waiting.
 
 Proposed engine contract: input = immutable entrants/history/policies/revision;
 output = a complete proposal with explanations or a failure with constraints that

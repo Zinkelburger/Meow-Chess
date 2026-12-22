@@ -93,7 +93,10 @@ schemas and revision checks as MCP. EOF closes the event safely.
 ## GUI equivalents
 
 - Event details → **Use tie-break rankings**: off by default, so equal scores
-  share a place; on uses Buchholz, then Sonneborn–Berger. This is saved with the
+  share a place. On ranks by the event's posted tie-break order or, without one,
+  by the US Chess default: Modified Median, Solkoff, Cumulative, then Cumulative
+  of opposition in a Swiss; Sonneborn–Berger, then head-to-head in a round robin
+  or quad. This is saved with the
   event, including reports, rather than depending on another computer's settings.
 - Section settings → **Time control (blank uses event default)**: ladders can
   store different controls. Each section's rating category and printed packet

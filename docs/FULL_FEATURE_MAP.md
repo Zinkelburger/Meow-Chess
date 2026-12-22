@@ -142,7 +142,9 @@ button. See [the interaction specification](TD_EXPERIENCE.md) and
 ## Version-sensitive findings from deeper pages
 
 The captured [version history](https://docs.chessroster.com/swisssys/versions/)
-labels 11.80.4 as an August 18, 2026 release and 11.80.5 as upcoming. Its links point
+labelled 11.80.4 as an August 18, 2026 release and 11.80.5 as upcoming when captured
+(11.81.0 was current in December 2026). This map is a plan, not a list of what shipped;
+see [Implementation status](IMPLEMENTATION.md) for that. Its links point
 to [downloads and current release notes](https://www.chessroster.com/swisssys/downloads).
 Do not treat upcoming behavior as shipped just because it appears in a help page.
 The expanded prize documentation includes pending/clinched outcomes and detailed

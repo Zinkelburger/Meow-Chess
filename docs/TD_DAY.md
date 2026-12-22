@@ -9,6 +9,21 @@ has the full key list.
 Everything saves as you go. **Undo** (Ctrl+Z) takes back the last step and
 **History** (Ctrl+H) lists every step of the day.
 
+## The day before
+
+- **Two computers.** Install the same version of Meow-Chess on a second laptop
+  and open one event on it, so the first launch is behind you.
+- **Paper.** Pack result slips and a pen. Results entered since the last backup
+  are only on the laptop you are using; the slips are what bring them back.
+- **Try the network-dependent steps at home.** Refresh ratings and memberships
+  from US Chess the night before: the venue may have no wifi, and US Chess may
+  be slow or refuse.
+- **New events only.** Meow-Chess does not take over an event started in
+  SwissSys or WinTD.
+- **Your standing with US Chess.** The chief TD needs a current membership, TD
+  certification and Safe Play training, and the affiliate must be active and
+  have authorized the TD to submit its events.
+
 ## Before players arrive
 
 1. **New tournament** and type the event's name. It gets a folder of its own
@@ -104,12 +119,28 @@ Open **Export**.
    each with a link that opens the place to fix it: a missing result, a player
    who played but has no US Chess ID, a missing TD or affiliate ID.
 3. **Generate DBF files** writes the three files US Chess asks for into a new
-   folder. Upload them from the TD/Affiliate area of the US Chess site, then
-   record the confirmation under **Submission notes**.
+   folder. In the TD/Affiliate area of the US Chess site, start a new event and
+   upload the three files (`THEXPORT.DBF`, `TSEXPORT.DBF`, `TDEXPORT.DBF`). The
+   site then lists any validation errors. Check its sections, player count and a
+   few results against your wall chart **before** you submit and pay. Record the
+   confirmation under **Submission notes**.
 4. Check the status bar for the time of the last backup before closing the
    laptop.
 
 Meow-Chess checks its rating reports against reports US Chess has accepted from
 other software, but no report made by this app has been uploaded yet; see
 [DBF compatibility](DBF_COMPATIBILITY.md). Read the file list US Chess shows
-after the upload before you confirm it.
+after the upload before you confirm it. If the site refuses the files, start the
+event blank there and type the results from the printed wall chart; nothing is
+lost, and please [report it](https://github.com/Zinkelburger/Meow-Chess/issues).
+
+## If the laptop dies
+
+1. On the second laptop, put in the backup drive and open the newest copy in the
+   event's backup folder. The time in its name says how recent it is.
+2. Compare the current round with the result slips and type what is missing.
+   Pairings already on the wall stay as they are: do not pair the round again.
+3. Set a backup folder on this laptop too, then carry on.
+
+With no backup at hand, the printed pairings and the slips are enough: make the
+section again, and enter the earlier rounds by hand with **Edit pairings**.

@@ -144,9 +144,10 @@ both boxes to blank. Keyboard 1/0/D entry and Delete continue to work. The playe
 details header and close button stay visible while its contents scroll.
 
 Select partners and choose **Assign team** to record a shared team name (for
-example mixed-doubles partners), or edit **Team** in their details. It is an
-organizer label only: it does not affect pairings or the US Chess report, and
-team scoring is not implemented. A roster column headed Team imports into it.
+example mixed-doubles partners), or edit **Team** in their details. It does not
+affect the US Chess report. Pairings ignore it unless the section keeps
+team-mates apart, and team standings add up each team's top scorers. Fixed-board
+team matches are not implemented. A roster column headed Team imports into it.
 Select two players and choose **Do not pair together** for other requests;
 player details also add and remove these requests. Swiss proposals respect them,
 and impossible requests report a conflict. Quads/round robins check the remaining schedule before posting and report a conflict

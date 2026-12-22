@@ -67,7 +67,7 @@ flowchart TD
   UI[Flutter views and workspace] --> VM[View models / command handlers]
   VM --> CORE[Pure Dart competition model and policies]
   VM --> PORTS[Persistence and external-service interfaces]
-  SQL[SQLite / Drift adapter] -.implements.-> PORTS
+  SQL[SQLite adapter] -.implements.-> PORTS
   API[US Chess API adapter] -.implements.-> PORTS
   FILE[CSV / DBF / PDF / future TRF adapters] -.implements.-> PORTS
   CORE --> VALUE[Typed immutable values and invariants]
@@ -80,19 +80,22 @@ Keep widgets thin; command handlers coordinate I/O; policies accept explicit
 immutable inputs. Use constructor injection at one composition root. Do not create
 an interface for every class or a generic repository framework.
 
-Target module responsibilities (see IMPLEMENTATION.md for current file layout):
+Where things live:
 
 ```text
 lib/
-  app/                   composition, navigation, event lifecycle
-  design_system/         theme, tables, forms, tabs, shortcuts
-  domain/                entities, values, pairing, scoring, eligibility
-  application/           import/review/pair/publish/correct/export commands
+  domain/                entities, values, pairing, scoring, eligibility: no Flutter, no I/O
+  application/           the controller: every change goes through its one write path
   infrastructure/        sqlite, us_chess, imports, reports, platform services
-  features/              event, registration, sections, results, reporting
-test/                    domain fixtures, command transactions, adapter contracts
-integration_test/        complete TD workflows and platform behavior
+  engine/                the bundled FIDE pairing engine (BBP Pairings)
+  ui/                    workspace, views, panels, view models, theme
+  main.dart, main_web.dart   desktop and browser start screens
+test/                    domain fixtures, commands, adapters, widgets, fuzzers
+integration_test/        complete TD workflows in the real desktop app
 ```
+
+A tournament rule belongs in `domain/`, once. Screens, printouts, the MCP tools and
+reports ask it; none of them works the rule out again.
 
 Prefer feature files with narrow responsibilities over a giant tournament manager.
 Start as one Dart package; split packages only when a real consumer needs the core.
@@ -128,8 +131,7 @@ independently ratable standard-chess games.
 
 ## Storage decision
 
-SQLite is the proposed source of truth; Drift is the leading Dart access-layer
-candidate, subject to platform/package review. Event relationships, reciprocal
+SQLite is the source of truth, through `package:sqlite3` directly. Event relationships, reciprocal
 results, constraints and multi-row updates favor transactions. JSON remains an
 import/export/backup interchange option, not the authoritative file repeatedly
 rewritten after every click.

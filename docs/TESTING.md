@@ -125,8 +125,7 @@ five-round Swiss and prints the save time and file size (`SCALE:` in the log).
 None of these pull a real drive or cut real power; do that by hand before a
 release, with the event on a USB stick.
 
-Linux and Windows CI build and test the MCP server. Linux additionally replays
-real club reports:
+Every CI job builds and tests the MCP server. To replay real club reports:
 
 ```bash
 dart build cli --target=tools/tournament_mcp.dart --output=build/tournament-cli
@@ -460,10 +459,10 @@ eighteen-package export matrix, independent byte reader and corruption tests.
 |---|---|---|
 | US Chess 2C exports | Independent dbfread and fixed-offset mock readers; source-event oracle; eighteen synthetic packages covering 1–32 rounds, mixed counts, several sections, side games, quads, withdrawals and half-point byes, credited officials, 1,000 players, leading-zero IDs, text at its exact field width, mixed rating kinds and every supported outcome; 93 mock-importer tests plus source/schema corruption controls; seven club-report replays compare exports with rated records, including blitz and double-game expansion. | Live MUIR acceptance remains unverified. Local format and semantic checks, including comparisons with previously accepted reports, do not certify portal acceptance. |
 | Swiss pairings | Seeded multi-round simulations, no duplicate assignment or played-opponent repeats, bye fairness, color handling, withdrawals, reproducibility, stale proposals and explicit impossible-constraint failure | Full US Chess priority/exception conformance remains a pilot limitation; experienced TD review is still required. |
-| Teams and do-not-pair requests | UI assignment and do-not-pair action, legal alternative opponent, four-round persistence, backup, invalid/stale mutations rejected; team names alone do not change pairings | Team names are organizer labels (for example mixed-doubles partners). Fixed-board team tournaments and team scoring are not implemented. |
+| Teams and do-not-pair requests | UI assignment and do-not-pair action, legal alternative opponent, four-round persistence, backup, invalid/stale mutations rejected; team names alone do not change pairings | Team names are organizer labels (for example mixed-doubles partners). Fixed-board team tournaments are not implemented. |
 | Tournament day | Native app library create/close/reopen; roster paste, section creation, pairing, keyboard scoring, PDF, dark/light screenshots and independent backup | File-picker UI and OS double-click forwarding need separate native/manual qualification. Print jobs reach a real spooler in `scripts/check_native_print.py`; print-driver windows and physical printers are the manual list under "Before a release, on real printers". |
 | Data durability | Atomic rollback and auto-rollback injection, exclusive ownership, stale writes, exact backup/reopen, no-clobber publication, unknown/corrupt/future-file refusal, durable history, real process kill after acknowledged WAL commits | Tests cannot prove zero data loss under power failure, faulty storage, filesystem failure or every migration. Keep independent backups. |
-| Safe APIs and boundaries | SQL-looking/Unicode text stored literally, parameterized repository operations, fixed HTTPS ratings host, credentials only in headers, redirects disabled, response identity checks, private data excluded from public reports; lint enforces domain/application boundaries | No live API credentials are used. macOS coverage is limited to compilation and native artifact publication. |
+| Safe APIs and boundaries | SQL-looking/Unicode text stored literally, parameterized repository operations, fixed HTTPS ratings host, credentials only in headers, redirects disabled, response identity checks, private data excluded from public reports; lint enforces domain/application boundaries | No live API credentials are used. macOS runs the same suites as the other systems; the first launch of a download is checked by hand. |
 
 Windows runs exercise real SQLite and `MoveFileExW` backup publication rather than
 mocking platform file operations. The dangling-symlink test is skipped on Windows

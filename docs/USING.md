@@ -3,6 +3,23 @@
 How the main screens work, in the order a TD meets them. For the day as a
 whole, see [a tournament day, in order](TD_DAY.md).
 
+## On Windows
+
+Download `meow-chess-…-windows-setup.exe` from
+[Releases](https://github.com/Zinkelburger/Meow-Chess/releases) (Windows 10 or
+11, 64-bit) and open it. Meow Chess is not signed with a paid certificate, so
+Windows warns about it:
+
+1. If the browser says the file is not commonly downloaded, choose **Keep**.
+2. If a blue window says **Windows protected your PC**, click **More info**,
+   check that the file name is the one you downloaded, then **Run anyway**.
+3. Follow the setup. It needs no administrator password.
+
+If the warning has no **Run anyway**, Windows' Smart App Control or a school or
+work policy is blocking unsigned programs. Do not turn protection off for this:
+use the [browser version](https://chessautoprep.com/meow-chess/) or another
+computer. Install and open the app at home, well before the event.
+
 ## On a Mac
 
 Download `meow-chess-…-macos.zip` from

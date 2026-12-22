@@ -8,8 +8,9 @@ owns the shipped scope.
 **Source:** *US Chess Federation's Official Rules of Chess*, 7th edition, free online
 chapters 1, 2, 10 and 11, revised 2020-08-21
 (`us-chess-rule-book-online-only-edition-chapters-1-2-10-11-9-1-20.pdf`). PAIRING.md
-cites the 2026 combined PDF and its amendments. Before claiming conformance, check each
-rule below against that edition too.
+cites the 2026 combined PDF and its amendments. A December 2026 review found that the
+2026 changes alter none of the outcomes listed below; the pairing rules (29D, 29E) were
+re-read in the 2026 text when the engine was revised that month.
 
 **Audited:** 2026-10-07 at v1.2.3 (`0d2139a`); **updated** 2026-10-09 after the rules-conformance pass (§1, §5, §6, §7 and the administration rows reflect the shipped code).
 
@@ -81,7 +82,7 @@ All four are fixed and covered by fixtures (`28J and 29E2 first round`, `S1`, `2
 | 28T | Requested non-pairings | Done (stricter) | A hard constraint. |
 | 28Q / 29H5–7 | Pair around unfinished games | Done | |
 | 29H2–4, 29H8 | Non-reporters held out | Done | `holdOutNonReporters` (29H3 double forfeit, 29H4 half-point byes) via MCP; see §4. Under 29H4 the unreported game stands as a draw for pairing until its result arrives, so the next round pairs at once. |
-| 29G1–3 | Re-pair a round | Done | Unstarted rounds can be replaced. 29G3: `repairUnstarted` (MCP `repair_round`) keeps the listed games and re-pairs the waiting boards as a separate group; the round's bye holder rejoins it. No GUI control yet. |
+| 29G1–3 | Re-pair a round | Done | Unstarted rounds can be replaced. 29G3: `repairUnstarted` (MCP `repair_round`) keeps the listed games and re-pairs the waiting boards as a separate group; the round's bye holder rejoins it. In the app: **Change pairings → Re-pair unstarted boards**. |
 | 28R1 | Accelerated pairings, added score | Done | `Section.accelerated = addedScore`: the upper half of the round-1 field, by rating, pairs with an extra point in rounds 1–2 whatever the round-1 results (round 2: top-half winners together, top-half losers against bottom-half winners). A later entrant joins the half its rating falls in. |
 | 28R2 / 28R3 | Adjusted rating method; sixths | Done | `Section.accelerated = adjustedRating` or `sixths`. Round 1: A1 v B1, C1 v D1 (or sixths), even-sized groups with any extra boards on top. Round 2: A2, B2 v C2, D2 with the ±100 draw adjustments and the B2/C2 balancing, all listed in the explanations; when the groups cannot be balanced (C2 larger than B2 and D2 together) the round pairs by score groups and says so. |
 | 28S1–S3 | Re-entries: no repeat against the earlier entry's opponents unless both re-entered; colors restart | Done | `Player.reentryOf`, set in the player panel or MCP. A re-entry may carry the US Chess ID of the entry it replaces; the rating report merges the two into one detail row (a game wins over the other entry's bye), or sends both rows with advice when both played in the same round. |
@@ -101,7 +102,6 @@ All four are fixed and covered by fixtures (`28J and 29E2 first round`, `S1`, `2
    SwissSys (27 rounds identical, 172 of 240 boards; see BOYLSTON_REHEARSAL.md).
    A certified TD still needs to read those differences.
 2. 28I (an expelled player's opponents).
-3. A GUI control for 29G3 selective re-pairing (MCP `repair_round` exists).
 
 ---
 
@@ -257,7 +257,7 @@ alphabetical pairing list (§5, §9).
 1. **TD review** of full event replays against the engine's explanations
    (DELIVERY.md exit criterion), and a check of the reconstructed Crenshaw-Berger
    tables for 5–6 and 7+ players against the printed Chapter 12.
-2. **Swiss remainder:** 28I, and a GUI control for selective re-pairing (29G3).
+2. **Swiss remainder:** 28I.
 3. ~~**Scholastic team scoring** (31A1 / 28N) and team tie-breaks~~: done
    (`team_standings.dart`, Scholastic Regulations 10.2 and 12.3.3).
 4. **Prizes:** trophy-follows-the-money (33D2a), playoffs, a shared based-on goal
