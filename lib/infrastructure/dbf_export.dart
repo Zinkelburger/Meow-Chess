@@ -638,6 +638,25 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
       'Check the event date in Event details (${e.date}).',
       repairs: [event('date')],
     );
+  } else {
+    for (final s in sections) {
+      final first = s.firstDay(e), last = s.lastDay(e);
+      if (last.compareTo(first) < 0 ||
+          first.compareTo(e.date) < 0 ||
+          last.compareTo(e.lastDate) > 0) {
+        add(
+          'Check the dates of section ${s.name} ($first to $last): they must be in order and within the event (${e.date} to ${e.lastDate}).',
+          repairs: [
+            ReportRepair(
+              'Edit ${s.name}',
+              ReportDestination.section,
+              id: s.id,
+              field: 'startDate',
+            ),
+          ],
+        );
+      }
+    }
   }
 
   // Time controls: one entry per distinct control, naming the sections that
@@ -1000,8 +1019,8 @@ Map<String, Uint8List> ratingPackage(Event e, {DateTime? today}) {
       'S_TRN_TYPE': hasFixedSchedule(s) && !s.doubleGames ? 'R' : 'S',
       'S_TOT_RNDS': '${r.columns}',
       'S_LST_PAIR': '${r.rows.length}',
-      'S_BEG_DATE': begin,
-      'S_END_DATE': end,
+      'S_BEG_DATE': s.firstDay(e).replaceAll('-', ''),
+      'S_END_DATE': s.lastDay(e).replaceAll('-', ''),
       'S_SCH_LVL': e.level,
       'S_GR_PRIX': 'N',
       'S_GP_PTS': '0',

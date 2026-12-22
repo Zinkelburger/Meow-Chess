@@ -47,7 +47,8 @@ one application before opening it in the other; SQLite retains exclusive ownersh
 copy stays one: `update_event(practice: false)` on it is refused with a reason.
 Time controls are checked when they are set, not only at export.
 `update_section` edits a section's name, time control, planned rounds or first
-board.
+board, and `startDate` / `endDate` for a section with days of its own (blank is
+the event's).
 
 `add_players`, `update_player`, `create_section`, `make_quads`, `move_players`,
 `add_section_entry` and `reserve_bye` handle registration and sections.

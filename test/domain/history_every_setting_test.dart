@@ -61,6 +61,7 @@ const _changes = <String, (String, Map<String, Object?>)>{
     {
       'name': 'Closed',
       'date': '2026-10-02',
+      'endDate': '2026-10-05',
       'timeControl': 'G/61 d5',
       'venue': 'Hall',
       'tdId': '12345678',
@@ -165,6 +166,8 @@ const _changes = <String, (String, Map<String, Object?>)>{
       'fideRanking': 'FIDE',
       'pabPoints': 1,
       'roundsUnset': true,
+      'startDate': '2026-10-02',
+      'endDate': '2026-10-05',
     },
   ),
   'round': (

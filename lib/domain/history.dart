@@ -346,6 +346,8 @@ const _toldSection = {
   'ratingFloor',
   'rangeExceptions',
   'timeControl',
+  'startDate',
+  'endDate',
   'sideGames',
   'quadPairings',
   'accelerated',
@@ -642,6 +644,10 @@ List<String> describeChanges(
           'rating-range exception for ${_name(before, after, id)} cleared',
       if (o.timeControl != s.timeControl)
         'time control ${value(_short(o.timeControl), _short(s.timeControl))}',
+      if (o.startDate != s.startDate)
+        'first day ${value(_short(o.startDate), _short(s.startDate))}',
+      if (o.endDate != s.endDate)
+        'last day ${value(_short(o.endDate), _short(s.endDate))}',
       if (o.sideGames != s.sideGames)
         s.sideGames ? 'side games enabled' : 'side games disabled',
       if (jsonEncode(o.quadPairings) != jsonEncode(s.quadPairings))

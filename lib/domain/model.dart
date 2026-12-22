@@ -659,6 +659,8 @@ class Section {
     this.pabPoints = 2,
     this.bakuLast = '',
     this.roundsUnset = false,
+    this.startDate = '',
+    this.endDate = '',
   }) : fideOrder = List.unmodifiable(fideOrder),
        rangeExceptions = Map.unmodifiable(rangeExceptions),
        players = List.unmodifiable(players),
@@ -739,6 +741,12 @@ class Section {
   /// boundary. Empty before round 1.
   final String bakuLast;
 
+  /// The section's own first and last day, for one of several schedules of
+  /// a longer event. Empty is the event's ([firstDay], [lastDay]).
+  final String startDate, endDate;
+  String firstDay(Event event) => startDate.isEmpty ? event.date : startDate;
+  String lastDay(Event event) => endDate.isEmpty ? event.lastDate : endDate;
+
   /// Empty inherits the event default. Ladders may use different controls.
   final String timeControl;
   final bool sideGames;
@@ -809,6 +817,8 @@ class Section {
     int? pabPoints,
     String? bakuLast,
     bool? roundsUnset,
+    String? startDate,
+    String? endDate,
   }) => Section(
     id: id,
     name: name ?? this.name,
@@ -842,6 +852,8 @@ class Section {
     pabPoints: pabPoints ?? this.pabPoints,
     bakuLast: bakuLast ?? this.bakuLast,
     roundsUnset: roundsUnset ?? this.roundsUnset,
+    startDate: startDate ?? this.startDate,
+    endDate: endDate ?? this.endDate,
   );
   Json toJson() => {
     'id': id,
@@ -876,6 +888,8 @@ class Section {
     if (pabPoints != 2) 'pabPoints': pabPoints,
     if (bakuLast.isNotEmpty) 'bakuLast': bakuLast,
     if (roundsUnset) 'roundsUnset': roundsUnset,
+    if (startDate.isNotEmpty) 'startDate': startDate,
+    if (endDate.isNotEmpty) 'endDate': endDate,
   };
   factory Section.fromJson(Json j) => Section(
     id: j['id'] as String,
@@ -931,6 +945,8 @@ class Section {
     pabPoints: (j['pabPoints'] ?? 2) as int,
     bakuLast: (j['bakuLast'] ?? '') as String,
     roundsUnset: (j['roundsUnset'] ?? false) as bool,
+    startDate: (j['startDate'] ?? '') as String,
+    endDate: (j['endDate'] ?? '') as String,
   );
 }
 
@@ -1567,6 +1583,19 @@ bool isEventDate(String date) {
   return parsed != null && parsed.toIso8601String().startsWith(date);
 }
 
+/// What is wrong with a section's own first and last day, either of them
+/// empty for the event's, or null. Whether they fall within the event is the
+/// rating report's to check: the event's dates may be corrected later.
+String? sectionDatesProblem(String start, String end) {
+  if ((start.isNotEmpty && !isEventDate(start)) ||
+      (end.isNotEmpty && !isEventDate(end))) {
+    return 'Use a valid YYYY-MM-DD date, or leave it blank for the event\'s.';
+  }
+  return start.isNotEmpty && end.isNotEmpty && end.compareTo(start) < 0
+      ? 'The section\'s last day cannot come before its first.'
+      : null;
+}
+
 void validateEvent(Event e) {
   void require(bool ok, String message) {
     if (!ok) throw TournamentException(message);
@@ -1587,6 +1616,10 @@ void validateEvent(Event e) {
     e.sections.map((s) => s.id).toSet().length == e.sections.length,
     'Duplicate section identity.',
   );
+  for (final s in e.sections) {
+    final problem = sectionDatesProblem(s.startDate, s.endDate);
+    require(problem == null, '${s.name}: $problem');
+  }
   final assigned = <String>{};
   final gameIds = <String>{};
   final ids = e.players.map((p) => p.id).toSet();

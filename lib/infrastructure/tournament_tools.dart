@@ -361,6 +361,10 @@ class TournamentTools {
           'ratingCeiling': _integer(0),
           'ratingFloor': _integer(0),
           'timeControl': _string('Blank inherits the event default.'),
+          'startDate': _string(
+            'YYYY-MM-DD, for a section with its own schedule. Blank is the event\'s first day.',
+          ),
+          'endDate': _string('YYYY-MM-DD. Blank is the event\'s last day.'),
           'sideGames': _bool,
           'rrTable': _enum(['', crenshawTable]),
           'doubleCycle': _bool,
@@ -374,11 +378,15 @@ class TournamentTools {
       ),
       tool(
         'update_section',
-        'Edit a section\'s name, time control (blank inherits the event default), planned rounds, first board, prize table or team awards. Format changes are GUI-only.',
+        'Edit a section\'s name, time control (blank inherits the event default), dates, planned rounds, first board, prize table or team awards. Format changes are GUI-only.',
         {
           'sectionId': _string(),
           'name': _string(),
           'timeControl': _string('Blank inherits the event default.'),
+          'startDate': _string(
+            'YYYY-MM-DD, for a section with its own schedule. Blank is the event\'s first day.',
+          ),
+          'endDate': _string('YYYY-MM-DD. Blank is the event\'s last day.'),
           'plannedRounds': _rounds,
           'boardStart': _integer(1),
           'rrTable': _enum(['', crenshawTable]),
@@ -930,6 +938,8 @@ class TournamentTools {
           ratingCeiling: (args['ratingCeiling'] ?? 0) as int,
           ratingFloor: (args['ratingFloor'] ?? 0) as int,
           timeControl: (args['timeControl'] ?? '') as String,
+          startDate: ((args['startDate'] ?? '') as String).trim(),
+          endDate: ((args['endDate'] ?? '') as String).trim(),
           sideGames: (args['sideGames'] ?? false) as bool,
           rrTable: (args['rrTable'] ?? '') as String,
           doubleCycle: (args['doubleCycle'] ?? false) as bool,
@@ -1051,6 +1061,8 @@ class TournamentTools {
           name: name,
           timeControl:
               (args['timeControl'] ?? current.timeControl).trim() as String?,
+          startDate: (args['startDate'] as String?)?.trim(),
+          endDate: (args['endDate'] as String?)?.trim(),
           plannedRounds: rounds,
           // Stating the rounds is what a section started by
           // a registration list was waiting for.

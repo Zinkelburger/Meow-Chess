@@ -69,6 +69,8 @@ Map<String, String> sectionValues(Section? section) {
     'rounds': s == null || s.roundsUnset ? '' : '${s.plannedRounds}',
     'board': s == null ? '' : '${s.boardStart}',
     'timeControl': s?.timeControl ?? '',
+    'startDate': s?.startDate ?? '',
+    'endDate': s?.endDate ?? '',
     'ratingCeiling': s == null || s.ratingCeiling == 0
         ? ''
         : '${s.ratingCeiling}',
@@ -120,6 +122,8 @@ Map<String, String> sectionLabels() => {
   'rounds': 'Rounds',
   'board': 'First board',
   'timeControl': 'Time control',
+  'startDate': 'First day',
+  'endDate': 'Last day',
   'ratingCeiling': 'Rating cap',
   'ratingFloor': 'Lowest rating',
   'doubleGames': 'Games per round',
@@ -164,6 +168,8 @@ Map<String, String> sectionLabels() => {
   int ratingCeiling,
   int ratingFloor,
   String timeControl,
+  String startDate,
+  String endDate,
   ByePolicy byeRules,
 })
 readSection(
@@ -217,6 +223,14 @@ readSection(
       throw SectionFieldProblem('timeControl', e.message);
     }
   }
+  final startDate = v['startDate']?.trim() ?? '',
+      endDate = v['endDate']?.trim() ?? '';
+  if (sectionDatesProblem(startDate, endDate) case final problem?) {
+    throw SectionFieldProblem(
+      startDate.isEmpty || isEventDate(startDate) ? 'endDate' : 'startDate',
+      problem,
+    );
+  }
   int byeNumber(String key, String label, {int blank = 0}) {
     final text = v[key]?.trim() ?? '';
     final n = text.isEmpty ? blank : int.tryParse(text);
@@ -266,6 +280,8 @@ readSection(
     ratingCeiling: cap,
     ratingFloor: floor,
     timeControl: control,
+    startDate: startDate,
+    endDate: endDate,
     byeRules: policy,
   );
 }
@@ -312,6 +328,8 @@ Section applySectionValues(
     ratingCeiling: n.ratingCeiling,
     ratingFloor: n.ratingFloor,
     timeControl: n.timeControl,
+    startDate: n.startDate,
+    endDate: n.endDate,
     byeRules: n.byeRules,
   );
   if (!offersFide(next.format) && next.fideRated) {
@@ -1083,6 +1101,38 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
               style: muted.copyWith(fontSize: 12),
             ),
           ),
+        // Only an event of several days has a day for a section to differ
+        // by; a new section starts with the event's.
+        if (widget.current case final s?
+            when e.lastDate != e.date ||
+                s.startDate.isNotEmpty ||
+                s.endDate.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: textField(
+                  'startDate',
+                  'First day',
+                  helper: 'Event · ${e.date}',
+                  problemBelow: true,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: textField(
+                  'endDate',
+                  'Last day',
+                  helper: 'Event · ${e.lastDate}',
+                  problemBelow: true,
+                ),
+              ),
+            ],
+          ),
+          ?problemLine('startDate'),
+          ?problemLine('endDate'),
+        ],
         if (showDouble) ...[
           const SizedBox(height: 16),
           Wrap(

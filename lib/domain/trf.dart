@@ -330,8 +330,8 @@ String writeTrf(
   add('012', '${event.name.trim()} – ${section.name.trim()}');
   add('022', event.city.trim());
   add('032', fide.reportFederation);
-  add('042', _date(event.date));
-  add('052', _date(event.lastDate));
+  add('042', _date(section.firstDay(event)));
+  add('052', _date(section.lastDay(event)));
   add('062', '${t.players.length}');
   add('072', '${t.players.where((p) => fideRating(p, category) > 0).length}');
   add('092', switch (pairingFormat(section)) {
@@ -351,7 +351,10 @@ String writeTrf(
   if (rounds.isNotEmpty) {
     final dates = _Line('132');
     for (final (i, (round, _)) in rounds.indexed) {
-      final d = _roundDate(round.startedAt ?? round.postedAt, event.date);
+      final d = _roundDate(
+        round.startedAt ?? round.postedAt,
+        section.firstDay(event),
+      );
       dates.left(
         92 + 10 * i,
         99 + 10 * i,
