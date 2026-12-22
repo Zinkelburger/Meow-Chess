@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' show Random;
 import 'package:sqlite3/common.dart';
 import 'package:path/path.dart' as p;
@@ -725,6 +726,9 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
         ? EventFileProblem.unreachable
         : EventFileProblem.moved;
   }
+
+  @override
+  String? driveOf(String folder) => folderDevice(folder);
 
   @override
   bool get stored => _path == ':memory:' || eventFileStored(_path);
@@ -1480,6 +1484,68 @@ CREATE TABLE IF NOT EXISTS preference (key TEXT PRIMARY KEY, value TEXT NOT NULL
       return false;
     }
   }
+
+  /// As [backup] to a new name, keeping the app waiting only while the event
+  /// is copied to this computer's temporary folder. Reading the copy back
+  /// and writing it to [destination], perhaps a slow USB stick, are done
+  /// beside it.
+  @override
+  Future<String?> backupInBackground(String destination) async {
+    validateBackupDestination(destination);
+    createDirectoryDurably(p.dirname(destination));
+    final scratch = scratchEventPath();
+    try {
+      _db.execute('VACUUM INTO ?', [scratch]);
+      if (await _publishAside(scratch, destination, _expect(_known))) {
+        return null;
+      }
+    } catch (error) {
+      Diagnostics.record(
+        'copy event',
+        'not copied in the background',
+        error: error,
+        context: {'path': destination},
+      );
+    } finally {
+      try {
+        deleteEventFile(scratch);
+      } on FileSystemException {
+        // A leftover in the temporary folder is harmless.
+      }
+    }
+    if (_closed) throw const TournamentException('This event has closed.');
+    // A drive pulled meanwhile must not leave its folder made on this disk.
+    if (!Directory(p.dirname(destination)).existsSync()) {
+      throw const TournamentException('The backup folder is not there.');
+    }
+    // The careful way, which also says what is wrong.
+    return backup(destination);
+  }
+
+  // Static, so nothing of the open event is sent along with the work.
+  static Future<bool> _publishAside(
+    String scratch,
+    String destination,
+    _Expected? expected,
+  ) => Isolate.run(() {
+    final staging = File(
+      '$destination.$pid-${DateTime.now().microsecondsSinceEpoch}.partial',
+    );
+    try {
+      File(scratch).copySync(staging.path);
+      final handle = staging.openSync(mode: FileMode.append);
+      try {
+        handle.flushSync();
+      } finally {
+        handle.closeSync();
+      }
+      if (!_faithful(staging.path, expected)) return false;
+      publishFile(staging.path, destination);
+      return true;
+    } finally {
+      if (staging.existsSync()) staging.deleteSync();
+    }
+  });
 
   /// Publishes a verified, independently openable snapshot at [destination].
   /// The copy is built and checked under a temporary sibling name, so a crash

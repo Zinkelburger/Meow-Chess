@@ -34,8 +34,9 @@ Everything saves as you go. **Undo** (Ctrl+Z) takes back the last step and
    affiliate ID. The rating report needs all of these, so enter them now rather
    than at 11 pm.
 3. Click **No backup folder** at the bottom of the window and pick a folder on
-   another drive (a USB stick is fine). A copy is written there after every
-   round.
+   another drive (a USB stick is fine). A copy is written there when a round is
+   paired and when its last result is in, and about once a minute while you
+   enter results.
 4. On **Players**, bring in the advance entries: **Add from URL** for a club
    registration page, **Import file…** for a CSV, or **Paste** for rows copied
    from a spreadsheet. The import window shows every row. Each row that names

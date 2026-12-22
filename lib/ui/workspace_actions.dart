@@ -24,8 +24,7 @@ class WorkspaceActions {
       if (folder == null) return;
       final remembered = await rememberFileAccess(folder);
       if (!context.mounted) return;
-      c.change('Set backup folder', c.event!.copy(backupFolder: folder));
-      c.secondaryBackup();
+      c.useBackupFolder(folder);
       if (!remembered && context.mounted) {
         showFailure(
           context,

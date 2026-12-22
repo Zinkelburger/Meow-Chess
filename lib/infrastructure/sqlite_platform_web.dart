@@ -117,6 +117,7 @@ bool eventFolderReachable(String path) => true;
 /// replay into one: a save and its journal are stored together.
 String? eventFileStamp(String path) => null;
 bool eventFileWritable(String path) => true;
+String? folderDevice(String path) => null;
 int waitingSaves(String path) => 0;
 
 class HeldEventFile {

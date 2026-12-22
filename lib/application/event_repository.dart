@@ -100,6 +100,11 @@ abstract interface class EventRepository {
   /// over ([EventFileProblem.overwritten]); null when it could not be.
   String? get keptCopy;
 
+  /// Which drive [folder] is on, to notice when it no longer is on that one:
+  /// a USB stick pulled out can leave an empty folder of the same name on
+  /// the computer. Null when it is not there or the system does not say.
+  String? driveOf(String folder);
+
   /// Something the director should know about how the file was found when it
   /// was opened; null when there is nothing to say.
   String? get openNotice;
@@ -115,6 +120,9 @@ abstract interface class EventRepository {
   /// copy holds the event as last saved without its earlier history, and
   /// the return value says so in a director's words; null is a full copy.
   String? backup(String destination, {bool replaceExisting = false});
+
+  /// [backup] to a new name while the app goes on; it fails the same way.
+  Future<String?> backupInBackground(String destination);
 
   /// A verified, independently openable copy of the event as bytes, for the
   /// browser version's downloads.

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/domain/model.dart';
+import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/main.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
@@ -86,4 +88,49 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
     skip: Platform.isWindows,
   );
+
+  testWidgets('results reach the backup folder while the round goes on', (
+    tester,
+  ) async {
+    final backups = Directory(p.join(directory.path, 'backups'))..createSync();
+    final c = fixture(path: eventPath);
+    c.useBackupFolder(backups.path);
+    c.post((await tester.runAsync(c.propose))!);
+    final game = c.event!.games.first.id;
+    c.dispose();
+    final before = backups.listSync().length;
+    await start(tester);
+    await tester.pump(const Duration(seconds: 11));
+    expect(backups.listSync(), hasLength(before), reason: 'nothing entered');
+    await tester.tap(find.text('Pairings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('score-$game-w')).first);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    expect(
+      SqliteEventRepository.peek(
+        eventPath,
+      )!.games.firstWhere((g) => g.id == game).outcome,
+      Outcome.whiteWin,
+    );
+    // The copy is made and checked in the background, in real time.
+    await tester.pump(const Duration(seconds: 11));
+    await tester.runAsync(() async {
+      for (var i = 0; i < 200 && backups.listSync().length == before; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    });
+    await tester.pump();
+    final copies = backups.listSync().map((f) => f.path).toList()..sort();
+    expect(copies, hasLength(before + 1));
+    expect(
+      copies
+          .map((path) => SqliteEventRepository.peek(path)!)
+          .where((e) => e.games.any((g) => g.outcome == Outcome.whiteWin)),
+      hasLength(1),
+      reason: 'the new copy has the result',
+    );
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

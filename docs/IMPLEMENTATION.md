@@ -33,7 +33,10 @@ result undo does not. Version 1 files start their graph at their current state.
 This is not an event-sourced architecture. Newer schemas are refused unchanged.
 
 Backups use SQLite `VACUUM INTO`; the copy is then checked and compared with the
-event before it gets its name. A secondary copy
+event before it gets its name. The backup folder gets one when a round is posted,
+when its last result is in, and, while results are being entered, at most once a
+minute and on closing; the copy made during a round is replaced by the next. A
+secondary copy
 recovers its explicitly recorded revision, not later edits saved only on the first
 laptop. Copying a live main database file without its WAL is unsupported. Use Save
 independent copy, Back up now, or close the app before ordinary file copying.

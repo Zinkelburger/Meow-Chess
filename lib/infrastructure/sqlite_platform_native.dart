@@ -100,6 +100,12 @@ T? _withStat<T>(String path, T Function(ByteData fields) read) =>
       return read(ByteData.sublistView(buffer.asTypedList(144)));
     });
 
+/// The drive a folder is on, to notice that a USB stick's folder is now an
+/// empty one on the laptop. Null where the system does not say.
+String? folderDevice(String path) => Platform.isWindows || _stat == null
+    ? null
+    : _withStat(path, (fields) => '${_device(fields)}');
+
 /// The size and last write of the file at [path], which change whenever any
 /// program writes to it; null when it cannot be read. Metadata only: opening
 /// and closing the file would release SQLite's locks on it.

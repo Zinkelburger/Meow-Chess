@@ -287,7 +287,10 @@ itself.
 A backup folder and the record of the last copy belong to the computer that
 chose them. Opened on another computer, an event shows no backup folder and
 says so; a folder that is not a full path on this system is never written to.
-The first computer finds its folder again when the file returns.
+The first computer finds its folder again when the file returns. A folder that
+held a copy and has gone is never created again: it was a USB stick, and the
+copies would land on the laptop. On Linux and macOS an empty folder of the same
+name on another drive is refused too.
 
 Keep automatic timestamped backups before migration, section repartition, rollback
 and final reporting. Verify restoring one. Report disk-full, permissions, database

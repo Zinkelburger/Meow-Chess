@@ -15,6 +15,7 @@ mixin _ControllerHistory on ChangeNotifier {
 
   /// Notes whether the event file is still where it was opened.
   void checkFile();
+  set _uncopied(bool value);
 
   HistoryGraph? _graph;
 
@@ -195,6 +196,7 @@ mixin _ControllerHistory on ChangeNotifier {
         action: action,
       );
       _graph = null;
+      _uncopied = true;
       lastMove = (verb: verb, from: from, to: node);
       Diagnostics.record(
         'save event',

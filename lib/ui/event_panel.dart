@@ -707,7 +707,7 @@ class _BackupsPanelState extends State<BackupsPanel> {
         Text(
           kIsWeb
               ? 'Changes save in this browser as you work. Clearing the browser\'s site data deletes them, so download a copy after each round. A copy opens in the desktop app too.'
-              : 'Changes save as you work. A backup folder gets a full copy after each posted round; a USB stick is ideal.',
+              : 'Changes save as you work. A backup folder gets a full copy when a round is posted, when its last result is in, and about once a minute while results are entered; a USB stick is ideal.',
           style: muted,
         ),
         if (c.backupWarning != null)

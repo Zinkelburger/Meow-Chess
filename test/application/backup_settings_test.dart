@@ -29,6 +29,16 @@ class _DriveGone extends SqliteEventRepository {
   EventFileProblem? checkFile() => gone ? EventFileProblem.unreachable : null;
 }
 
+/// An event file on a computer where [drive] is behind every folder.
+class _Drives extends SqliteEventRepository {
+  _Drives() : super(':memory:');
+  String drive = 'stick';
+
+  @override
+  String? driveOf(String folder) =>
+      Directory(folder).existsSync() ? drive : null;
+}
+
 void main() {
   late Directory directory, backups;
   setUp(() {
@@ -189,6 +199,164 @@ void main() {
       throwsA(isA<TournamentException>()),
     );
     expect(File('relative.meow').existsSync(), isFalse);
+  });
+
+  test('posting several sections together makes one backup of them all', () {
+    final c = fixture();
+    addTearDown(c.dispose);
+    c.change('Set backup folder', c.event!.copy(backupFolder: backups.path));
+    final sections = c.event!.sections;
+    expect(sections, hasLength(2));
+    c.post(
+      PairingBatch(c.event!.revision, {
+        for (final s in sections)
+          s.id: Round(
+            number: 1,
+            games: [
+              for (var i = 0; i < 4; i += 2)
+                Game(
+                  id: '${s.id}-$i',
+                  white: s.players[i],
+                  black: s.players[i + 1],
+                  board: s.boardStart + i ~/ 2,
+                ),
+            ],
+          ),
+      }, const {}),
+    );
+    final copy = SqliteEventRepository(p.join(backups.path, copies().single));
+    addTearDown(copy.close);
+    expect(copy.load()!.sections.map((s) => s.rounds.length), everyElement(1));
+  });
+
+  group('during a round', () {
+    late TournamentController c;
+    setUp(() async {
+      c = TournamentController(
+        SqliteEventRepository(p.join(directory.path, 'event.meow')),
+      )..create('Saturday Swiss');
+      c.importPlayers([
+        for (var i = 0; i < 8; i++)
+          Player(id: 'p$i', name: 'Player $i', rating: 2000 - i * 50),
+      ]);
+      c.addSection('Open', Format.swiss, 3);
+      c.change('Set backup folder', c.event!.copy(backupFolder: backups.path));
+      c.post(await c.propose());
+      expect(copies(), hasLength(1));
+    });
+
+    Event latest() {
+      final names = [
+        for (final name in copies())
+          (int.parse(RegExp(r'-r(\d+)-').firstMatch(name)!.group(1)!), name),
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      return SqliteEventRepository.peek(p.join(backups.path, names.last.$2))!;
+    }
+
+    test(
+      'results reach the backup folder within a minute, in one copy',
+      () async {
+        final games = c.event!.games.toList();
+        c.recordResult(games[0].id, Outcome.whiteWin);
+        // As quick as ever: nothing is copied as the result is entered.
+        expect(copies(), hasLength(1));
+        await c.backupIfDue();
+        expect(copies(), hasLength(1), reason: 'a copy was made just now');
+        await c.backupIfDue(every: Duration.zero);
+        expect(copies(), hasLength(2));
+        expect(latest().games.first.outcome, Outcome.whiteWin);
+        // Nothing new: no copy.
+        await c.backupIfDue(every: Duration.zero);
+        expect(copies(), hasLength(2));
+        c.recordResult(games[1].id, Outcome.draw);
+        await c.backupIfDue(every: Duration.zero);
+        expect(copies(), hasLength(2), reason: 'it replaced the one before');
+        expect(latest().games.elementAt(1).outcome, Outcome.draw);
+        // The round's own copy replaces it too, though it is still being made
+        // when the last result comes in.
+        c.recordResult(games[2].id, Outcome.blackWin);
+        final copying = c.backupIfDue(every: Duration.zero);
+        c.recordResult(games[3].id, Outcome.blackWin);
+        await copying;
+        expect(copies(), hasLength(2));
+        expect(latest().encode(), c.event!.encode());
+        expect(c.backupWarning, isNull);
+        c.dispose();
+        expect(copies(), hasLength(2));
+      },
+    );
+
+    test('closing copies what was entered since, and nothing otherwise', () {
+      c.recordResult(c.event!.games.first.id, Outcome.whiteWin);
+      final last = c.event!;
+      c.dispose();
+      expect(copies(), hasLength(2));
+      expect(latest().encode(), last.encode());
+      TournamentController(
+        SqliteEventRepository(p.join(directory.path, 'event.meow')),
+      ).dispose();
+      expect(copies(), hasLength(2));
+    });
+  });
+
+  group('a backup folder that has gone', () {
+    test('is not made again on this computer, and is used once it is back', () {
+      final c = fixture();
+      addTearDown(c.dispose);
+      final stick = Directory(p.join(directory.path, 'stick'))..createSync();
+      final folder = p.join(stick.path, 'chess');
+      Directory(folder).createSync();
+      c.useBackupFolder(folder);
+      expect(c.backupWarning, isNull);
+      stick.renameSync(p.join(directory.path, 'pulled out'));
+      c.secondaryBackup();
+      expect(c.backupWarning, contains('is not there'));
+      expect(c.backupWarning, contains('USB'));
+      expect(stick.existsSync(), isFalse);
+      Directory(p.join(directory.path, 'pulled out')).renameSync(stick.path);
+      c.secondaryBackup();
+      expect(c.backupWarning, isNull);
+      expect(Directory(folder).listSync(), hasLength(2));
+    });
+
+    test('is made the first time, when what holds it is there', () {
+      final c = fixture();
+      addTearDown(c.dispose);
+      final folder = p.join(directory.path, 'new');
+      c.useBackupFolder(folder);
+      expect(c.backupWarning, isNull);
+      expect(Directory(folder).listSync(), hasLength(1));
+      c.useBackupFolder(p.join(directory.path, 'no stick', 'new'));
+      expect(c.backupWarning, contains('is not there'));
+      expect(Directory(p.join(directory.path, 'no stick')).existsSync(), false);
+    });
+
+    test('leaving an empty folder of its name is told from the drive', () {
+      final repository = _Drives();
+      final c = TournamentController(repository);
+      addTearDown(c.dispose);
+      c
+        ..create('On a stick')
+        ..useBackupFolder(backups.path);
+      expect(copies(), hasLength(1));
+      for (final file in backups.listSync()) {
+        file.deleteSync();
+      }
+      // Tidied up on the same drive: goes on.
+      c.secondaryBackup();
+      expect(c.backupWarning, isNull);
+      for (final file in backups.listSync()) {
+        file.deleteSync();
+      }
+      repository.drive = 'laptop';
+      c.secondaryBackup();
+      expect(c.backupWarning, contains('empty folder'));
+      expect(copies(), isEmpty);
+      // The director says it is the right one after all.
+      c.useBackupFolder(backups.path);
+      expect(c.backupWarning, isNull);
+      expect(copies(), hasLength(1));
+    });
   });
 
   test('a drive that has gone is said plainly and shown until fixed', () {

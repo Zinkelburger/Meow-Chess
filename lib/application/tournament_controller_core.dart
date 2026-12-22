@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert' show utf8;
-import 'dart:io' show File, Platform;
+import 'dart:io' show Directory, File, FileSystemException, Platform;
 import 'dart:isolate';
 import 'dart:math' show Random;
 
@@ -335,6 +335,7 @@ class TournamentControllerCore extends ChangeNotifier
       _graph = null;
       if (!setting) {
         lastMove = null;
+        _uncopied = true;
         if (previous != null) _rememberMarks(previous, event!);
       }
       if (!_browser && previous?.backupFolder != event!.backupFolder) {
@@ -459,10 +460,57 @@ class TournamentControllerCore extends ChangeNotifier
     }
   }
 
+  /// Where backups go when their folder cannot be used now, in a director's
+  /// words; null when it can. A folder that has gone is never made again in
+  /// its old place: that was a USB stick, and the copies would land on the
+  /// laptop they are meant to outlive. One that has not been used yet is
+  /// made when the folder above it is there.
+  String? _backupFolderProblem(String folder) {
+    // A folder from another kind of computer is not a full path here and
+    // would otherwise be created wherever the app was started.
+    if (!isFullPathHere(folder)) {
+      return '$folder is not a folder on this computer. Choose a backup '
+          'folder here in Backups.';
+    }
+    final last = repository.readPreference('lastBackup')?.split('|');
+    final copy = last?.elementAtOrNull(1), drive = last?.elementAtOrNull(3);
+    final used = copy != null && p.equals(p.dirname(copy), folder);
+    if (!Directory(folder).existsSync()) {
+      return !used && Directory(p.dirname(folder)).existsSync()
+          ? null
+          : '$folder is not there. If it is on a USB stick or another drive, '
+                'connect it and retry; or choose another folder in Backups.';
+    }
+    final now = repository.driveOf(folder);
+    if (used &&
+        (drive ?? '').isNotEmpty &&
+        now != null &&
+        drive != now &&
+        !File(copy).existsSync()) {
+      return '$folder is now an empty folder on another drive: the one with '
+          'your backups has gone. Connect it and retry, or choose the folder '
+          'again in Backups.';
+    }
+    return null;
+  }
+
+  /// Whether the tournament has changed since the last copy made from here.
+  bool _uncopied = false;
+  final _sinceCopy = Stopwatch();
+
+  /// Backs up to [folder] from now on, and once at once. Choosing the same
+  /// folder again says it is the right one, whatever was there before.
+  void useBackupFolder(String folder) {
+    change('Set backup folder', event!.copy(backupFolder: folder));
+    if (_backupFolderProblem(folder) != null) {
+      repository.deletePreference('lastBackup');
+    }
+    secondaryBackup();
+  }
+
   @override
   void secondaryBackup() {
-    final e = event!;
-    if (e.backupFolder.isEmpty || _browser) {
+    if (event!.backupFolder.isEmpty || _browser) {
       // Nothing to copy to; a notice that backups are off has been seen.
       if (backupWarning != null) {
         backupWarning = null;
@@ -470,44 +518,136 @@ class TournamentControllerCore extends ChangeNotifier
       }
       return;
     }
+    _copyToFolder();
+    notifyListeners();
+  }
+
+  /// Copies results entered since the last backup, at most once in [every],
+  /// so a round's results are not on the laptop alone until the last one
+  /// arrives. Called every few seconds while the event is open, not as a
+  /// result is entered, and the slow part runs beside the app, so entering
+  /// results stays as quick as ever. Each such copy takes the place of the
+  /// one before it.
+  Future<void> backupIfDue({
+    Duration every = const Duration(minutes: 1),
+  }) async {
+    if (_closed ||
+        _copying ||
+        !_uncopied ||
+        _browser ||
+        event!.backupFolder.isEmpty ||
+        (_sinceCopy.isRunning && _sinceCopy.elapsed < every)) {
+      return;
+    }
+    final e = event!;
+    _copying = true;
     try {
-      // A folder from another kind of computer is not a full path here and
-      // would otherwise be created wherever the app was started.
-      if (!isFullPathHere(e.backupFolder)) {
-        throw TournamentException(
-          '${e.backupFolder} is not a folder on this computer. Choose a '
-          'backup folder here in Backups.',
-        );
+      final destination = _nextCopy(e);
+      final lost = await repository.backupInBackground(destination);
+      if (_closed) return;
+      final last = repository.readPreference('lastBackup')?.split('|').first;
+      if ((int.tryParse(last ?? '') ?? 0) > e.revision) {
+        // The round was finished, and copied, meanwhile.
+        _dropCopy(destination, e.backupFolder);
+      } else {
+        _copied(e, destination, lost, between: true);
       }
-      final destination = _backupDestination(e);
-      final lost = repository.backup(destination);
-      repository.writePreference(
-        'lastBackup',
-        '${e.revision}|$destination|${DateTime.now().toUtc().toIso8601String()}',
-      );
-      if (repository.readPreference('backupComputer') != thisComputer()) {
-        repository.writePreference('backupComputer', thisComputer());
-      }
-      backupWarning = lost;
     } catch (error, stack) {
-      // The event file is saved; a failed copy is a warning, not a failure.
-      Diagnostics.record(
-        'secondary backup',
-        'failed',
-        context: {'eventId': e.id, 'revision': e.revision},
-        error: error,
-        stack: stack,
-      );
-      backupWarning =
-          'Saved to the event file, but the backup copy failed. ${plainMessage(error)}';
+      if (_closed) return;
+      _copyFailed(e, error, stack);
+    } finally {
+      _copying = false;
     }
     notifyListeners();
+  }
+
+  bool _copying = false;
+
+  /// Makes one copy and says so, or why not, without telling listeners.
+  /// [between] is a copy made during a round, kept until the next one.
+  void _copyToFolder({bool between = false}) {
+    final e = event!;
+    try {
+      final destination = _nextCopy(e);
+      _copied(e, destination, repository.backup(destination), between: between);
+    } catch (error, stack) {
+      _copyFailed(e, error, stack);
+    }
+  }
+
+  /// The name of a copy about to be made of [e]; throws when its folder
+  /// cannot be used.
+  String _nextCopy(Event e) {
+    _sinceCopy
+      ..reset()
+      ..start();
+    if (_backupFolderProblem(e.backupFolder) case final problem?) {
+      throw TournamentException(problem);
+    }
+    return _backupDestination(e);
+  }
+
+  void _copied(
+    Event e,
+    String destination,
+    String? lost, {
+    required bool between,
+  }) {
+    final earlier = repository.readPreference(_betweenKey);
+    repository.writePreference(
+      'lastBackup',
+      '${e.revision}|$destination|${DateTime.now().toUtc().toIso8601String()}'
+          '|${repository.driveOf(e.backupFolder) ?? ''}',
+    );
+    if (event!.revision == e.revision) _uncopied = false;
+    if (repository.readPreference('backupComputer') != thisComputer()) {
+      repository.writePreference('backupComputer', thisComputer());
+    }
+    if (between) {
+      repository.writePreference(_betweenKey, destination);
+    } else if (earlier != null) {
+      repository.deletePreference(_betweenKey);
+    }
+    if (earlier != null) _dropCopy(earlier, e.backupFolder);
+    backupWarning = lost;
+  }
+
+  void _copyFailed(Event e, Object error, StackTrace stack) {
+    // The event file is saved; a failed copy is a warning, not a failure.
+    Diagnostics.record(
+      'secondary backup',
+      'failed',
+      context: {'eventId': e.id, 'revision': e.revision},
+      error: error,
+      stack: stack,
+    );
+    backupWarning =
+        'Saved to the event file, but the backup copy failed. ${plainMessage(error)}';
+  }
+
+  /// The copy made during a round that the next copy replaces.
+  static const _betweenKey = 'betweenBackup';
+
+  /// Removes a copy made during a round, now that a newer one is safe. Only
+  /// a file this event made in this folder is ever removed.
+  static void _dropCopy(String copy, String folder) {
+    try {
+      if (p.equals(p.dirname(copy), folder) && File(copy).existsSync()) {
+        File(copy).deleteSync();
+      }
+    } on FileSystemException {
+      // One copy too many is harmless.
+    }
   }
 
   /// Closes the event file. Safe to call more than once, so an owner may
   /// release early and still dispose.
   void releaseResources() {
     if (_closed) return;
+    // Results entered since the last copy go to the backup folder too.
+    if (_uncopied && !_browser && event!.backupFolder.isNotEmpty) {
+      _copyToFolder(between: true);
+    }
     _closed = true;
     workspaceState.dispose();
     repository.close();

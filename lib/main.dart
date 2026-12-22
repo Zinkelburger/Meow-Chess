@@ -298,10 +298,10 @@ class _MeowAppState extends State<MeowApp> {
         return AppExitResponse.exit;
       },
     );
-    fileWatch = Timer.periodic(
-      const Duration(seconds: 10),
-      (_) => controller?.checkFile(),
-    );
+    fileWatch = Timer.periodic(const Duration(seconds: 10), (_) {
+      controller?.checkFile();
+      unawaited(controller?.backupIfDue());
+    });
   }
 
   /// A .meow the desktop asked us to open. Dialogs belong to the event on

@@ -777,6 +777,7 @@ class TournamentTools {
     final c = _controller;
     if (c == null) return reply;
     c.checkFile();
+    await c.backupIfDue();
     final warnings = [
       ?reply['warning'] as String?,
       ?c.fileWarning,
