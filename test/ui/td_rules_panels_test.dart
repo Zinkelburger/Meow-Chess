@@ -45,6 +45,46 @@ void main() {
     expect(find.text('Nothing logged yet.'), findsOneWidget);
   });
 
+  testWidgets('a player typed but not picked is logged, or asked about', (
+    tester,
+  ) async {
+    final c = fixture(count: 4);
+    addTearDown(c.dispose);
+    final [p, q, ...] = c.event!.players;
+    c.savePlayer(p.copy(name: 'Ann Lee'));
+    c.savePlayer(q.copy(name: 'Anna Leeds'));
+    await mount(tester, RulingsPanel(controller: c, onClose: () {}));
+    Future<void> log(String player, String text) async {
+      await tester.enterText(
+        find.byKey(const ValueKey('ruling-player')),
+        player,
+      );
+      await tester.enterText(find.byKey(const ValueKey('ruling-text')), text);
+      await tester.tap(find.byKey(const ValueKey('log-ruling')));
+      await tester.pump();
+    }
+
+    // The whole name of one player, though it begins another's.
+    await log('ann lee', 'Two minutes to the opponent.');
+    expect(c.event!.rulings.single['players'], [p.id]);
+    // Two could be meant, or none: nothing is logged without the name.
+    for (final unclear in ['Ann', 'Nobody Here']) {
+      await log(unclear, 'Touch move.');
+      expect(c.event!.rulings, hasLength(1), reason: unclear);
+      expect(find.textContaining('“$unclear”'), findsOneWidget);
+    }
+    // Part of a name only one player has is enough.
+    await log('leeds', 'Touch move.');
+    expect(c.event!.rulings.last['players'], [q.id]);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('ruling-player')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+  });
+
   testWidgets('Event panel marks an online event and hints at 5E2', (
     tester,
   ) async {

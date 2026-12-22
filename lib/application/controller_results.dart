@@ -269,7 +269,8 @@ mixin _ResultCommands on _CommandContext, _QuadCommands {
       'kind': kind,
       'round': round,
       'section': section,
-      'players': players,
+      // A copy: the caller's list is its form's, cleared for the next entry.
+      'players': [...players],
       'text': text.trim(),
       'decidedBy': decidedBy.trim(),
       'outcome': outcome.trim(),

@@ -35,6 +35,7 @@ class _RulingsPanelState extends State<RulingsPanel>
   final decidedBy = TextEditingController();
   final round = TextEditingController();
   final playerSearch = TextEditingController();
+  final playerFocus = FocusNode(debugLabel: 'ruling player');
   String kind = 'ruling';
   String? sectionId;
   final players = <String>[];
@@ -51,11 +52,58 @@ class _RulingsPanelState extends State<RulingsPanel>
     for (final t in [text, outcome, decidedBy, round, playerSearch]) {
       t.dispose();
     }
+    playerFocus.dispose();
     super.dispose();
+  }
+
+  /// Players whose name holds what was typed in Players involved.
+  Iterable<Player> matching(String typed) {
+    final q = typed.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    return c.event!.players.where(
+      (o) => !players.contains(o.id) && o.name.toLowerCase().contains(q),
+    );
+  }
+
+  void addPlayer(Player p) => setState(() {
+    players.add(p.id);
+    playerSearch.clear();
+    error = null;
+  });
+
+  /// A name typed but not picked from the list still belongs in the entry:
+  /// it is added when it can mean only one player and refused otherwise,
+  /// never left out.
+  void takeTypedPlayer() {
+    final typed = playerSearch.text.trim();
+    if (typed.isEmpty) return;
+    final found = matching(typed).toList();
+    final exact = [
+      for (final p in found)
+        if (p.name.toLowerCase() == typed.toLowerCase()) p,
+    ];
+    final player = exact.length == 1
+        ? exact.single
+        : exact.isEmpty && found.length == 1
+        ? found.single
+        : null;
+    if (player != null) return addPlayer(player);
+    if (players.any(
+      (id) => c.event!.player(id).name.toLowerCase() == typed.toLowerCase(),
+    )) {
+      return playerSearch.clear();
+    }
+    playerFocus.requestFocus();
+    throw TournamentException(
+      found.isEmpty
+          ? 'No player here is named “$typed”. Pick the player from the list, or put the name in the ruling itself.'
+          : '“$typed” fits ${found.length} players. Pick one from the list.',
+    );
   }
 
   void log() {
     try {
+      takeTypedPlayer();
       final r = round.text.trim();
       final number = r.isEmpty ? 0 : int.tryParse(r);
       if (number == null || number < 0) {
@@ -155,17 +203,11 @@ class _RulingsPanelState extends State<RulingsPanel>
           ),
         // Typed, not scrolled: a club event has 100+ names.
         Autocomplete<Player>(
-          key: ValueKey('ruling-players-${players.length}'),
+          textEditingController: playerSearch,
+          focusNode: playerFocus,
           displayStringForOption: (o) => o.name,
-          optionsBuilder: (value) {
-            final q = value.text.trim().toLowerCase();
-            if (q.isEmpty) return const [];
-            return e.players.where(
-              (o) =>
-                  !players.contains(o.id) && o.name.toLowerCase().contains(q),
-            );
-          },
-          onSelected: (o) => setState(() => players.add(o.id)),
+          optionsBuilder: (value) => matching(value.text),
+          onSelected: addPlayer,
           fieldViewBuilder: (context, field, focus, submit) => TextField(
             key: const ValueKey('ruling-player'),
             controller: field,
