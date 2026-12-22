@@ -289,4 +289,69 @@ void main() {
     await post(c);
     expect(open(c).rounds, hasLength(1));
   });
+
+  test('a late entry never gets more half-point byes than announced', () async {
+    final c = swiss(rounds: 5);
+    addTearDown(c.dispose);
+    c.change(
+      'Limit half-point byes',
+      c.event!.copy(
+        sections: [open(c).copy(byeRules: const ByePolicy(maxHalfByes: 1))],
+      ),
+    );
+    for (var i = 0; i < 3; i++) {
+      await post(c);
+      finish(c);
+    }
+    c.savePlayer(walkIn('late'));
+    final revision = c.event!.revision;
+    // Asked for by hand, one too many is refused and nothing is changed.
+    expect(
+      () => c.enterLate(['late'], open(c).id, byes: {1: 1, 2: 1}),
+      throwsA(isA<TournamentException>()),
+    );
+    expect(c.event!.revision, revision);
+    expect(open(c).players, isNot(contains('late')));
+    // Left to the app, the rest score zero.
+    c.enterLate(['late'], open(c).id);
+    expect(c.event!.player('late').byes, {1: 1, 2: 0, 3: 0});
+    expect(
+      standings(
+        c.event!,
+        open(c),
+      ).firstWhere((r) => r.player.id == 'late').points,
+      1,
+    );
+  });
+
+  test('the round 1 coin toss is recorded with the first round posted, and '
+      'every later section uses it', () async {
+    final c = swiss();
+    addTearDown(c.dispose);
+    expect(c.event!.colorToss, ColorToss.none);
+    await post(c);
+    final toss = c.event!.colorToss;
+    expect(toss, isNot(ColorToss.none));
+    // On file, not worked out afresh: a reopened event has the same one.
+    expect(Event.decode(c.event!.encode()).colorToss, toss);
+    c.importPlayers([
+      for (var i = 0; i < 4; i++)
+        Player(id: 'r$i', name: 'Late$i Section$i', rating: 1200 - i * 50),
+    ]);
+    final [id] = c.createSections(
+      [for (var i = 0; i < 4; i++) 'r$i'],
+      format: Format.swiss,
+      name: 'Reserve',
+      rounds: 3,
+    );
+    c.post(await c.propose(sectionId: id));
+    final boards = c.event!.sections.last.rounds.single.games.toList()
+      ..sort((a, b) => a.board.compareTo(b.board));
+    expect(
+      boards.first.white == 'r0',
+      toss == ColorToss.higherWhite,
+      reason: 'r0 is the higher rated on board 1',
+    );
+    expect(c.event!.colorToss, toss);
+  });
 }
