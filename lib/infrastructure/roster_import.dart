@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:csv/csv.dart';
 import 'package:uuid/uuid.dart';
+import '../domain/membership.dart';
 import '../domain/model.dart';
 import '../domain/us_chess.dart';
 
@@ -39,6 +40,8 @@ enum RosterField {
   team,
   state,
   section,
+  expiration,
+  byes,
   registrationNote,
 }
 
@@ -97,14 +100,44 @@ class RosterTable {
     RosterField.team: ['team', 'teamname', 'mixeddoubles'],
     RosterField.state: ['state', 'st'],
     RosterField.section: ['section', 'sectionname', 'division'],
-    // Boylston labels its free-form registration note column "Byes".
-    // Keep it as text; it must never automatically assign requested byes.
+    RosterField.expiration: [
+      'exp',
+      'exps',
+      'expires',
+      'expiry',
+      'expiration',
+      'expirationdate',
+      'expirydate',
+      'expdate',
+      'dateexpires',
+      'membershipexpires',
+      'membershipexpiration',
+      'memberexpires',
+      'memexp',
+      'uscfexp',
+      'uscfexpires',
+      'uscfexpiration',
+      'uschessexp',
+      'uschessexpires',
+      'uschessexpiration',
+    ],
+    // Boylston labels its free-form registration note column "Byes", so a
+    // web page's is kept as text ([interpret]'s `readByes`).
+    RosterField.byes: [
+      'bye',
+      'byes',
+      'byeround',
+      'byerounds',
+      'requestedbye',
+      'requestedbyes',
+      'byerequest',
+      'byerequests',
+    ],
     RosterField.registrationNote: [
       'note',
       'notes',
       'registrationnote',
       'registrationnotes',
-      'byes',
     ],
   };
 
@@ -136,9 +169,13 @@ class RosterTable {
           if (columnCount > 2) RosterField.rating: 2,
         };
 
+  /// With [readByes], a cell of the byes column that plainly names rounds
+  /// gives the player half-point byes in them; any other is kept as a note
+  /// that says what it is. Without it the cell is the note, word for word.
   List<ImportRow> interpret({
     required bool hasHeader,
     required Map<RosterField, int> columns,
+    bool readByes = true,
   }) {
     final result = <ImportRow>[];
     for (var index = hasHeader ? 1 : 0; index < rows.length; index++) {
@@ -173,6 +210,24 @@ class RosterTable {
       if (state == null) {
         warnings.add('State "$stated" is not a state; left blank');
       }
+      final expires = value(RosterField.expiration);
+      final expiration = parseMembershipDate(expires);
+      if (expiration == null) {
+        warnings.add(
+          'Membership expiration "$expires" is not a date; left unchecked',
+        );
+      }
+      final statedByes = value(RosterField.byes);
+      final byeRounds = readByes ? parseByeRounds(statedByes) : null;
+      final byeNote = !readByes
+          ? statedByes
+          : byeRounds != null && byeRounds.isEmpty
+          ? ''
+          : 'Byes: $statedByes';
+      final note = [
+        value(RosterField.registrationNote),
+        byeNote,
+      ].where((t) => t.isNotEmpty).join(' · ');
       // Only a row that names nobody cannot be imported.
       final error = name.isEmpty ? 'Missing name' : null;
       final raw = Csv().encode([row]);
@@ -190,7 +245,18 @@ class RosterTable {
                   club: value(RosterField.club),
                   team: value(RosterField.team),
                   state: state ?? '',
-                  registrationNote: value(RosterField.registrationNote),
+                  byes: {for (final r in byeRounds ?? const <int>[]) r: 1},
+                  registrationNote: note,
+                  // A note that was only the byes just given is dealt with.
+                  noteHandled:
+                      (byeRounds?.isNotEmpty ?? false) && note == byeNote
+                      ? note
+                      : '',
+                  membershipEvidence: statedMembership(
+                    member ?? '',
+                    expiration ?? '',
+                    provider: membershipFromList,
+                  ),
                   source: raw,
                 ),
           error,
@@ -237,6 +303,30 @@ int? rosterRating(String text) {
   return rating == null || rating > 4000 ? null : rating;
 }
 
+/// The rounds a registration list asks for byes in, when it plainly says
+/// rounds: `R3`, `Rd 3 & 5`, `Round 1`, or several numbers, as in `3, 5`.
+/// Empty for none. Null for anything else: a lone `3` may be round 3 or
+/// three byes, and words need reading.
+List<int>? parseByeRounds(String text) {
+  final t = text.trim().toLowerCase();
+  if (const {'', '-', '--', '—', '0', 'no', 'none', 'n/a', 'na'}.contains(t)) {
+    return const [];
+  }
+  if (!RegExp(
+    r'^(?:(?:r|rd|rds|round|rounds)\.?\s*)?\d{1,2}'
+    r'(?:(?:\s*(?:[,;/&+]|and)\s*|\s+)(?:(?:r|rd|rds|round|rounds)\.?\s*)?\d{1,2})*$',
+  ).hasMatch(t)) {
+    return null;
+  }
+  final rounds = [
+    for (final m in RegExp(r'\d+').allMatches(t)) int.parse(m[0]!),
+  ];
+  for (final (i, r) in rounds.indexed) {
+    if (r < 1 || r > 32 || (i > 0 && r <= rounds[i - 1])) return null;
+  }
+  return rounds.length == 1 && !t.startsWith('r') ? null : rounds;
+}
+
 /// The US Chess ID a registration list states: eight digits (a spreadsheet
 /// may have added `.0`), or empty for none (`NEW`, `pending`, `none`, `-`,
 /// `0`). Null when the text is something else, such as seven digits.
@@ -260,6 +350,8 @@ String importWarningSummary(Iterable<ImportRow> rows) {
           ? 'without a US Chess ID (not eight digits)'
           : w.startsWith('Rating')
           ? 'as unrated (rating not a number)'
+          : w.startsWith('Membership')
+          ? 'without a membership date'
           : 'without a state';
       (groups[label] ??= []).add(p.name);
     }

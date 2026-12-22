@@ -836,8 +836,8 @@ void main() {
       final advice = ratingIssues(
         event,
         today: today,
-      ).where((i) => !i.blocking);
-      expect(advice.single.message, contains('State missing'));
+      ).where((i) => i.message.contains('State missing'));
+      expect(advice.single.blocking, isFalse);
       final (_, details) = readDbf(
         ratingPackage(event, today: today)['TDEXPORT.DBF']!,
       );

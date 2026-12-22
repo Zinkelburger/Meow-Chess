@@ -533,8 +533,13 @@ void main() {
       );
       expect(ratingPreflight(lapsed), isEmpty);
       final lines = advice(lapsed).where((m) => m.contains('Membership'));
-      expect(lines.single, contains('Given1 Family1 (expired 2020-01-31)'));
-      expect(lines.single, isNot(contains('Given2')));
+      expect(lines, hasLength(2));
+      expect(lines.first, contains('Given1 Family1 (expired 2020-01-31)'));
+      expect(lines.first, isNot(contains('Given2')));
+      // The rest were never checked, which is said and not taken for good.
+      expect(lines.last, contains('not checked'));
+      expect(lines.last, isNot(contains('Given1 ')));
+      expect(lines.last, isNot(contains('Given2')));
     });
 
     test('statuses that still allow play are not errors', () {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/domain/membership.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/ui/check_panel.dart';
 import 'package:meow_chess/ui/theme.dart';
@@ -38,6 +39,22 @@ void main() {
     final c = fixture(count: 4, format: Format.swiss);
     addTearDown(c.dispose);
     final s = c.event!.sections.single;
+    // Memberships good through the event: nothing to say about them.
+    c.change(
+      'Memberships',
+      c.event!.copy(
+        players: [
+          for (final p in c.event!.players)
+            p.copy(
+              membershipEvidence: statedMembership(
+                p.memberId,
+                '2099-12-31',
+                provider: membershipByHand,
+              ),
+            ),
+        ],
+      ),
+    );
     c.change(
       'Rounds',
       c.event!.copy(

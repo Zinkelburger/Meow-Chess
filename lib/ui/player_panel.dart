@@ -75,6 +75,7 @@ class PlayerPanelState extends State<PlayerPanel> {
     ('memberId', 'US Chess ID', 1),
     ('rating', 'Rating', 1),
     ('state', 'State (2 letters)', 1),
+    ('memberExpires', 'Membership expires (YYYY-MM-DD)', 1),
     ('reportName', 'Name on rating report', 1),
     ('team', 'Team', 1),
     ('notes', 'Notes', 3),
@@ -119,11 +120,16 @@ class PlayerPanelState extends State<PlayerPanel> {
 
   String? groupOf(String field) => widget.player == null
       ? switch (field) {
-          'state' || 'reportName' || 'team' || 'notes' || 'fideId' => 'more',
+          'state' ||
+          'memberExpires' ||
+          'reportName' ||
+          'team' ||
+          'notes' ||
+          'fideId' => 'more',
           _ => null,
         }
       : switch (field) {
-          'reportName' => 'uschess',
+          'memberExpires' || 'reportName' => 'uschess',
           'team' => 'team',
           'notes' => 'notes',
           'byes' => 'byes',
@@ -279,6 +285,7 @@ class PlayerPanelState extends State<PlayerPanel> {
     'memberId': p?.memberId ?? '',
     'rating': p == null ? '' : ratingText(p.rating),
     'state': p?.state ?? '',
+    'memberExpires': p == null ? '' : membershipOnFile(p),
     'reportName': p?.reportName ?? '',
     'team': p?.team ?? '',
     'notes': p?.notes ?? '',
@@ -537,9 +544,31 @@ class PlayerPanelState extends State<PlayerPanel> {
     final fixed = existing != null && fideRatingsLocked(c.event!, existing)
         ? existing
         : null;
-    final saved = (existing ?? Player(id: c.newId(), name: '')).copy(
+    // A date typed here is the director's word for it; the one on file, from
+    // US Chess or elsewhere, stays as it is.
+    final memberId = v['memberId']!.trim();
+    Map<String, dynamic>? membership;
+    if (v['memberExpires'] != stored(existing)['memberExpires']) {
+      final expires = parseMembershipDate(v['memberExpires']!);
+      if (expires == null) {
+        throw const TournamentException(
+          'Enter the membership expiration date as YYYY-MM-DD, like 2027-03-31, or Life.',
+        );
+      }
+      if (expires.isNotEmpty && !isMemberId(memberId)) {
+        throw const TournamentException(
+          'Enter the US Chess ID the membership expiration date belongs to.',
+        );
+      }
+      membership = statedMembership(
+        memberId,
+        expires,
+        provider: membershipByHand,
+      );
+    }
+    var saved = (existing ?? Player(id: c.newId(), name: '')).copy(
       name: v['name']!.trim(),
-      memberId: v['memberId']!.trim(),
+      memberId: memberId,
       // A locked rating keeps its value, whatever a restored draft says.
       rating: existing != null && ratingLockedFor(existing)
           ? existing.rating
@@ -565,6 +594,9 @@ class PlayerPanelState extends State<PlayerPanel> {
       birthDate: v['birthDate']!.trim(),
       sex: v['sex']!.trim(),
     );
+    if (membership != null) {
+      saved = saved.copy(membershipEvidence: membership);
+    }
     if (fideFieldsProblem(saved) case final problem?) {
       throw TournamentException(problem);
     }
@@ -592,7 +624,10 @@ class PlayerPanelState extends State<PlayerPanel> {
       notice = c.playerNotice;
       if (adding) joined = joinNew(saved);
       // Show the saved capitals rather than leaving the panel looking unsaved.
-      if (!adding) text['state']!.text = saved.state;
+      if (!adding) {
+        text['state']!.text = saved.state;
+        text['memberExpires']!.text = membershipOnFile(saved);
+      }
       draft.reset({
         ...stored(adding ? null : saved),
         'join': joinSection ?? '',
@@ -1160,6 +1195,7 @@ class PlayerPanelState extends State<PlayerPanel> {
             'More details',
             [
               field('state'),
+              field('memberExpires'),
               field('reportName'),
               if (hasFideSection(c.event!)) field('fideId'),
               field('team'),
@@ -1169,6 +1205,7 @@ class PlayerPanelState extends State<PlayerPanel> {
                 [
                   for (final key in [
                     'state',
+                    'memberExpires',
                     'reportName',
                     'fideId',
                     'team',
@@ -1490,7 +1527,11 @@ class PlayerPanelState extends State<PlayerPanel> {
                 ),
                 if (checked)
                   factRow(
-                    'Checked',
+                    p.membershipEvidence['provider'] == membershipByHand
+                        ? 'Entered'
+                        : p.membershipEvidence['provider'] == membershipFromList
+                        ? 'Imported'
+                        : 'Checked',
                     checkedAt.toIso8601String().substring(0, 10),
                   ),
                 if (p.ratingEvidence['supplementDate'] case final date?)
@@ -1653,6 +1694,7 @@ class PlayerPanelState extends State<PlayerPanel> {
               ],
             ],
             const SizedBox(height: 16),
+            field('memberExpires'),
             field('reportName'),
           ],
           summary: checked ? 'Expires ${membership.label}' : membership.label,

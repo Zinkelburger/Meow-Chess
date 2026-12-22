@@ -1,6 +1,84 @@
 import 'model.dart';
 import 'us_chess.dart';
 
+/// Where an expiration date came from when US Chess did not give it.
+const membershipByHand = 'Entered by hand',
+    membershipFromList = 'Registration list';
+
+/// What a life member's card or registration list says instead of a date.
+const lifeMembership = 'Life';
+
+/// Evidence for the [expiration] date (or [lifeMembership]) somebody read
+/// off a card or a registration list, for the member [memberId]. A later
+/// check with US Chess replaces it. Empty when there is nothing to record.
+Json statedMembership(
+  String memberId,
+  String expiration, {
+  required String provider,
+  DateTime? now,
+}) => expiration.isEmpty || !isMemberId(memberId)
+    ? const {}
+    : {
+        'id': memberId,
+        if (expiration == lifeMembership)
+          'status': lifeMembership
+        else
+          'expiration': expiration,
+        'retrievedAt': (now ?? DateTime.now()).toUtc().toIso8601String(),
+        'provider': provider,
+      };
+
+/// The expiration date on file for [player]'s present ID as it is typed:
+/// `YYYY-MM-DD`, [lifeMembership], or empty when there is none.
+String membershipOnFile(Player player) {
+  final evidence = player.membershipEvidence;
+  if (evidence['id'] != player.memberId) return '';
+  final date = evidence['expiration'];
+  if (date is String && date.length >= 10) {
+    final day = date.substring(0, 10);
+    if (isEventDate(day)) return day;
+  }
+  return evidence['status'] == lifeMembership ? lifeMembership : '';
+}
+
+/// The expiration date [text] states: `2027-03-31`, `3/31/2027`, `3/31/27`,
+/// or a month (`03/2027`, `2027-03`), which lasts to its end. Life members
+/// have [lifeMembership]; nothing stated is empty. Null when unreadable.
+String? parseMembershipDate(String text) {
+  final t = text.trim().toLowerCase();
+  if (const {'', '-', '--', '—', '?', 'n/a', 'na', 'none'}.contains(t)) {
+    return '';
+  }
+  if (RegExp(r'^life(time)?( member)?$').hasMatch(t)) return lifeMembership;
+  int? year, month, day;
+  if (RegExp(r'^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:[t ].*)?$').firstMatch(t)
+      case final m?) {
+    (year, month) = (int.parse(m[1]!), int.parse(m[2]!));
+    day = m[3] == null ? null : int.parse(m[3]!);
+  } else if (RegExp(
+        r'^(\d{1,2})[/-](?:(\d{1,2})[/-])?(\d{4}|\d{2})(?: .*)?$',
+      ).firstMatch(t)
+      case final m? when m[2] != null || m[3]!.length == 4) {
+    (year, month) = (int.parse(m[3]!), int.parse(m[1]!));
+    day = m[2] == null ? null : int.parse(m[2]!);
+    if (m[3]!.length == 2) year += 2000;
+  }
+  if (year == null || month == null || month < 1 || month > 12) return null;
+  // Day 0 of the next month is the last of this one.
+  day ??= DateTime.utc(year, month + 1, 0).day;
+  final date =
+      '${'$year'.padLeft(4, '0')}-${'$month'.padLeft(2, '0')}-'
+      '${'$day'.padLeft(2, '0')}';
+  return isEventDate(date) ? date : null;
+}
+
+/// Whether nothing is on file about the US Chess membership of [player]'s
+/// present ID: neither a check nor a date somebody entered.
+bool membershipUnchecked(Player player) =>
+    isMemberId(player.memberId) &&
+    (player.membershipEvidence['id'] != player.memberId ||
+        player.membershipEvidence['retrievedAt'] == null);
+
 /// A dated observation, never an assumption that a player is eligible to play.
 /// [eventDate] is the event's last day. Once it has passed, expiry is judged
 /// against it, so reviewing a past event flags only lapses that mattered then.
@@ -14,7 +92,8 @@ class MembershipSummary {
     }
     if (evidence['id'] != player.memberId || evidence['retrievedAt'] == null) {
       label = 'Not checked';
-      detail = 'Check membership to fetch the expiration date from US Chess.';
+      detail =
+          'Check membership to fetch the expiration date from US Chess, or enter it on the player card.';
       return;
     }
     final expiration = evidence['expiration'];
@@ -51,10 +130,21 @@ class MembershipSummary {
         : expiresBeforeEvent
         ? 'Expires before event ends'
         : null;
-    label = validDate ? expiration : 'Date unavailable';
+    final stated = const {
+      membershipByHand,
+      membershipFromList,
+    }.contains(evidence['provider']);
+    final life = status == lifeMembership;
+    label = validDate
+        ? expiration
+        : life
+        ? 'Life member'
+        : 'Date unavailable';
     detail = [
       validDate
           ? 'Expires $expiration.'
+          : life
+          ? 'Life member.'
           : 'US Chess returned no readable expiration date.',
       if (expired)
         past
@@ -62,8 +152,12 @@ class MembershipSummary {
             : 'Expired as of today.',
       if (expiringThisMonth) 'Expires this month.',
       if (expiresBeforeEvent) 'Expires before the event ends ($eventDate).',
-      'Membership status: ${status ?? 'unknown'}.',
-      'Checked ${evidence['retrievedAt']} · ${evidence['provider'] ?? 'US Chess'}.',
+      if (stated)
+        '${evidence['provider']}, ${'${evidence['retrievedAt']}'.split('T').first}. Not checked with US Chess.'
+      else ...[
+        'Membership status: ${status ?? 'unknown'}.',
+        'Checked ${evidence['retrievedAt']} · ${evidence['provider'] ?? 'US Chess'}.',
+      ],
     ].join('\n');
   }
 

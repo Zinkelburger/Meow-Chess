@@ -376,7 +376,7 @@ List<String> describeChanges(
       if (jsonEncode(o.ratingEvidence) != jsonEncode(p.ratingEvidence))
         'rating evidence changed',
       if (o.membershipEvidence.toString() != p.membershipEvidence.toString())
-        'US Chess membership: ${p.membershipEvidence['expiration'] ?? 'date unavailable'} (${p.membershipEvidence['status'] ?? 'unknown'})',
+        'US Chess membership: ${p.membershipEvidence['expiration'] ?? 'date unavailable'} (${p.membershipEvidence['status'] ?? p.membershipEvidence['provider'] ?? 'unknown'})',
       if (o.fideId != p.fideId)
         'FIDE ID ${value(o.fideId.isEmpty ? '(none)' : o.fideId, p.fideId.isEmpty ? '(none)' : p.fideId)}',
       for (final (label, a, b) in [

@@ -50,6 +50,13 @@ String importRosterRows(TournamentController c, List<ImportRow> rows) {
     throw const TournamentException('No players found.');
   }
   final (:inEvent, :repeated) = skippedLines(c.event!.players, rows);
+  final byes = [
+    for (final r in valid)
+      if (r.player!.byes.isNotEmpty &&
+          !inEvent.contains(r.line) &&
+          !repeated.contains(r.line))
+        r.player!.name,
+  ];
   final skipped = c.importPlayers(
     valid.map((r) => r.player!).toList(),
     sections: {for (final r in valid) r.player!.id: r.section},
@@ -57,6 +64,7 @@ String importRosterRows(TournamentController c, List<ImportRow> rows) {
   final bad = rows.where((r) => r.error != null).map((r) => r.line).toList();
   return [
     'Imported ${valid.length - skipped} players',
+    if (byes.isNotEmpty) 'half-point byes read for ${nameList(byes)}',
     if (inEvent.isNotEmpty) '${inEvent.length} already in the event',
     if (repeated.isNotEmpty) '${repeated.length} repeated in the file',
     if (bad.isNotEmpty)
@@ -95,6 +103,8 @@ const _fieldLabels = {
   RosterField.state: 'State',
   RosterField.team: 'Team',
   RosterField.club: 'Club',
+  RosterField.expiration: 'Membership expires',
+  RosterField.byes: 'Bye rounds',
   RosterField.registrationNote: 'Registration note',
 };
 

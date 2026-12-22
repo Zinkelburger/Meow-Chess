@@ -338,7 +338,7 @@ void main() {
     final result = await open(
       tester,
       c,
-      // Boylston's entry list: Byes stays a registration note.
+      // Byes: a plain round is read; the word none is no note.
       '#,Name,Rating,USCF ID,Section,Byes\n'
       '1,Ada Park,1427,32536779,Championship,\n'
       '2,Ben Cho,742,31625407,U1000,round 1\n'
@@ -358,7 +358,10 @@ void main() {
     expect(enabled(tester), isTrue);
     await tester.tap(importButton);
     await tester.pumpAndSettle();
-    expect(result.single, 'Imported 4 players');
+    expect(
+      result.single,
+      'Imported 4 players · half-point byes read for Ben Cho',
+    );
     final e = c.event!;
     String sectionOf(String name) =>
         e.sectionOf(e.players.firstWhere((p) => p.name == name).id)!.name;
@@ -369,7 +372,7 @@ void main() {
     expect(created.roundsUnset, isTrue);
     expect(created.ratingCeiling, 500);
     expect(created.format, Format.swiss);
-    expect(e.players.firstWhere((p) => p.name == 'Ben Cho').byes, isEmpty);
+    expect(e.players.firstWhere((p) => p.name == 'Ben Cho').byes, {1: 1});
 
     c.undo();
     expect(c.event!.players, isEmpty);

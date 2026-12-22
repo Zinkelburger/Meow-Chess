@@ -1,5 +1,6 @@
 import 'eligibility.dart';
 import 'fixed_schedule.dart';
+import 'membership.dart';
 import 'model.dart';
 import 'pairing.dart' show pairingRestricted;
 import 'prizes.dart';
@@ -137,6 +138,7 @@ EventCheck checkEvent(Event event, {String? sectionId}) {
     _teammates(event, sections, name),
     _ratingRanges(event, sections),
     _prizes(event, sections),
+    _memberships(event, sections, name),
     if (whole) ...[
       _twoSections(event, name),
       _noSection(event),
@@ -580,6 +582,59 @@ CheckLine _prizes(Event event, List<Section> sections) {
     'Prizes somebody can win',
     examined: _count(prizes, 'prize'),
     skipped: prizes == 0 ? 'no section with players announces prizes' : null,
+    findings: findings,
+  );
+}
+
+/// US Chess rates a section only once every membership in it covers the
+/// event, so a lapse, or a date nobody has looked up, is worth hearing
+/// about while the player is still in the room.
+CheckLine _memberships(
+  Event event,
+  List<Section> sections,
+  String Function(String) name,
+) {
+  final findings = <CheckFinding>[], unchecked = <String>[];
+  final seen = <String>{};
+  for (final s in sections.where((s) => !s.unrated)) {
+    for (final id in s.players) {
+      final p = event.player(id);
+      if (p.house || !isMemberId(p.memberId) || !seen.add(p.memberId)) continue;
+      if (membershipUnchecked(p)) {
+        unchecked.add(id);
+      } else if (membershipLapse(p, event.lastDate) case final lapse?) {
+        findings.add(
+          CheckFinding(
+            CheckLevel.look,
+            '${name(id)}: US Chess membership $lapse. The event runs to '
+            '${event.lastDate}, and US Chess will not rate the section until '
+            'it is renewed.',
+            sectionId: s.id,
+            players: [id],
+          ),
+        );
+      }
+    }
+  }
+  if (unchecked.isNotEmpty) {
+    findings.add(
+      CheckFinding(
+        CheckLevel.note,
+        '${_count(unchecked.length, 'membership has', 'memberships have')} '
+        'not been checked: ${unchecked.take(8).map(name).join(', ')}'
+        '${unchecked.length > 8 ? ', and ${unchecked.length - 8} more' : ''}. '
+        'Choose Refresh from US Chess on Players, or enter the expiration '
+        'date on the player card.',
+        players: unchecked,
+      ),
+    );
+  }
+  return CheckLine(
+    'US Chess memberships current through the event',
+    examined: _count(seen.length, 'membership'),
+    skipped: seen.isEmpty
+        ? 'nobody in a US Chess-rated section has a US Chess ID'
+        : null,
     findings: findings,
   );
 }

@@ -858,8 +858,22 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
   }
   if (lapses.isNotEmpty) {
     add(
-      'Membership not current on ${e.lastDate} for ${_list(lapses)}, as of the last membership check. US Chess does not rate a section until every player\'s membership covers the event: renew it with US Chess, then check membership again.',
+      'Membership not current on ${e.lastDate} for ${_list(lapses)}, by the dates on file. US Chess does not rate a section until every player\'s membership covers the event: renew it with US Chess, then check membership again.',
       repairs: [for (final row in lapsed.values) player(row, 'memberId')],
+      blocking: false,
+    );
+  }
+  final unchecked = <String, _Row>{
+    for (final (_, row) in entrants)
+      if (membershipUnchecked(row.player)) row.player.memberId: row,
+  };
+  if (unchecked.isNotEmpty) {
+    add(
+      'Membership not checked for ${_list(unchecked.values.map((r) => r.player.name))}. An expired membership holds up the rating of the whole section: choose Refresh from US Chess on Players, or enter the expiration date on the player card.',
+      repairs: [
+        for (final row in unchecked.values.take(6))
+          player(row, 'memberExpires'),
+      ],
       blocking: false,
     );
   }

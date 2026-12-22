@@ -83,6 +83,17 @@ flagged as expired for that event. Provider status and the retrieval timestamp a
 the player card and in the date tooltip. Missing dates are unknown, never inferred
 to mean lifetime membership.
 
+Without the network, type the date from the player's card into **Membership
+expires** in the US Chess group of their card, or import a list with an **Exp**
+or **Expires** column. The date is marked as entered by hand or imported, and
+the next refresh from US Chess replaces it. **Check event** and the export
+checklist name expired memberships and those nobody has checked; neither stops
+a round or a report.
+
+An imported **Byes** column that plainly names rounds (`R3`, `3, 5`) gives
+half-point byes in them. Anything else, a lone `3` included, is kept as a note
+that starts "Byes:" for the director to read.
+
 USCF refreshes and single-player rating lookups automatically save membership
 observations separately from pairing ratings, whether or not rating changes are
 confirmed. They work after

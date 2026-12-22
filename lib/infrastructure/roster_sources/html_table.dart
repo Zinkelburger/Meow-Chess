@@ -68,7 +68,11 @@ List<ImportRow> parseWebRoster(String source) {
     );
   }
   final table = candidates.single;
-  final rows = table.interpret(hasHeader: true, columns: table.headerColumns);
+  final rows = table.interpret(
+    hasHeader: true,
+    columns: table.headerColumns,
+    readByes: false,
+  );
   if (rows.isEmpty) {
     throw const TournamentException(
       'The player table is empty. Nothing was changed; try again later.',
