@@ -225,7 +225,7 @@ void main() {
   );
 
   testWidgets(
-    'results restore board side and historical rounds reopen locked',
+    'results come back to the board, at White, and historical rounds reopen locked',
     (tester) async {
       final c = fixture(count: 4, format: Format.swiss);
       addTearDown(c.dispose);
@@ -245,9 +245,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Pairings').first);
       await tester.pumpAndSettle();
+      // Black's box was for the one entry it was chosen for: slips are read
+      // White first, so coming back is to White's box on the same board.
       expect(
         FocusManager.instance.primaryFocus!.debugLabel,
-        'score ${game.id} black',
+        'score ${game.id} white',
       );
       await tester.tap(
         find.descendant(

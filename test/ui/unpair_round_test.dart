@@ -31,7 +31,7 @@ void main() {
     await tester.tap(unpair);
     await tester.pumpAndSettle();
     expect(c.event!.sections.first.rounds, isEmpty);
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
     await tester.pumpAndSettle();
     expect(c.event!.sections.first.rounds, hasLength(1));
     c.recordResult(c.event!.games.first.id, Outcome.whiteWin);

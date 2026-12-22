@@ -21,9 +21,9 @@ enum PairingReview {
   /// 29E5f: a player receives the same color for the third time in a row.
   thirdColor('third time'),
 
-  /// 29D2, 29E5: score groups could not be paired in order; a search found
-  /// the closest legal pairing instead.
-  searchFallback('closest legal pairing');
+  /// 28L2, 27A1: the bye went to a player of a higher score group, because
+  /// every bye below would have left no pairing without a repeat.
+  byeMovedUp('a bye in a lower score group');
 
   const PairingReview(this.marker);
 

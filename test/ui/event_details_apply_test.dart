@@ -49,7 +49,7 @@ void main() {
       expect(find.byType(EventPanel), findsNothing);
       expect(notice, findsOneWidget);
       expect(c.workspaceState.read('draft-event') ?? '', isEmpty);
-      await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+      await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
       await tester.pumpAndSettle();
       expect(c.event!.venue, before);
       c.change('Keep', c.event!.copy(venue: 'Hall $i'));

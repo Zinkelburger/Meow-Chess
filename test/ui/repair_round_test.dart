@@ -27,10 +27,13 @@ Future<void> mount(
         body: DockHost(
           child: ListenableBuilder(
             listenable: c,
-            builder: (_, _) => ResultsView(
-              controller: c,
-              sectionId: sectionId,
-              onRepaired: onRepaired,
+            builder: (_, _) => withNotices(
+              c,
+              ResultsView(
+                controller: c,
+                sectionId: sectionId,
+                onRepaired: onRepaired,
+              ),
             ),
           ),
         ),

@@ -3,7 +3,6 @@
 // to the engine's wording fails this test instead of silently hiding the
 // decision from the director.
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
@@ -109,46 +108,15 @@ void main() {
     expect(line, contains('29E5f'));
   });
 
-  test('a pairing found by search (29D2, 29E5) is recognised', () async {
-    // Seeded random events, played until the group-by-group procedure
-    // gives up and the search takes over. Seed 13 does so in round 5; the
-    // others are tried only if the engine's pairings change.
-    for (final seed in [13, for (var i = 0; i < 400; i++) i]) {
-      final random = Random(seed);
-      final c = open(5 + seed % 6, 6);
-      try {
-        for (var r = 0; r < 6; r++) {
-          final PairingBatch batch;
-          try {
-            batch = await c.propose();
-          } on TournamentException {
-            break;
-          }
-          final found = batch.rounds.values
-              .expand((round) => round.explanations)
-              .any((l) => PairingReview.of(l) == PairingReview.searchFallback);
-          if (found) {
-            final line = reviewed(c, batch, PairingReview.searchFallback);
-            expect(line, contains('29D2'));
-            return;
-          }
-          try {
-            c.post(batch);
-          } on TournamentException {
-            break;
-          }
-          for (final g in latest(c).games) {
-            c.recordResult(
-              g.id,
-              const [Outcome.whiteWin, Outcome.blackWin, Outcome.draw][random
-                  .nextInt(3)],
-            );
-          }
-        }
-      } finally {
-        c.dispose();
-      }
-    }
-    fail('No seeded event made the engine fall back to its search.');
+  test('a bye moved up a score group (28L2, 27A1) is recognised', () async {
+    // p2 sits out round 1 for nothing and p0 and p1 draw. A bye for p2, the
+    // lowest group, would make p0 and p1 play again, so p1 has it instead.
+    final c = open(3, 3);
+    addTearDown(c.dispose);
+    c.savePlayer(c.event!.player('p2').copy(byes: const {1: 0}));
+    c.post(await c.propose());
+    c.recordResult(latest(c).games.single.id, Outcome.draw);
+    final line = reviewed(c, await c.propose(), PairingReview.byeMovedUp);
+    expect(line, allOf(contains('Player 1'), contains('28L2')));
   });
 }
