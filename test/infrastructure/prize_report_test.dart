@@ -126,11 +126,17 @@ void main() {
         ),
       ],
     );
-    final runs = {
-      for (final page in pdfPages(await reportPdf(e, ReportKind.prizes)))
-        for (final r in page.runs) r.text,
-    };
-    expect(runs, containsAll([r'$1,500', r'$1,250.50', r'$1,125']));
+    // Each amount as printed on its prize's own line of the table.
+    final pages = pdfPages(await reportPdf(e, ReportKind.prizes));
+    Iterable<String> beside(String prize) => [
+      for (final page in pages)
+        for (final at in page.runs.where((r) => r.text == prize && r.x0 < 42))
+          for (final r in page.runs)
+            if ((r.y - at.y).abs() < 1) r.text,
+    ];
+    expect(beside('1st'), contains(r'$1,500'));
+    expect(beside('2nd'), contains(r'$1,250.50'));
+    expect(beside('Top'), contains(r'$1,125'));
   });
 
   test(
