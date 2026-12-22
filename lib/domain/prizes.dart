@@ -1202,6 +1202,25 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
         'for $sum, '
         '${shares.length == 1 ? '${dollars(shares.single)} each' : contenders.map((e) => '${e.name} ${dollars(full[e.id]!)}').join(', ')}.',
       );
+      // The rulebook caps a share but does not say where the rest goes, so
+      // the director is told what was done with it.
+      final equal = total ~/ contenders.length;
+      final held = contenders
+          .where(
+            (e) =>
+                full[e.id]! < equal &&
+                full[e.id] == groupOf[e.id]!.best(prizes),
+          )
+          .toList();
+      if (held.isNotEmpty) {
+        notes.add(
+          'An equal split would be ${dollars(equal)}. ${names(held)} '
+          '${held.length == 1 ? 'is' : 'are'} held to the largest prize they '
+          'could win with no tie (32B3), and the rest goes to the others in '
+          'the tie. The rulebook does not say who gets the rest, so check that '
+          'this is how you announced it.',
+        );
+      }
       // Every sharer appears under every pooled prize with their full share.
       for (final c in pool) {
         pooledWith[c.prize.id] = [

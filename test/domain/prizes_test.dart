@@ -257,6 +257,42 @@ void main() {
       expect(cash(run(e)), {'h': 300, 'c': 20});
     });
 
+    test('32B3: a capped share says where the rest of the pool went', () {
+      // 3rd, 4th, the class prize and the under prize make 440, 110 each.
+      // The two outside the class are held to 90, so the class pair has 130.
+      final e = fixture(
+        [
+          ('0', 2000, 12),
+          ('9', 1990, 10),
+          ('1', 1430, 8),
+          ('2', 1650, 8),
+          ('3', 1640, 8),
+          ('4', 1400, 8),
+        ],
+        [
+          place(1, 390),
+          place(2, 150),
+          place(3, 90),
+          place(4, 70),
+          classPrize('c', 1300, 1499, 250),
+          under('u', 1700, 30),
+        ],
+      );
+      final a = run(e);
+      expect(cash(a), {
+        '0': 390,
+        '9': 150,
+        '1': 130,
+        '2': 90,
+        '3': 90,
+        '4': 130,
+      });
+      expect(
+        a.explanations.where((x) => x.contains('An equal split')).single,
+        allOf(contains(r'$110'), contains('Player 2, Player 3')),
+      );
+    });
+
     test('34C: tie-break rankings never split cash', () {
       final e = fixture(
         [('1', 2200, 9), ('2', 2200, 9)],
