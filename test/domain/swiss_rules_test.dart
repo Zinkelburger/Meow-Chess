@@ -129,6 +129,10 @@ Map<String, int> fixtureScores(Event e) => {
 /// A board's two players, in either order.
 String pair(String a, String b) => a.compareTo(b) < 0 ? '$a-$b' : '$b-$a';
 
+/// Who meets whom, for tests that do not turn on color. (Dart compares sets
+/// by identity, so a list of `{a, b}` never "contains" another `{a, b}`.)
+Set<String> pairs(Round r) => {for (final g in r.games) pair(g.white, g.black)};
+
 List<(String, String)> games(Round r) => [
   for (final g in r.games) (g.white, g.black),
 ];
@@ -274,6 +278,100 @@ void main() {
       final r = proposeRound(e, e.sections.single, ids('x'));
       expect(games(r), [('a', 'c'), ('b', 'd'), ('e', 'f')]);
       expect(r.explanations.join('\n'), contains('odd player'));
+    });
+  });
+
+  group('29E5 rating limits', () {
+    // Board 1 is a–c and board 2 b–d by nature, each a conflict that one
+    // switch cures. Only the difference between a and b is near the limit.
+    Set<String> four(List<int> ratings, String odd, String even, int points) {
+      final e = scenario([
+        (id: 'a', rating: ratings[0], colors: odd, points: points),
+        (id: 'b', rating: ratings[1], colors: even, points: points),
+        (id: 'c', rating: ratings[2], colors: odd, points: points),
+        (id: 'd', rating: ratings[3], colors: even, points: points),
+      ]);
+      return pairs(proposeRound(e, e.sections.single, ids('x')));
+    }
+
+    const natural = {'a-c', 'b-d'}, switched = {'a-d', 'b-c'};
+
+    test('29E5a: exactly 80 points may be switched, 81 may not', () {
+      expect(four([2000, 1920, 1700, 1400], 'WB', 'BW', 4), switched);
+      expect(four([2000, 1919, 1700, 1400], 'WB', 'BW', 4), natural);
+    });
+    test('29E5b: exactly 200 points against a two-game imbalance', () {
+      expect(four([2100, 1900, 1650, 1400], 'WBW', 'BWB', 6), switched);
+      expect(four([2100, 1899, 1650, 1400], 'WBW', 'BWB', 6), natural);
+    });
+    test('29E5f: a third color in a row allows 200 points too', () {
+      // Everyone is level, so only the run of two makes the conflict grave.
+      expect(four([2100, 1950, 1700, 1400], 'BBWW', 'WWBB', 8), switched);
+      expect(four([2100, 1950, 1700, 1400], 'WBWB', 'BWBW', 8), natural);
+    });
+    test('29E6a: three boards change where two cannot', () {
+      // a–d and c–f conflict. Everyone has met whoever a two-board switch
+      // would give them; passing players on through board b–e works.
+      final e = scenario(
+        [
+          (id: 'a', rating: 1800, colors: 'WB', points: 4),
+          (id: 'b', rating: 1790, colors: 'WB', points: 4),
+          (id: 'c', rating: 1780, colors: 'BW', points: 4),
+          (id: 'd', rating: 1770, colors: 'WB', points: 4),
+          (id: 'e', rating: 1760, colors: 'BW', points: 4),
+          (id: 'f', rating: 1750, colors: 'BW', points: 4),
+        ],
+        adjust: {
+          'a': (p) => p.copy(avoid: {'f', 'c'}),
+          'd': (p) => p.copy(avoid: {'f'}),
+        },
+      );
+      final r = proposeRound(e, e.sections.single, ids('x'));
+      printOnFailure(r.explanations.join('\n'));
+      expect(pairs(r), {'a-e', 'b-f', 'c-d'});
+    });
+    test('29D1b: the odd player changes for colors within 80 points only', () {
+      // 29E7 example 5 with a wider gap: 2080 for 1990 is a 90-point switch
+      // and so are their partners, 2200 for 2050, a 150-point one.
+      final e = scenario([
+        (id: 'a', rating: 2200, colors: 'BWB', points: 6),
+        (id: 'b', rating: 2080, colors: 'BWB', points: 6),
+        (id: 'c', rating: 1990, colors: 'WBW', points: 6),
+        (id: 'd', rating: 2050, colors: 'WBW', points: 5),
+        (id: 'e', rating: 1980, colors: 'BWB', points: 5),
+        (id: 'f', rating: 1800, colors: 'BWB', points: 5),
+      ]);
+      expect(pairs(proposeRound(e, e.sections.single, ids('x'))), {
+        'a-b',
+        'c-e',
+        'd-f',
+      });
+    });
+    test('29D1b: its opponent changes for colors within 80 points only', () {
+      Set<String> group(int second) {
+        final e = scenario([
+          (id: 'f', rating: 2000, colors: 'WB', points: 4),
+          (id: 'm', rating: 1900, colors: 'WB', points: 3),
+          (id: 'n', rating: second, colors: 'BW', points: 3),
+          (id: 'o', rating: 1500, colors: 'BW', points: 3),
+        ]);
+        return pairs(proposeRound(e, e.sections.single, ids('x')));
+      }
+
+      expect(group(1820), {'f-n', 'm-o'});
+      expect(group(1819), {'f-m', 'n-o'});
+    });
+    test('29D1a: an unrated player is not the odd player', () {
+      final e = scenario([
+        (id: 'a', rating: 1900, colors: 'WB', points: 4),
+        (id: 'b', rating: 1800, colors: 'BW', points: 4),
+        (id: 'u', rating: 0, colors: 'WB', points: 4),
+        (id: 'd', rating: 1700, colors: 'WB', points: 2),
+      ]);
+      expect(pairs(proposeRound(e, e.sections.single, ids('x'))), {
+        'a-u',
+        'b-d',
+      });
     });
   });
 
@@ -673,18 +771,29 @@ void main() {
       expect(byeOf(e), 'f');
     });
     test('28L3: not a player who won by forfeit', () {
-      final e = lowGroup(
-        {},
-        rounds: (rs) => [
-          rs.single.copy(
-            games: [
-              for (final g in rs.single.games)
-                g.white == 'g' ? g.copy(outcome: Outcome.whiteForfeit) : g,
+      // One score group, so only the rule can pass over the lowest-rated.
+      final e = scenario([
+        (id: 'a', rating: 1900, colors: 'W', points: 2),
+        (id: 'b', rating: 1800, colors: 'B', points: 2),
+        (id: 'g', rating: 1700, colors: 'W', points: 2),
+      ]);
+      expect(byeOf(e), 'g');
+      final s = e.sections.single;
+      final forfeit = e.copy(
+        sections: [
+          s.copy(
+            rounds: [
+              s.rounds.single.copy(
+                games: [
+                  for (final g in s.rounds.single.games)
+                    g.white == 'g' ? g.copy(outcome: Outcome.whiteForfeit) : g,
+                ],
+              ),
             ],
           ),
         ],
       );
-      expect(byeOf(e), 'f');
+      expect(byeOf(forfeit), 'b');
     });
     test('28L4: not a player holding a half-point bye, even a future one', () {
       expect(
@@ -717,6 +826,22 @@ void main() {
         expect(bye.reason, contains('28L5'));
       },
     );
+    test('27A1: the bye moves up a group rather than replay a game', () {
+      // c is alone in the lowest group, but with c's bye a and b, who have
+      // met, would have to play again.
+      final e = scenario(
+        [
+          (id: 'a', rating: 1900, colors: 'W', points: 2),
+          (id: 'b', rating: 1800, colors: 'B', points: 2),
+          (id: 'c', rating: 1700, colors: 'W', points: 0),
+        ],
+        met: [('a', 'b')],
+      );
+      final r = proposeRound(e, e.sections.single, ids('x'));
+      expect(pairs(r), {'a-c'});
+      expect(byeOf(e), 'b');
+      expect(r.byes.singleWhere((b) => b.allocated).reason, contains('27A1'));
+    });
     test('28L2: an unrated player only when no rated player is eligible', () {
       expect(
         byeOf(lowGroup({'g': (p) => p.copy(rating: 0, memberId: '12345678')})),
@@ -766,16 +891,18 @@ void main() {
       final s = e.sections.single;
       final teams = e.copy(sections: [s.copy(avoidTeammates: true)]);
       final r = proposeRound(teams, teams.sections.single, ids('x'));
-      expect(games(r).map((g) => {g.$1, g.$2}), isNot(contains({'a', 'c'})));
+      expect(pairs(r), isNot(contains(pair('a', 'c'))));
     });
 
     test('28S1: a re-entry may not meet an opponent of its earlier entry', () {
+      // Without the rule b would play d, the highest-rated in the group
+      // below, and c would have the bye.
       final e = scenario(
         [
           (id: 'a', rating: 2200, colors: 'W', points: 2),
           (id: 'b', rating: 2100, colors: 'B', points: 0),
-          (id: 'c', rating: 2000, colors: 'W', points: 0),
-          (id: 'd', rating: 1900, colors: 'B', points: 0),
+          (id: 'c', rating: 1900, colors: 'W', points: 0),
+          (id: 'd', rating: 2000, colors: 'B', points: 0),
         ],
         met: [('a', 'b')],
       );
@@ -791,7 +918,7 @@ void main() {
         ],
       );
       final r = proposeRound(re, re.sections.single, ids('x'));
-      expect(games(r).map((g) => {g.$1, g.$2}), isNot(contains({'b', 'd'})));
+      expect(pairs(r), isNot(contains(pair('b', 'd'))));
     });
 
     test('36: two computers are never paired', () {
@@ -808,7 +935,7 @@ void main() {
         },
       );
       final r = proposeRound(e, e.sections.single, ids('x'));
-      expect(games(r).map((g) => {g.$1, g.$2}), isNot(contains({'a', 'b'})));
+      expect(pairs(r), isNot(contains(pair('a', 'b'))));
     });
 
     test('20M3: a fixed board is kept and the others fill around it', () {
@@ -1084,15 +1211,32 @@ void main() {
       expect(games(r), contains(('c3', 'c1')));
     });
 
+    test('28L2a: the bye moves no further than the color limits allow', () {
+      // As above, but c2 is 201 points above c3: too far even to avoid a
+      // third white in a row.
+      final e = scenario(
+        [
+          (id: 'a', rating: 2000, colors: 'WB', points: 4),
+          (id: 'b', rating: 1900, colors: 'BW', points: 4),
+          (id: 'c1', rating: 1700, colors: 'WW', points: 0),
+          (id: 'c2', rating: 1601, colors: 'WW', points: 0),
+          (id: 'c3', rating: 1400, colors: 'BB', points: 0),
+        ],
+        variations: {'28L2a'},
+      );
+      final r = proposeRound(e, e.sections.single, ids('x'));
+      expect(r.byes.singleWhere((b) => b.allocated).player, 'c3');
+    });
+
     test('28L2a compares pre-tournament ratings in a 28R2 round 2', () {
       // Round 1 is all draws, so the whole field is one score group and
       // 28R2 moves the lower half's drawers down 100 points. Trying p13's
-      // bye leaves p12 on its adjusted 1204, which must not hide that p12
-      // is really 24 points above p13 (29E5a counts ratings, not the
+      // bye leaves p12 on its adjusted 1181, which must not hide that p12
+      // is really 44 points above p13 (29E5a counts ratings, not the
       // temporary adjustment).
       const ratings = [
-        1988, 1876, 1827, 1703, 1686, 1671, 1637, 1618, //
-        1545, 1491, 1481, 1422, 1304, 1280, 1208,
+        1988, 1805, 1775, 1765, 1740, 1660, 1654, 1572, //
+        1546, 1413, 1382, 1310, 1281, 1237, 1202,
       ];
       final players = [
         for (final (i, r) in ratings.indexed)
@@ -1133,8 +1277,8 @@ void main() {
       expect(bye.player, 'p12');
       expect(
         bye.reason,
-        'Bye to P12 (1304) instead of P13 (1280) to improve the colors of '
-        'the lowest group: a 24-point switch (28L2a, 29E5b)',
+        'Bye to P12 (1281) instead of P13 (1237) to improve the colors of '
+        'the lowest group: a 44-point switch (28L2a, 29E5b)',
       );
     });
   });

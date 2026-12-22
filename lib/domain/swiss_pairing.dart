@@ -1,3 +1,4 @@
+import 'least_cost_pairing.dart';
 import 'model.dart';
 import 'standings.dart';
 
@@ -215,9 +216,10 @@ SwissProposal pairSwiss(
   }
 
   _acceleration(rules, playing, explanations);
-  var byeCandidates = playing.length.isOdd
+  final (all: candidates, lowest: natural) = playing.length.isOdd
       ? _byeCandidates(rules, playing, explanations)
-      : const <(_Card, String)>[];
+      : (all: const <(_Card, String)>[], lowest: 0);
+  var byeCandidates = candidates;
   if (playing.length.isOdd && byeCandidates.isEmpty) {
     throw const TournamentException(
       'No player is eligible for the full-point bye (28L2–28L4). Add a house player or review bye eligibility.',
@@ -229,7 +231,11 @@ SwissProposal pairSwiss(
 
   _Failure? lastFailure;
   final tries = <(_Card?, String)>[
-    if (playing.length.isOdd) ...byeCandidates.take(6) else (null, ''),
+    if (playing.length.isOdd) ...[
+      ...byeCandidates.take(_min(natural, 6)),
+      ...byeCandidates.skip(natural).take(12),
+    ] else
+      (null, ''),
   ];
   // Level 0 allows no repeat game. Each later level lets a pair meet once
   // more than the level before, on as few boards as possible (27A1); the
@@ -1105,11 +1111,16 @@ List<(_Card, String)> _higherByeForColors(
 ) {
   final natural = candidates.first.$1;
   if (natural.unrated) return candidates;
+  int? closest;
   // Strong conflicts, then all conflicts, among the lowest group's boards.
   (int, int)? quality(_Card bye) {
     final List<_Board> boards;
+    final rest = playing.where((c) => c != bye).toList();
+    // 29D2: nor may the switch send more players out of their groups.
+    final cost = _Closeness(rules, rest, 0).cost;
+    if (cost == null || cost > (closest ??= cost)) return null;
     try {
-      boards = _pairRest(rules, playing.where((c) => c != bye).toList(), 0, []);
+      boards = _pairRest(rules, rest, 0, []);
     } on _Failure {
       return null;
     }
@@ -1187,8 +1198,11 @@ List<_Card> _dropOrder(Iterable<_Card> cards) {
 }
 
 /// 28L2–28L5: who may take the full-point bye, best candidate first, each
-/// with the reason it would be recorded with.
-List<(_Card, String)> _byeCandidates(
+/// with the reason it would be recorded with. Players of higher score
+/// groups follow those of the lowest: the bye goes up only when every bye
+/// below would make somebody meet an opponent again (27A1, the highest
+/// priority).
+({List<(_Card, String)> all, int lowest}) _byeCandidates(
   _Rules rules,
   List<_Card> playing,
   List<String> out,
@@ -1201,7 +1215,24 @@ List<(_Card, String)> _byeCandidates(
   // group has had a bye or a forfeit win.
   bool allHadByes(List<_Card> g) =>
       g.every((c) => c.hadFullBye || c.forfeitWin || c.halfBye);
+  // The lowest group with a candidate, and how many candidates it has.
+  int? lowest;
+  var natural = 0;
   for (final (gi, g) in groups.reversed.indexed) {
+    if (lowest != null) {
+      final taken = {for (final (c, _) in result) c};
+      final higher = g.where(
+        (c) =>
+            !taken.contains(c) && !c.hadFullBye && !c.forfeitWin && !c.halfBye,
+      );
+      for (final c in _dropOrder(higher)) {
+        result.add((
+          c,
+          'Lowest-rated eligible player in the ${groupLabel(g)}: a bye in a lower score group would leave no pairing without a repeat game (27A1, 28L2)',
+        ));
+      }
+      continue;
+    }
     final eligible = <_Card>[];
     for (final c in g) {
       if (c.hadFullBye) {
@@ -1259,7 +1290,10 @@ List<(_Card, String)> _byeCandidates(
         ));
       }
     }
-    if (result.isNotEmpty) break;
+    if (result.isNotEmpty) {
+      lowest = gi;
+      natural = result.length;
+    }
   }
   // The loop above walks every group from the bottom, so an empty result
   // means no player anywhere passes 28L3 / 28L4.
@@ -1286,7 +1320,7 @@ List<(_Card, String)> _byeCandidates(
   if (skipped.isNotEmpty) {
     out.add('Bye candidates passed over: ${skipped.join('; ')}.');
   }
-  return result;
+  return (all: result, lowest: lowest == null ? result.length : natural);
 }
 
 List<List<_Card>> _groups(List<_Card> cards) {
@@ -1302,6 +1336,234 @@ List<List<_Card>> _groups(List<_Card> cards) {
   return groups;
 }
 
+/// 29D: how close to their score groups the players of a field can stay.
+///
+/// Pairing group by group from the top cannot see that a choice made now
+/// will strand players further down. So the closest complete pairing of the
+/// field is worked out first, and at each choice the engine takes the first
+/// option in rulebook order that still belongs to a pairing as close as
+/// that one ([pair], [leave], [stay]). The result is the closest legal
+/// pairing, not just a legal one.
+///
+/// A pairing costs, in falling order of weight: every game between
+/// team-mates below plus two (28N1b); every player who leaves the top score
+/// group, then the next group, and so on down (29B, 29D2: only the low
+/// groups give way); and every group a player jumps over entirely (29D2).
+/// The weights step down by a fixed ratio, so a higher group is broken up
+/// only when that spares many players below.
+class _Closeness {
+  _Closeness(this.rules, List<_Card> field, this.maxMeetings) {
+    final groups = _groups(field);
+    for (final (i, g) in groups.indexed) {
+      for (final c in g) {
+        _at[c] = _cards.length;
+        _cards.add(c);
+        _group.add(i);
+      }
+    }
+    final lines = groups.isEmpty ? 0 : groups.length - 1;
+    // The largest ratio whose weights stay exact ([maxPairCost]). Past 36
+    // lines, more groups than any event has, the lowest share one weight.
+    final shared = _max(0, lines - 36);
+    int power(int ratio, int exponent) {
+      var w = _jump;
+      for (var i = 0; i < exponent && w < maxPairCost; i++) {
+        w *= ratio;
+      }
+      return w;
+    }
+
+    var ratio = 16;
+    while (ratio > 2 && power(ratio, lines - shared) >= maxPairCost ~/ 4) {
+      ratio--;
+    }
+    _teamGame = power(ratio, lines - shared);
+    _line = [
+      for (var i = 0; i < lines; i++)
+        power(ratio, _max(0, lines - 1 - i - shared)),
+    ];
+    _depth = [0];
+    for (final w in _line) {
+      _depth.add(_depth.last + w);
+    }
+    final n = _cards.length;
+    _costs = [
+      for (var i = 0; i < n; i++)
+        [for (var j = 0; j < n; j++) i == j ? null : _cost(i, j)],
+    ];
+    final best = leastCostPairing(n, (i, j) => _costs[i][j]);
+    if (best == null) return;
+    _usable = best.usable;
+    start = _Standing(best.partner, List.filled(n, 0), List.filled(n, false));
+    cost = _total(start!);
+  }
+
+  /// The weight of leaving the second-lowest group, above any jumps.
+  static const _jump = 64;
+
+  final _Rules rules;
+  final int maxMeetings;
+
+  /// The field in rank order, each player's place in it, and the number of
+  /// its score group from the top.
+  final _cards = <_Card>[];
+  final _at = <_Card, int>{};
+  final _group = <int>[];
+  late final List<List<int?>> _costs;
+  late final List<List<bool>> _usable;
+
+  /// Before any choice is made; null when the field has no legal pairing.
+  _Standing? start;
+
+  /// What the closest pairing costs, to compare one field with another.
+  int? cost;
+
+  /// What a pair costs for crossing the line under each group, and the sum
+  /// of the lines above each group.
+  late final List<int> _line, _depth;
+  late final int _teamGame;
+
+  static int _over(int groups) =>
+      groups < 2 ? 0 : _min((groups - 1) * (groups - 1), _jump - 1);
+
+  int? _cost(int i, int j) {
+    final a = _cards[i], b = _cards[j];
+    if (!_mayMeet(a, b, maxMeetings)) return null;
+    final ga = _group[i], gb = _group[j];
+    var cost = (_depth[ga] - _depth[gb]).abs() + _over((ga - gb).abs());
+    if (_sameTeam(rules, a, b)) {
+      final points = a.points < b.points ? a.points : b.points;
+      cost += points - rules.evenScore < 2 ? _teamGame : 1;
+    }
+    return cost;
+  }
+
+  int _total(_Standing s) {
+    var sum = 0;
+    for (final (i, j) in s.partner.indexed) {
+      if (i < j && !s.settled[i]) sum += _costs[i][j]!;
+    }
+    return sum;
+  }
+
+  /// [now] once [a] and [b] are paired with each other, or null when that
+  /// leaves no pairing as close.
+  _Standing? pair(_Standing now, _Card a, _Card b) {
+    final i = _at[a]!, j = _at[b]!;
+    if (!_usable[i][j] || !now.open(i, j, _group)) return null;
+    final next = now.copy()
+      ..part(i)
+      ..part(j)
+      ..partner[i] = j
+      ..partner[j] = i
+      ..settled[i] = true
+      ..settled[j] = true;
+    return _complete(next, _total(now) - _costs[i][j]!);
+  }
+
+  /// [now] once [c] has left its group, or passed the group it dropped to,
+  /// and looks for an opponent below [group]; null as for [pair].
+  _Standing? leave(_Standing now, _Card c, List<_Card> group) {
+    final i = _at[c]!;
+    final next = now.copy()..from[i] = _group[_at[group.first]!] + 1;
+    if (!next.open(i, next.partner[i], _group)) next.part(i);
+    return _complete(next, _total(now));
+  }
+
+  /// [now] once all of [pool] have opponents among themselves; null as for
+  /// [pair].
+  _Standing? stay(_Standing now, List<_Card> pool) {
+    if (pool.length.isOdd) return null;
+    final inside = {for (final c in pool) _at[c]!};
+    final next = now.copy();
+    for (final i in inside) {
+      if (next.partner[i] != -1 && !inside.contains(next.partner[i])) {
+        next.part(i);
+      }
+    }
+    final done = _complete(
+      next,
+      _total(now),
+      also: (i, j) => inside.contains(i) == inside.contains(j),
+    );
+    if (done == null) return null;
+    for (final i in inside) {
+      done.settled[i] = true;
+    }
+    return done;
+  }
+
+  /// Finds partners for those without one so that the unsettled players
+  /// cost exactly [cost], the least they can; null when it is impossible.
+  _Standing? _complete(
+    _Standing s,
+    int cost, {
+    bool Function(int i, int j)? also,
+  }) {
+    final live = [
+      for (var i = 0; i < _cards.length; i++)
+        if (!s.settled[i]) i,
+    ];
+    bool open(int i, int j) =>
+        s.open(i, j, _group) && (also == null || also(i, j));
+    if (live.any((i) => s.partner[i] == -1)) {
+      // Only pairs of some closest pairing can be in this one.
+      final place = {for (final (k, i) in live.indexed) i: k};
+      final match = _maximumMatching(
+        [
+          for (final i in live)
+            [for (final j in live) _usable[i][j] && open(i, j)],
+        ],
+        [for (final i in live) s.partner[i] == -1 ? -1 : place[s.partner[i]]!],
+      );
+      if (match.contains(-1)) return null;
+      for (final (k, i) in live.indexed) {
+        s.partner[i] = live[match[k]];
+      }
+    }
+    if (_total(s) == cost) return s;
+    // Those pairs do not always add up to a closest pairing; settle it.
+    final exact = leastCostPairing(
+      live.length,
+      (a, b) => open(live[a], live[b]) ? _costs[live[a]][live[b]] : null,
+    );
+    if (exact == null) return null;
+    for (final (k, i) in live.indexed) {
+      s.partner[i] = live[exact.partner[k]];
+    }
+    return _total(s) == cost ? s : null;
+  }
+}
+
+/// The choices made so far, with one closest pairing that includes them.
+class _Standing {
+  _Standing(this.partner, this.from, this.settled);
+
+  /// Each player's opponent in that pairing, or -1.
+  final List<int> partner;
+
+  /// For a player who has left a group, the highest group that may still
+  /// supply an opponent; 0 for the others.
+  final List<int> from;
+
+  /// The players whose opponent, or group of opponents, is decided.
+  final List<bool> settled;
+
+  _Standing copy() => _Standing([...partner], [...from], [...settled]);
+
+  void part(int i) {
+    final j = partner[i];
+    if (j == -1) return;
+    partner[i] = -1;
+    partner[j] = -1;
+  }
+
+  /// Two players who have both left a group never meet: each looks for an
+  /// opponent further down.
+  bool open(int i, int j, List<int> group) =>
+      !settled[i] && !settled[j] && group[j] >= from[i] && group[i] >= from[j];
+}
+
 /// Pairs the whole (even) field, group by group from the top.
 List<_Board> _pairField(
   _Rules rules,
@@ -1313,75 +1575,43 @@ List<_Board> _pairField(
     throw const _Failure('an odd number of players remained');
   }
   final groups = _groups(field);
+  final near = _Closeness(rules, field, maxMeetings);
+  var now = near.start;
+  if (now == null) {
+    throw const _Failure('these players have no legal pairing among them');
+  }
+  // From here every choice keeps the rest of the field pairable.
   final boards = <_Board>[];
   var floaters = <_Card>[];
-  final notes = <String>[];
-  try {
-    // When a lower group cannot be paired, the group above sends one more
-    // player down (29D2) and pairing resumes from there.
-    final extra = <int, int>{};
-    final saved = <int, (int, List<_Card>, int)>{};
-    var gi = 0, retries = 0;
-    while (gi < groups.length) {
-      saved[gi] = (boards.length, [...floaters], notes.length);
-      final below = groups.skip(gi + 1).expand((g) => g).toList();
-      final ctx = _GroupContext(rules, maxMeetings, groups[gi], below);
-      try {
-        final plan = ctx.pair(floaters, notes, extraDrops: extra[gi] ?? 0);
-        boards.addAll(plan.boards);
-        floaters = plan.leftover;
-        gi++;
-      } on _Failure {
-        if (gi == 0 || ++retries > 12 || (extra[gi - 1] ?? 0) >= 3) rethrow;
-        extra[gi - 1] = (extra[gi - 1] ?? 0) + 1;
-        extra.removeWhere((k, _) => k >= gi);
-        final (boardCount, savedFloaters, noteCount) = saved[gi - 1]!;
-        boards.removeRange(boardCount, boards.length);
-        notes.removeRange(noteCount, notes.length);
-        floaters = savedFloaters;
-        gi--;
-      }
-    }
-    if (floaters.isNotEmpty) {
-      throw _Failure(
-        '${floaters.map((c) => c.name).join(', ')} could not be paired in any lower score group',
-      );
-    }
-    out.addAll(notes);
-    return boards;
-  } on _Failure catch (f) {
-    // The group-by-group procedure is not a complete search. Before
-    // allowing a repeat, look for any legal pairing that keeps players as
-    // close to their score groups as possible (29D), and say so.
-    final ctx = _GroupContext(rules, maxMeetings, field, const []);
-    var fallback = ctx.globalMatching(field);
-    String? teams;
-    if (fallback == null && rules.section.avoidTeammates) {
-      // Team-mates must meet somewhere: on the fewest boards possible.
-      final meet = ctx._teamPairsNeeded([...field]..sort(_byRank));
-      if (meet != null) {
-        ctx._teamPairs = meet.map((p) => _pairKey(p.$1, p.$2)).toSet();
-        fallback = ctx.globalMatching(field);
-        teams = meet.map((p) => '${p.$1.name} – ${p.$2.name}').join(', ');
-      }
-      if (fallback == null) {
-        fallback = ctx.globalMatching(field, teamsBlocked: false);
-        teams = null;
-      }
-      if (fallback != null) {
-        out.add(
-          'Team-mates meet${teams == null ? '' : ' ($teams)'}: the field cannot be paired otherwise (28N1).',
-        );
-      }
-    }
-    if (fallback == null) rethrow;
-    out.add(
-      'The score groups could not be paired in order (${f.message}); this round uses the closest legal pairing found by search, without color switches (29D2, 29E5).',
-    );
-    out.addAll(notes.map((n) => 'Attempted before the search: $n'));
-    return fallback;
+  for (final (i, group) in groups.indexed) {
+    final below = groups.skip(i + 1).expand((g) => g).toList();
+    final plan = _GroupContext(
+      rules,
+      maxMeetings,
+      group,
+      below,
+      near: near,
+    ).pair(floaters, now!, out);
+    boards.addAll(plan.boards);
+    floaters = plan.leftover;
+    now = plan.after;
   }
+  return boards;
 }
+
+/// Whether two players may meet at all (27A1, opponent requests, rule 36).
+bool _mayMeet(_Card a, _Card b, int maxMeetings) =>
+    a != b &&
+    (a.meetings[b.id] ?? 0) <= maxMeetings &&
+    !a.player.avoid.contains(b.id) &&
+    !b.player.avoid.contains(a.id) &&
+    !(a.player.computer && b.player.computer);
+
+/// 28N1: team-mates, in a section that keeps them apart.
+bool _sameTeam(_Rules rules, _Card a, _Card b) =>
+    rules.section.avoidTeammates &&
+    a.player.team.trim().isNotEmpty &&
+    a.player.team.trim().toLowerCase() == b.player.team.trim().toLowerCase();
 
 class _Plan {
   _Plan(
@@ -1389,13 +1619,21 @@ class _Plan {
     this.leftover,
     this.penalty,
     this.cost,
-    this.notes, {
+    this.notes,
+    this.after, {
+    this.odd,
     this.naturalOpponents = const {},
   });
   final List<_Board> boards;
   final List<_Card> leftover;
   final int penalty, cost;
   final List<String> notes;
+
+  /// The field once this group is paired.
+  final _Standing after;
+
+  /// The odd player of the group (29D1a), when it had one.
+  final _Card? odd;
 
   /// For each floater paired here, the opponent 29D1a would give it before
   /// any color switch (the basis of the 29E5c arithmetic).
@@ -1408,10 +1646,15 @@ class _GroupContext {
     this.maxMeetings,
     this.members,
     this.below, {
+    this.near,
     this.name,
     this.upperSide,
   }) : next = below.isEmpty ? null : _groups(below).first,
-       after = _groups(below).length > 1 ? _groups(below)[1] : null;
+       assert(near != null || below.isEmpty);
+
+  /// How close the field can stay to its score groups; null for a group
+  /// that nobody enters or leaves (28R2 groups).
+  final _Closeness? near;
 
   /// A label for a group that is not a score group (28R2 groups).
   final String? name;
@@ -1425,7 +1668,7 @@ class _GroupContext {
 
   /// Every player in the lower score groups, in rank order.
   final List<_Card> below;
-  final List<_Card>? next, after;
+  final List<_Card>? next;
 
   /// 28N1: the team-mate pairings this group cannot avoid, as [_pairKey]s;
   /// these and no others pass [legal] while team-mates are kept apart.
@@ -1439,25 +1682,13 @@ class _GroupContext {
   /// score, however many games a round has.
   bool get belowPlusTwo => members.first.points - rules.evenScore < 2;
 
-  bool teammates(_Card a, _Card b) =>
-      rules.section.avoidTeammates &&
-      a.player.team.trim().isNotEmpty &&
-      a.player.team.trim().toLowerCase() == b.player.team.trim().toLowerCase();
+  bool teammates(_Card a, _Card b) => _sameTeam(rules, a, b);
 
-  bool legal(_Card a, _Card b, {bool teamsBlocked = true}) {
-    if (a == b) return false;
-    if ((a.meetings[b.id] ?? 0) > maxMeetings) return false;
-    if (a.player.avoid.contains(b.id) || b.player.avoid.contains(a.id)) {
-      return false;
-    }
-    if (a.player.computer && b.player.computer) return false; // Rule 36.
-    if (teamsBlocked &&
-        teammates(a, b) &&
-        !_teamPairs.contains(_pairKey(a, b))) {
-      return false;
-    }
-    return true;
-  }
+  bool legal(_Card a, _Card b, {bool teamsBlocked = true}) =>
+      _mayMeet(a, b, maxMeetings) &&
+      !(teamsBlocked &&
+          teammates(a, b) &&
+          !_teamPairs.contains(_pairKey(a, b)));
 
   /// 28N1: the fewest pairs of team-mates that must meet for [cards] to be
   /// paired among themselves, chosen so that the players first in [cards]
@@ -1492,36 +1723,6 @@ class _GroupContext {
       _unmatched(cards, (a, b) => legal(a, b, teamsBlocked: teamsBlocked)) <=
       spare;
 
-  /// A legal pairing of the whole field without the group-by-group steps:
-  /// each player in rank order takes the upper-half-against-lower-half
-  /// opponent of its own score group (29C1) when that leaves the rest
-  /// pairable, else the nearest one; a player alone on its score meets the
-  /// highest-ranked player it can of the nearest score (29D1a). Null when
-  /// the field has no legal pairing.
-  List<_Board>? globalMatching(List<_Card> field, {bool teamsBlocked = true}) {
-    final sorted = [...field]..sort(_byRank);
-    final pairs = _guidedPairing(
-      sorted,
-      (a, b) => legal(a, b, teamsBlocked: teamsBlocked),
-      (a, left) {
-        final group = left.takeWhile((c) => c.score == a.score).toList();
-        final half = group.length ~/ 2;
-        final position = {for (final (i, c) in group.indexed) c: i};
-        return left.skip(1).toList()..sort((b, c) {
-          final db = (a.score - b.score).abs(), dc = (a.score - c.score).abs();
-          if (db != dc) return db.compareTo(dc);
-          if (db == 0) {
-            final pb = (position[b]! - half).abs();
-            final pc = (position[c]! - half).abs();
-            if (pb != pc) return pb.compareTo(pc);
-          }
-          return _byRank(b, c);
-        });
-      },
-    );
-    return pairs == null ? null : [for (final (a, b) in pairs) _Board(a, b)];
-  }
-
   /// Pairs [cards] (even, in rank order) upper half against lower half,
   /// with the nearest legal partner where that meets a repeat; null when no
   /// legal pairing exists.
@@ -1538,14 +1739,9 @@ class _GroupContext {
     return pairs == null ? null : [for (final (a, b) in pairs) _Board(a, b)];
   }
 
-  _Plan pair(List<_Card> floaters, List<String> out, {int extraDrops = 0}) {
+  _Plan pair(List<_Card> floaters, _Standing now, List<String> out) {
     // Odd players from above are paired first, the highest-ranked first.
-    final sortedFloaters = [...floaters]..sort(_byRank);
-    final best = _bestPlan(
-      sortedFloaters,
-      lookAhead: true,
-      extraDrops: extraDrops,
-    );
+    final best = _bestPlan([...floaters]..sort(_byRank), now);
     out.addAll(best.notes);
     return best;
   }
@@ -1553,21 +1749,11 @@ class _GroupContext {
   /// Compares the default odd player (29D1a) with alternatives within the
   /// transposition limits (29E7 example 5), judging each by the colors of
   /// this group and the next.
-  _Plan _bestPlan(
-    List<_Card> floaters, {
-    required bool lookAhead,
-    int extraDrops = 0,
-  }) {
-    final base = _planWith(
-      floaters,
-      forcedOdd: null,
-      notes: [],
-      extraDrops: extraDrops,
-    );
-    if (!lookAhead || base.leftover.isEmpty || next == null) return base;
-    final odd = base.leftover.last;
-    if (!members.contains(odd)) return base;
-    final baseNext = _nextPlan(base.leftover);
+  _Plan _bestPlan(List<_Card> floaters, _Standing now) {
+    final base = _planWith(floaters, now, forcedOdd: null, notes: []);
+    final odd = base.odd;
+    if (odd == null || next == null) return base;
+    final baseNext = _nextPlan(base);
     final baseTotal = base.penalty + (baseNext?.penalty ?? (1 << 20));
     final baseCost = _max(base.cost, baseNext?.cost ?? 0);
     if (baseTotal == 0) return base;
@@ -1586,21 +1772,13 @@ class _GroupContext {
       }
       final _Plan plan;
       try {
-        plan = _planWith(
-          floaters,
-          forcedOdd: alt,
-          notes: [],
-          extraDrops: extraDrops,
-        );
+        plan = _planWith(floaters, now, forcedOdd: alt, notes: []);
       } on _Failure {
+        // 29D2: colors never justify extra or longer drop-downs.
         continue;
       }
-      final altNext = _nextPlan(plan.leftover);
+      final altNext = _nextPlan(plan);
       if (altNext == null) continue;
-      if (plan.leftover.length > base.leftover.length ||
-          altNext.leftover.length > (baseNext?.leftover.length ?? 0)) {
-        continue; // 29D2: colors never justify extra drop-downs.
-      }
       final total = plan.penalty + altNext.penalty;
       // 29E5c: the switch of odd players is measured by the smaller of the
       // two differences: the players switched, or the partners they trade
@@ -1623,10 +1801,18 @@ class _GroupContext {
           total < chosenTotal ||
           (total == chosenTotal && planCost < chosenCost);
       if (better) {
-        chosen = _Plan(plan.boards, plan.leftover, plan.penalty, planCost, [
-          '${alt.name} (${alt.rating}) is the odd player of the $label instead of ${odd.name} (${odd.rating}) to improve colors: a $cost-point switch (29D1b, 29E5${removedStrong ? 'b' : 'a'}).',
-          ...plan.notes,
-        ]);
+        chosen = _Plan(
+          plan.boards,
+          plan.leftover,
+          plan.penalty,
+          planCost,
+          [
+            '${alt.name} (${alt.rating}) is the odd player of the $label instead of ${odd.name} (${odd.rating}) to improve colors: a $cost-point switch (29D1b, 29E5${removedStrong ? 'b' : 'a'}).',
+            ...plan.notes,
+          ],
+          plan.after,
+          odd: alt,
+        );
         chosenTotal = total;
         chosenCost = planCost;
         break;
@@ -1642,7 +1828,7 @@ class _GroupContext {
 
   /// How the next group would pair with these floaters, or null when it
   /// could not.
-  _Plan? _nextPlan(List<_Card> floaters) {
+  _Plan? _nextPlan(_Plan here) {
     final n = next;
     if (n == null) return null;
     try {
@@ -1651,9 +1837,11 @@ class _GroupContext {
         maxMeetings,
         n,
         below.skip(n.length).toList(),
+        near: near,
       );
       return ctx._planWith(
-        [...floaters]..sort(_byRank),
+        [...here.leftover]..sort(_byRank),
+        here.after,
         forcedOdd: null,
         notes: [],
       );
@@ -1663,11 +1851,12 @@ class _GroupContext {
   }
 
   _Plan _planWith(
-    List<_Card> floaters, {
+    List<_Card> floaters,
+    _Standing now, {
     required _Card? forcedOdd,
     required List<String> notes,
-    int extraDrops = 0,
   }) {
+    final near = this.near!;
     var pool = [...members];
     final boards = <_Board>[];
     final leftover = <_Card>[];
@@ -1675,57 +1864,39 @@ class _GroupContext {
     var cost = 0;
     _teamPairs = const {};
 
-    // 29D1a: each odd player meets the highest-rated opponent it can play;
-    // 29D1b allows a lower opponent within the color-switch limits.
+    // 29D1a: each odd player meets the highest-rated opponent it can play
+    // that keeps the rest of the field as close to its score groups as
+    // possible; 29D1b allows a lower opponent within the color-switch
+    // limits.
     for (final f in floaters) {
-      // 28N1a: a team-mate is no opponent while anyone else is available.
       final candidates = [...pool]
         ..sort(_byRating)
-        ..retainWhere((m) => legal(f, m));
-      // The rest of the field, including floaters still to be placed and
-      // those that already dropped further, must stay pairable.
-      final others = floaters.skip(floaters.indexOf(f) + 1).toList();
-      bool completes(_Card m) => matchable([
-        ...pool.where((x) => x != m),
-        ...others,
-        ...leftover,
-        ...below,
-      ], teamsBlocked: false);
+        ..retainWhere((m) => legal(f, m, teamsBlocked: false));
       _Card? chosen;
+      _Standing? then;
       for (final m in candidates) {
-        if (!completes(m)) continue;
+        then = near.pair(now, f, m);
+        if (then == null) continue;
         chosen = m;
         break;
-      }
-      // Only team-mates are left here. Below plus-two the player moves on
-      // while someone else waits lower down (28N1b); otherwise the
-      // team-mates meet (28N1c).
-      var mate = false;
-      if (chosen == null &&
-          rules.section.avoidTeammates &&
-          !(belowPlusTwo && below.any((m) => legal(f, m)))) {
-        chosen = ([...pool]..sort(_byRating))
-            .where(
-              (m) =>
-                  teammates(f, m) &&
-                  legal(f, m, teamsBlocked: false) &&
-                  completes(m),
-            )
-            .firstOrNull;
-        mate = chosen != null;
       }
       if (chosen == null) {
         notes.add(
           '${f.name} (${scoreText(f.score)}) has no available opponent in the $label and drops further (29D2).',
         );
+        now = near.leave(now, f, members)!;
         leftover.add(f);
         continue;
       }
       naturalOpponents[f.id] = chosen;
+      final mate = teammates(f, chosen);
+      final passed = candidates.takeWhile((m) => m != chosen).toList();
+      final mates = passed.where((m) => teammates(f, m)).toList();
+      final stranding = passed.where((m) => !teammates(f, m)).toList();
       var opponent = chosen;
       var note = mate
           ? '${f.name} (${scoreText(f.score)}, ${f.rating}) drops to the $label as the odd player and plays team-mate ${chosen.name} (${chosen.rating}): no other opponent is available (28N1).'
-          : '${f.name} (${scoreText(f.score)}, ${f.rating}) drops to the $label as the odd player and plays ${chosen.name} (${chosen.rating}), the highest-rated available opponent (29D1a).';
+          : '${f.name} (${scoreText(f.score)}, ${f.rating}) drops to the $label as the odd player and plays ${chosen.name} (${chosen.rating}), the highest-rated available opponent (29D1a)${[if (stranding.isNotEmpty) '; playing ${stranding.map((m) => '${m.name} (${m.rating})').join(' or ')} would send other players further from their score groups (29D1b)', if (mates.isNotEmpty) '; ${mates.map((m) => m.name).join(', ')} ${mates.length == 1 ? 'is a team-mate' : 'are team-mates'} (28N1a)'].join()}.';
       if (!mate && f.due != 0 && f.due == chosen.due) {
         final strength = f.penalty(-f.due) > chosen.penalty(-chosen.due)
             ? f.penalty(-f.due)
@@ -1735,10 +1906,11 @@ class _GroupContext {
           final diff = (chosen.rating - m.rating).abs();
           if (diff > limit && !m.unrated && !chosen.unrated) break;
           if (m.due == f.due && m.due != 0) continue;
-          if (!completes(m)) continue;
           // 29D2: a switch for colors must not force extra drop-downs.
-          final rest = pool.where((x) => x != m).toList();
-          if (!matchable(rest, spare: rest.length.isOdd ? 1 : 0)) continue;
+          if (teammates(f, m)) continue;
+          final switched = near.pair(now, f, m);
+          if (switched == null) continue;
+          then = switched;
           opponent = m;
           cost = cost > diff ? cost : diff;
           note =
@@ -1749,200 +1921,79 @@ class _GroupContext {
       notes.add(note);
       boards.add(_Board(f, opponent, floater: true));
       pool.remove(opponent);
+      now = then!;
     }
 
-    // 28N1b: below plus-two, team-mates who could only meet each other
-    // move down instead, the lowest-rated first, for as long as the groups
-    // below have other opponents for them.
-    if (belowPlusTwo && rules.section.avoidTeammates && next != null) {
-      int apart(List<_Card> cards) => _unmatched(cards, legal);
-      int together(List<_Card> cards) =>
-          _unmatched(cards, (a, b) => legal(a, b, teamsBlocked: false));
-      while (apart(pool) > together(pool)) {
-        final short = apart(pool);
-        final move = _dropOrder(pool).where((c) {
-          if (c == forcedOdd || !below.any((m) => legal(c, m))) return false;
-          if (!pool.any((d) => d != c && teammates(c, d))) return false;
-          final rest = pool.where((x) => x != c).toList();
-          final lower = [...leftover, c, ...below];
-          return apart(rest) < short &&
-              matchable(lower, spare: lower.length % 2, teamsBlocked: false);
-        }).firstOrNull;
-        if (move == null) break;
-        notes.add(
-          '${move.name} moves down from the $label so team-mates do not meet (28N1b).',
-        );
-        leftover.add(move);
-        pool.remove(move);
+    // 29D: who leaves the group. Each time, the first player in drop order
+    // whose leaving belongs to a closest pairing of the field goes down,
+    // until the rest can stay together.
+    _Card? odd;
+    while (pool.isNotEmpty) {
+      final together = near.stay(now, pool);
+      if (together != null) {
+        now = together;
+        break;
       }
-    }
-
-    // 29D: a group whose members have all met (or are restricted) sends
-    // players down, lowest-rated first, until the rest can be paired.
-    while (pool.isNotEmpty &&
-        !matchable(pool, spare: pool.length.isOdd ? 1 : 0) &&
-        !matchable(
-          pool,
-          spare: pool.length.isOdd ? 1 : 0,
-          teamsBlocked: false,
-        )) {
-      if (next == null) {
-        throw _Failure('the $label cannot be paired among itself');
-      }
-      final drop = _dropOrder(pool)
-          .where(
-            (c) =>
-                forcedOdd != c &&
-                below.any((m) => legal(c, m, teamsBlocked: false)) &&
-                matchable(
-                  [c, ...below],
-                  spare: below.length.isEven ? 1 : 0,
-                  teamsBlocked: false,
-                ),
-          )
-          .firstOrNull;
-      if (drop == null) {
-        throw _Failure('the $label cannot be paired among itself');
-      }
-      notes.add(
-        '${drop.name} (${drop.rating}) drops from the $label: its members have already met or are restricted (27A1, 29D).',
+      if (next == null) throw _Failure('the $label cannot be paired');
+      final unpaired = _unmatched(
+        pool,
+        (a, b) => legal(a, b, teamsBlocked: false),
       );
-      pool.remove(drop);
-      leftover.add(drop);
-    }
-
-    // 29D2: a lower group that could not be paired asked for more players
-    // from here; the lowest-rated who can play below go first.
-    for (var k = 0; k < extraDrops; k++) {
-      if (next == null) throw _Failure('the $label has no group below');
-      final drop = _dropOrder(pool).where((c) {
-        if (c == forcedOdd) return false;
-        final rest = pool.where((x) => x != c).toList();
-        return below.any((m) => legal(c, m, teamsBlocked: false)) &&
-            matchable(rest, spare: rest.length.isOdd ? 1 : 0);
-      }).firstOrNull;
-      if (drop == null) {
-        throw _Failure('the $label cannot send another player down');
-      }
-      notes.add(
-        '${drop.name} (${drop.rating}) drops from the $label so the groups below can be paired (29D2).',
-      );
-      pool.remove(drop);
-      leftover.add(drop);
-    }
-
-    // 29D1: the odd player is the lowest-rated who can be paired below.
-    if (pool.length.isOdd) {
-      if (next == null) {
-        throw _Failure('the $label cannot be paired evenly');
-      }
-      final ratedFirst = _dropOrder(forcedOdd != null ? [forcedOdd] : pool);
-      _Card? odd;
-      var deeper = false;
-      // Why each player ahead of the odd player in drop order could not be
-      // it, for the director's review.
+      final met = unpaired > pool.length % 2;
+      // 29D1: an odd group has an odd player; any other player who leaves
+      // does so because the group, or one below, cannot be paired.
+      final isOdd = odd == null && pool.length.isOdd && unpaired == 1;
+      final order = isOdd && forcedOdd != null
+          ? [forcedOdd]
+          : _dropOrder(pool.where((c) => c != forcedOdd));
+      // Why each player ahead in drop order could not go, for the
+      // director's review.
       final passed = <_Card, String>{};
-      // 29D1a: the odd player must have an opponent in the next group;
-      // 29D2: failing that, in a lower one. Either way the rest of the
-      // field must still be pairable. 28N1b: below plus-two, an odd player
-      // who leaves the others free of team-mate games comes first.
-      final apart = belowPlusTwo && rules.section.avoidTeammates;
-      for (final (keepApart, tryDeeper) in [
-        if (apart) ...[(true, false), (true, true)],
-        (false, false),
-        (false, true),
-      ]) {
-        for (final c in ratedFirst) {
-          if (!pool.contains(c)) continue;
-          final rest = pool.where((x) => x != c).toList();
-          if (!matchable(rest, teamsBlocked: false)) {
-            passed[c] = 'leaves the rest of the group without a pairing';
-            continue;
-          }
-          if (keepApart && !matchable(rest)) {
-            passed[c] = 'leaves team-mates of the group to meet (28N1b)';
-            continue;
-          }
-          final reach = tryDeeper ? below : next!;
-          if (!reach.any((m) => legal(c, m, teamsBlocked: false))) {
-            passed[c] = tryDeeper
-                ? 'has no opponent left in any lower group'
-                : 'has already played everyone in the next group';
-            continue;
-          }
-          if (!matchable(
-            [c, ...below],
-            spare: below.length.isEven ? 1 : 0,
-            teamsBlocked: false,
-          )) {
-            passed[c] = 'cannot drop without leaving the lower groups unpaired';
-            continue;
-          }
-          odd = c;
-          deeper = tryDeeper;
+      _Card? drop;
+      for (final c in order) {
+        final then = near.leave(now, c, members);
+        if (then != null) {
+          drop = c;
+          now = then;
           break;
         }
-        if (odd != null) break;
+        passed[c] = !next!.any((m) => legal(c, m, teamsBlocked: false))
+            ? 'has already played everyone in the next group'
+            : 'would send other players further from their score groups${rules.section.avoidTeammates ? ' or leave team-mates to meet' : ''}';
       }
-      if (odd == null) {
-        throw _Failure('no odd player of the $label can be paired below');
+      if (drop == null) {
+        throw _Failure('no player of the $label can be paired below');
       }
-      if (forcedOdd == null) {
-        final ahead = ratedFirst.takeWhile((c) => c != odd).toList();
-        final further = deeper
-            ? ' ${odd.name} has no opponent in the next group and drops further (29D2).'
-            : '';
-        if (ahead.isEmpty) {
-          notes.add(
-            '${odd.name} (${_ratingText(odd)}) is the odd player of the $label: the lowest-rated ${odd.unrated ? 'player, as the group is unrated (29D1c)' : 'rated player (29D1a)'}.$further',
-          );
-        } else {
-          notes.add(
-            '${odd.name} (${_ratingText(odd)}) is the odd player of the $label, passing over ${ahead.map((c) => '${c.name} (${_ratingText(c)}), who ${passed[c]}').join('; ')}: ${odd.unrated ? 'no rated player of the group can drop' : 'the next lowest-rated player who can drop'} (29D1b).$further',
-          );
-        }
+      final apart = _unmatched(pool, legal) > pool.length % 2;
+      pool.remove(drop);
+      leftover.add(drop);
+      if (!isOdd) {
+        // Whether the group below, as it stands, makes team-mates meet.
+        final lower = [...leftover, ...next!];
+        final mates =
+            _unmatched(lower, legal) >
+            _unmatched(lower, (a, b) => legal(a, b, teamsBlocked: false));
+        notes.add(
+          met
+              ? '${drop.name} (${_ratingText(drop)}) drops from the $label: its members have already met or are restricted (27A1, 29D).'
+              : apart
+              ? '${drop.name} moves down from the $label so team-mates do not meet (28N1b).'
+              : !mates
+              ? '${drop.name} (${_ratingText(drop)}) drops from the $label so the groups below can be paired (29D2).'
+              : '${drop.name} moves down from the $label so team-mates in a lower group do not meet (28N1b).',
+        );
+        continue;
       }
-      pool.remove(odd);
-      leftover.add(odd);
-    }
-
-    // 28N1b, for the group below: when its team-mates could only meet each
-    // other, two players from here who can play them move down, the
-    // lowest-rated first, provided the rest of this group still pairs.
-    final lower = next;
-    if (belowPlusTwo && rules.section.avoidTeammates && lower != null) {
-      int short(List<_Card> extra, {bool together = false}) => _unmatched([
-        ...leftover,
-        ...extra,
-        ...lower,
-      ], (a, b) => legal(a, b, teamsBlocked: !together));
-      while (pool.length >= 2 &&
-          matchable(pool) &&
-          short(const []) >= short(const [], together: true) + 2) {
-        final now = short(const []);
-        _Card? first, second;
-        for (final c in _dropOrder(pool)) {
-          if (c == forcedOdd) continue;
-          if (first == null) {
-            final rest = pool.where((x) => x != c).toList();
-            if (short([c]) < now && matchable(rest, spare: 1)) first = c;
-          } else {
-            final rest = pool.where((x) => x != c && x != first).toList();
-            if (short([first, c]) < now - 1 && matchable(rest)) {
-              second = c;
-              break;
-            }
-          }
-        }
-        if (first == null || second == null) break;
-        for (final c in [first, second]) {
-          notes.add(
-            '${c.name} moves down from the $label so team-mates in the ${scoreText(lower.first.score)}-point group do not meet (28N1b).',
-          );
-          pool.remove(c);
-          leftover.add(c);
-        }
-      }
+      odd = drop;
+      if (forcedOdd != null) continue;
+      final further = next!.any((m) => legal(odd!, m, teamsBlocked: false))
+          ? ''
+          : ' ${odd.name} has no opponent in the next group and drops further (29D2).';
+      notes.add(
+        passed.isEmpty
+            ? '${odd.name} (${_ratingText(odd)}) is the odd player of the $label: the lowest-rated ${odd.unrated ? 'player, as the group is unrated (29D1c)' : 'rated player (29D1a)'}.$further'
+            : '${odd.name} (${_ratingText(odd)}) is the odd player of the $label, passing over ${passed.entries.map((e) => '${e.key.name} (${_ratingText(e.key)}), who ${e.value}').join('; ')}: ${odd.unrated ? 'no rated player of the group can drop' : 'the next lowest-rated player who can drop'} (29D1b).$further',
+      );
     }
 
     // 29J: unrateds on plus scores in this group may be paired together.
@@ -2013,6 +2064,8 @@ class _GroupContext {
       penalty,
       cost,
       notes,
+      now,
+      odd: odd,
       naturalOpponents: naturalOpponents,
     );
   }
@@ -2134,7 +2187,18 @@ class _GroupContext {
           }
         }
       }
-      if (best == null) break;
+      if (best == null) {
+        final turn = _threeBoardSwitch(group, teamsBlocked: teamsBlocked);
+        if (turn == null) break;
+        for (final move in turn) {
+          move.apply();
+          cost = cost > move.cost ? cost : move.cost;
+          notes.add(
+            move.describe('for colors, with a third board (29E5c, 29E6a)'),
+          );
+        }
+        continue;
+      }
       best.apply();
       cost = cost > best.cost ? cost : best.cost;
       notes.add(
@@ -2144,6 +2208,63 @@ class _GroupContext {
       );
     }
     return cost;
+  }
+
+  /// Above this many boards a group is not searched for switches that take
+  /// three boards.
+  static const _threeBoardLimit = 40;
+
+  /// Two switches that only together reduce the color conflicts, because
+  /// they pass a player on through a third board; null when there are none.
+  /// The limits of 29E5 apply to the two together, since they compare the
+  /// first pairing with the last (29E5 TD TIP).
+  List<_Move>? _threeBoardSwitch(
+    List<_Board> group, {
+    required bool teamsBlocked,
+  }) {
+    if (group.length < 3 || group.length > _threeBoardLimit) return null;
+    int rated(_Move m) => m.unratedInvolved ? 0 : m.cost;
+    List<_Move>? best;
+    var bestGain = 0, bestCost = 0;
+    for (var i = 0; i < group.length; i++) {
+      final conflict = _boardPenalty(group[i]);
+      if (conflict == 0) continue;
+      final limit = rules.limitFor(conflict >= 2 ? 2 : 1);
+      for (var j = 0; j < group.length; j++) {
+        if (j == i) continue;
+        for (final first in _moves(group, i, j)) {
+          if (rated(first) > limit) continue;
+          for (var k = 0; k < group.length; k++) {
+            if (k == i || k == j) continue;
+            final three = [group[i], group[j], group[k]];
+            final before = three.fold<int>(0, (s, b) => s + _boardPenalty(b));
+            if (before <= bestGain) continue;
+            first.apply();
+            for (final from in [i, j]) {
+              for (final second in _moves(group, from, k)) {
+                final cost = rated(first) + rated(second);
+                if (cost > limit) continue;
+                second.apply();
+                if (!three.any((b) => _illegal(b, teamsBlocked))) {
+                  final gain =
+                      before -
+                      three.fold<int>(0, (s, b) => s + _boardPenalty(b));
+                  if (gain > bestGain ||
+                      (gain > 0 && gain == bestGain && cost < bestCost)) {
+                    best = [first, second];
+                    bestGain = gain;
+                    bestCost = cost;
+                  }
+                }
+                second.undo();
+              }
+            }
+            first.undo();
+          }
+        }
+      }
+    }
+    return best;
   }
 
   bool _preferred(_Move m, int gain, _Move best, int bestGain) {
