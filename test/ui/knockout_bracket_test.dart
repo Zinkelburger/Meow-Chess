@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
@@ -8,6 +9,7 @@ import 'package:meow_chess/ui/results_view.dart';
 import 'package:meow_chess/ui/theme.dart';
 
 import '../support.dart';
+import 'workspace_host.dart';
 
 Future<void> mount(
   WidgetTester tester,
@@ -132,4 +134,43 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final width in [910.0, 1280.0]) {
+    testWidgets('a drawn match is settled in view at ${width.toInt()} wide, '
+        'and Undo takes it back', (tester) async {
+      final c = await drawnKnockouts(tester);
+      final s = c.event!.sections.first;
+      await mountWorkspace(tester, c, size: Size(width, 900));
+      await tester.tap(find.text('Pairings').first);
+      await tester.pumpAndSettle();
+      await pickTab(tester, s.id);
+      final board = s.rounds.last.games.first.board;
+      final who = find.byKey(ValueKey('advance-$board'));
+      final why = find.byKey(ValueKey('advance-reason-$board'));
+      await tester.ensureVisible(why);
+      await tester.pumpAndSettle();
+      // Both within the bracket's own frame, with nothing past its edge.
+      final frame = tester.getRect(bracket(s));
+      for (final f in [who, why]) {
+        final at = tester.getRect(f);
+        expect(at.left, greaterThanOrEqualTo(frame.left));
+        expect(at.right, lessThanOrEqualTo(frame.right));
+        expect(at.width, greaterThan(100));
+      }
+      await tester.enterText(why, 'Coin toss');
+      final before = c.event!.encode();
+      await tester.tap(who);
+      await tester.pumpAndSettle();
+      final name = c.event!.player(s.rounds.last.games.first.white).name;
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+      expect(c.event!.encode(), isNot(before));
+      expect(find.textContaining('Coin toss'), findsOneWidget);
+      await chord(tester, LogicalKeyboardKey.keyZ);
+      expect(who, findsOneWidget);
+      expect(find.textContaining('advances · '), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 }

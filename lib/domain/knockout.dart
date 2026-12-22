@@ -585,7 +585,7 @@ Round knockoutRound(Event event, Section section, int n, String Function() id) {
   if (bracket.tiebreak == KnockoutTiebreak.none) {
     final m = tied.first;
     throw TournamentException(
-      '${stage.name}, board ${m.board}: ${name(m.high)} and ${name(m.low)} drew the match. Choose who advances in the bracket.',
+      '${stage.name}, board ${m.board}: ${name(m.high)} and ${name(m.low)} drew the match. Choose who advances in the bracket under Crosstable, or have them play tie-break games: Drawn match in the section settings.',
     );
   }
   final games = <Game>[];

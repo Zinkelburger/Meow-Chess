@@ -7,11 +7,12 @@ import '../../domain/knockout.dart';
 import '../../domain/model.dart';
 import '../dialogs.dart' show showFailure;
 import '../select.dart';
+import '../workspace_status.dart' show showUndoNotice;
 
 /// A knockout section's standings: the bracket as a ruled table, one row
 /// per match per stage, with the placings underneath. A drawn match in a
 /// section with no tie-break games offers an inline "Advance…" choice that
-/// applies at once (undo is in the toolbar).
+/// applies at once, with its reason, and shows Undo.
 class KnockoutBracketView extends StatefulWidget {
   const KnockoutBracketView({
     required this.controller,
@@ -44,6 +45,11 @@ class _KnockoutBracketViewState extends State<KnockoutBracketView> {
         board,
         playerId,
         reason: reasons[board]?.text ?? '',
+      );
+      showUndoNotice(
+        context,
+        widget.controller,
+        '${widget.controller.event!.player(playerId).name} advances from board $board',
       );
     } catch (error) {
       showFailure(context, error);
@@ -83,7 +89,7 @@ class _KnockoutBracketViewState extends State<KnockoutBracketView> {
       Text(value, maxLines: 2, overflow: TextOverflow.ellipsis, style: style),
     );
 
-    Widget outcome(KnockoutMatch m) {
+    Widget outcome(KnockoutMatch m, {required bool narrow}) {
       switch (m.status) {
         case KnockoutMatchStatus.bye:
           return Text(
@@ -109,34 +115,38 @@ class _KnockoutBracketViewState extends State<KnockoutBracketView> {
             m.board,
             TextEditingController.new,
           );
-          return Row(
-            children: [
-              Expanded(
-                child: PlainSelect<String>(
-                  key: ValueKey('advance-${m.board}'),
-                  value: '',
-                  hint: 'Advance…',
-                  dense: true,
-                  options: [
-                    SelectOption(m.high!, name(m.high)),
-                    SelectOption(m.low!, name(m.low)),
-                  ],
-                  onChanged: (id) => advance(m.board, id),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  key: ValueKey('advance-reason-${m.board}'),
-                  controller: reason,
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    hintText: 'Reason (coin toss, higher seed…)',
-                  ),
-                ),
-              ),
-            ],
+          // The reason comes first: choosing the player applies both.
+          final why = TextField(
+            key: ValueKey('advance-reason-${m.board}'),
+            controller: reason,
+            decoration: const InputDecoration(
+              isDense: true,
+              hintText: 'Reason (coin toss, higher seed…)',
+            ),
           );
+          final who = PlainSelect<String>(
+            key: ValueKey('advance-${m.board}'),
+            value: '',
+            hint: 'Advance…',
+            dense: true,
+            options: [
+              SelectOption(m.high!, name(m.high)),
+              SelectOption(m.low!, name(m.low)),
+            ],
+            onChanged: (id) => advance(m.board, id),
+          );
+          return narrow
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [why, const SizedBox(height: 4), who],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: why),
+                    const SizedBox(width: 8),
+                    Expanded(child: who),
+                  ],
+                );
       }
     }
 
@@ -157,52 +167,63 @@ class _KnockoutBracketViewState extends State<KnockoutBracketView> {
       color: colors.onSurfaceVariant,
     );
     // Each row's last column fills what is left, so the bracket needs a
-    // bounded width inside its own horizontal scroll: the space it is given,
-    // and never less than 900.
+    // bounded width inside its own horizontal scroll. The other columns give
+    // way first: the last is where a drawn match is settled, and it must not
+    // hide past the edge.
     return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: constraints.hasBoundedWidth
-              ? math.max(900.0, constraints.maxWidth)
-              : 900.0,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              row([
-                text(120, 'Stage', headerStyle),
-                text(60, 'Board', headerStyle),
-                text(260, 'Match', headerStyle),
-                text(150, 'Games', headerStyle),
-                Expanded(child: Text('Advances', style: headerStyle)),
-              ]),
-              for (final stage in bracket.stages)
-                for (final m in stage.matches)
-                  KeyedSubtree(
-                    key: ValueKey('match-${stage.number}-${m.index}'),
-                    child: row([
-                      text(120, m.index == 0 ? stage.name : ''),
-                      text(60, m.board == 0 ? '' : '${m.board}', muted),
-                      text(
-                        260,
-                        '${seeded(m.high, m.highSeed)} – ${seeded(m.low, m.lowSeed)}',
-                      ),
-                      text(150, knockoutMatchScore(m)),
-                      Expanded(child: outcome(m)),
-                    ]),
+      builder: (context, constraints) {
+        final room = constraints.hasBoundedWidth ? constraints.maxWidth : 900.0;
+        final narrow = room < 900;
+        final width = math.max(560.0, room);
+        final (stageWidth, boardWidth, matchWidth, gamesWidth) = narrow
+            ? (88.0, 56.0, width * 0.26, 88.0)
+            : (120.0, 60.0, 260.0, 150.0);
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: width,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                row([
+                  text(stageWidth, 'Stage', headerStyle),
+                  text(boardWidth, 'Board', headerStyle),
+                  text(matchWidth, 'Match', headerStyle),
+                  text(gamesWidth, 'Games', headerStyle),
+                  Expanded(child: Text('Advances', style: headerStyle)),
+                ]),
+                for (final stage in bracket.stages)
+                  for (final m in stage.matches)
+                    KeyedSubtree(
+                      key: ValueKey('match-${stage.number}-${m.index}'),
+                      child: row([
+                        text(stageWidth, m.index == 0 ? stage.name : ''),
+                        text(
+                          boardWidth,
+                          m.board == 0 ? '' : '${m.board}',
+                          muted,
+                        ),
+                        text(
+                          matchWidth,
+                          '${seeded(m.high, m.highSeed)} – ${seeded(m.low, m.lowSeed)}',
+                        ),
+                        text(gamesWidth, knockoutMatchScore(m)),
+                        Expanded(child: outcome(m, narrow: narrow)),
+                      ]),
+                    ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  child: Text(
+                    key: const ValueKey('knockout-placings'),
+                    'Placings: ${knockoutPlacings(e, s).map((p) => '${name(p.$1)} – ${p.$2}').join('; ')}',
+                    style: muted,
                   ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Text(
-                  key: const ValueKey('knockout-placings'),
-                  'Placings: ${knockoutPlacings(e, s).map((p) => '${name(p.$1)} – ${p.$2}').join('; ')}',
-                  style: muted,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
