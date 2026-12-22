@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'knockout.dart';
 import 'ladder.dart';
 import 'fide.dart';
+import 'fixed_schedule.dart' show crenshawTable;
 import 'model.dart';
 import 'team_standings.dart' show TeamScoring;
 import 'tiebreaks.dart';
@@ -246,6 +247,156 @@ String _short(String text) {
       : '“$line”';
 }
 
+/// Whether a record differs in a stored value nobody describes: every key of
+/// [before] and [after] but the [told] ones. A field added to the file later
+/// is then noticed in each record that has it, even beside changes that do
+/// have a description.
+bool _otherwiseChanged(Json before, Json after, Set<String> told) =>
+    {...before.keys, ...after.keys}
+        .difference(told)
+        .any((key) => jsonEncode(before[key]) != jsonEncode(after[key]));
+
+/// Stored event values [describeChanges] has words for, and those that only
+/// record the file's own state.
+const _toldEvent = {
+  'id',
+  'revision',
+  'backupFolder',
+  'lastBackupRevision',
+  'name',
+  'date',
+  'endDate',
+  'city',
+  'state',
+  'zip',
+  'level',
+  'timeControl',
+  'venue',
+  'tdId',
+  'assistantTdId',
+  'otherTdIds',
+  'affiliateId',
+  'notes',
+  'submission',
+  'policy',
+  'practice',
+  'useTiebreaks',
+  'tiebreaks',
+  'fideTiebreaks',
+  'fide',
+  'rosterSource',
+  'playUpLimit',
+  'online',
+  'rulings',
+  'colorToss',
+  'players',
+  'sections',
+  'transitions',
+};
+const _toldPlayer = {
+  'id',
+  'personId',
+  'name',
+  'memberId',
+  'rating',
+  'checkedIn',
+  'withdrawn',
+  'club',
+  'team',
+  'avoid',
+  'notes',
+  'registrationNote',
+  'noteHandled',
+  'source',
+  'house',
+  'byes',
+  'state',
+  'reportName',
+  'ratingEvidence',
+  'membershipEvidence',
+  'pairingRating',
+  'prizeRating',
+  'ratingNote',
+  'foreignRating',
+  'foreignFederation',
+  'fixedBoard',
+  'reentryOf',
+  'irrevocableByes',
+  'computer',
+  'fideId',
+  'fideStandard',
+  'fideRapid',
+  'fideBlitz',
+  'title',
+  'federation',
+  'birthDate',
+  'sex',
+  'fideEvidence',
+};
+const _toldSection = {
+  'id',
+  'name',
+  'players',
+  'format',
+  'plannedRounds',
+  'boardStart',
+  'doubleGames',
+  'rounds',
+  'ratingCeiling',
+  'ratingFloor',
+  'rangeExceptions',
+  'timeControl',
+  'sideGames',
+  'quadPairings',
+  'accelerated',
+  'avoidTeammates',
+  'variations',
+  'byeRules',
+  'prizes',
+  'rrTable',
+  'doubleCycle',
+  'homeTeam',
+  'holland',
+  'bracket',
+  'partners',
+  'unrated',
+  'fideRated',
+  'fideRanking',
+  'pabPoints',
+  'roundsUnset',
+  // Fixed by posting round 1, and freed by taking it back.
+  'fideOrder',
+  'bakuLast',
+};
+const _toldRound = {
+  'number',
+  'games',
+  'byes',
+  'postedAt',
+  'startedAt',
+  'policy',
+  'note',
+  // These follow the pairings, whose own changes are listed.
+  'revision',
+  'explanations',
+};
+const _toldGame = {
+  'id',
+  'white',
+  'black',
+  'board',
+  'leg',
+  'outcome',
+  'note',
+  'pairingAssumption',
+  'pairingReason',
+  'adjudicated',
+  'prizeOutcome',
+  'whitePartner',
+  'blackPartner',
+  'shortGame',
+};
+
 /// Plain-language list of what differs from [before] to [after], for
 /// reviewing a history step or what a restore would change.
 List<String> describeChanges(
@@ -330,6 +481,26 @@ List<String> describeChanges(
           ? 'Logged ${added == 1 ? 'a' : '$added'} ${after.rulings.last['kind'] ?? 'ruling'}${added == 1 ? '' : 's'}: ${_short('${after.rulings.last['text'] ?? ''}')}'
           : 'Removed ${-added == 1 ? 'a log entry' : '${-added} log entries'}',
     );
+  } else if (jsonEncode(before.rulings) != jsonEncode(after.rulings)) {
+    out.add('Rulings log edited');
+  }
+  // Pairing round 1 records the toss it used; that is part of the pairing.
+  final firstPaired = after.sections.any(
+    (s) =>
+        s.rounds.isNotEmpty &&
+        before.sections.any((o) => o.id == s.id && o.rounds.isEmpty),
+  );
+  if (before.colorToss != after.colorToss && !firstPaired) {
+    out.add(switch (after.colorToss) {
+      ColorToss.none => 'Coin toss cleared',
+      ColorToss.higherWhite =>
+        'Coin toss: the higher-rated player on board 1 has White',
+      ColorToss.higherBlack =>
+        'Coin toss: the higher-rated player on board 1 has Black',
+    });
+  }
+  if (_otherwiseChanged(a, b, _toldEvent)) {
+    out.add('Other event details changed');
   }
 
   final oldPlayers = {for (final p in before.players) p.id: p};
@@ -419,6 +590,18 @@ List<String> describeChanges(
           p.byes[r] == null
               ? 'round $r bye cancelled'
               : 'round $r bye (${scoreText(p.byes[r]!)} pt)',
+      if (o.fixedBoard != p.fixedBoard)
+        p.fixedBoard == 0
+            ? 'fixed board removed'
+            : 'fixed at board ${p.fixedBoard}',
+      if (o.reentryOf != p.reentryOf)
+        p.reentryOf.isEmpty
+            ? 'no longer a re-entry'
+            : 're-entry of ${name(p.reentryOf)}',
+      if (jsonEncode(o.fideEvidence) != jsonEncode(p.fideEvidence))
+        'FIDE rating evidence changed',
+      if (_otherwiseChanged(o.toJson(), p.toJson(), _toldPlayer))
+        'other details changed',
     ];
     if (edits.isNotEmpty) out.add('${p.name}: ${edits.join(', ')}');
   }
@@ -441,6 +624,8 @@ List<String> describeChanges(
         'format ${value(_format(o.format), _format(s.format))}',
       if (o.roundsUnset && !s.roundsUnset)
         'rounds set to ${s.plannedRounds}'
+      else if (!o.roundsUnset && s.roundsUnset)
+        'number of rounds not set'
       else if (o.plannedRounds != s.plannedRounds)
         'rounds ${value(o.plannedRounds, s.plannedRounds)}',
       if (o.boardStart != s.boardStart)
@@ -486,14 +671,45 @@ List<String> describeChanges(
         s.partners.isEmpty
             ? 'partnerships cleared'
             : 'partnerships ${_list(s.partners.map((p) => p.map(name).join(' / ')))}',
+      if (o.accelerated != s.accelerated)
+        switch (s.accelerated) {
+          Acceleration.none => 'accelerated pairings off',
+          Acceleration.addedScore => 'accelerated pairings: added score',
+          Acceleration.adjustedRating =>
+            'accelerated pairings: adjusted rating',
+          Acceleration.sixths => 'accelerated pairings: sixths',
+          Acceleration.baku => 'accelerated pairings: Baku',
+        },
+      if (o.avoidTeammates != s.avoidTeammates)
+        s.avoidTeammates ? 'team-mates kept apart' : 'team-mates may be paired',
+      for (final v in s.variations.difference(o.variations))
+        'pairing variation on: ${v.label}',
+      for (final v in o.variations.difference(s.variations))
+        'pairing variation off: ${v.label}',
+      if (o.rrTable != s.rrTable)
+        'round-robin table: ${s.rrTable == crenshawTable ? 'Crenshaw-Berger' : 'circle method'}',
+      if (o.doubleCycle != s.doubleCycle)
+        s.doubleCycle
+            ? 'double round robin in two cycles'
+            : 'second cycle removed',
+      if (o.homeTeam != s.homeTeam)
+        'home team ${value(_short(o.homeTeam), _short(s.homeTeam))}',
+      if (jsonEncode(o.holland.toJson()) != jsonEncode(s.holland.toJson()))
+        'Holland stage changed',
+      if (_otherwiseChanged(o.toJson(), s.toJson(), _toldSection))
+        'other settings changed',
     ];
     if (settings.isNotEmpty) out.add('$label: ${settings.join(', ')}');
     final joined = s.players.where((id) => !o.players.contains(id));
     final left = o.players.where((id) => !s.players.contains(id));
     if (joined.isNotEmpty) out.add('$label: added ${_list(joined.map(name))}');
     if (left.isNotEmpty) out.add('$label: removed ${_list(left.map(name))}');
+    // Round 1 numbers the section by rating as it is posted; taking it back
+    // undoes that, and neither is a change of its own.
+    final numbering = o.rounds.isEmpty != s.rounds.isEmpty;
     if (joined.isEmpty &&
         left.isEmpty &&
+        !numbering &&
         jsonEncode(o.players) != jsonEncode(s.players)) {
       out.add(
         s.format == Format.ladder
@@ -527,6 +743,9 @@ List<String> describeChanges(
       if (old.postedAt != r.postedAt) out.add('$prefix posting time changed');
       if (old.policy != r.policy) out.add('$prefix pairing policy changed');
       if (old.note != r.note) out.add('$prefix note ${_short(r.note)}');
+      if (_otherwiseChanged(old.toJson(), r.toJson(), _toldRound)) {
+        out.add('$prefix other details changed');
+      }
       final oldGames = {for (final g in old.games) g.id: g};
       final gameIds = r.games.map((g) => g.id).toSet();
       var repaired = 0;
@@ -568,6 +787,31 @@ List<String> describeChanges(
         if (x.note != g.note) {
           out.add('$prefix board ${g.board} note ${_short(g.note)}');
         }
+        if (x.prizeOutcome != g.prizeOutcome) {
+          out.add(
+            '$prefix board ${g.board}: result for prizes '
+            '${value(x.prizeOutcome?.label ?? 'as played', g.prizeOutcome?.label ?? 'as played')}',
+          );
+        }
+        if (x.adjudicated != g.adjudicated) {
+          out.add(
+            '$prefix board ${g.board}: '
+            '${g.adjudicated ? 'marked adjudicated' : 'adjudicated mark removed'}',
+          );
+        }
+        if (x.shortGame != g.shortGame) {
+          out.add(
+            '$prefix board ${g.board}: '
+            '${g.shortGame ? 'marked as not rated by FIDE' : 'rated by FIDE again'}',
+          );
+        }
+        if (x.whitePartner != g.whitePartner ||
+            x.blackPartner != g.blackPartner) {
+          out.add('$prefix board ${g.board}: partners changed');
+        }
+        if (_otherwiseChanged(x.toJson(), g.toJson(), _toldGame)) {
+          out.add('$prefix board ${g.board}: other details changed');
+        }
       }
       repaired += old.games.where((g) => !gameIds.contains(g.id)).length;
       if (repaired > 0) out.add('$prefix pairings edited');
@@ -607,8 +851,8 @@ List<String> describeChanges(
           after.sections.map((s) => s.id).join('|')) {
     out.add('Section order changed');
   }
-  // A future persisted field must never make a restore look unchanged merely
-  // because it has not yet acquired a specialized description above. Where
+  // Values that normally follow a change listed above, such as a round's
+  // explanations, still say something when they are all that differs. Where
   // backups go is not part of the tournament, and no history move changes it.
   if (out.isEmpty && tournamentContent(before) != tournamentContent(after)) {
     out.add('Other event details changed');
