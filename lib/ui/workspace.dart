@@ -893,7 +893,16 @@ class _WorkspaceState extends State<Workspace> {
                                           return Stack(
                                             fit: StackFit.expand,
                                             children: [
-                                              content,
+                                              // Tab takes the page as one stop
+                                              // between the section tabs and
+                                              // the status bar. Sorted with
+                                              // them, what it had scrolled
+                                              // past the top came before the
+                                              // toolbar, which Tab then never
+                                              // reached.
+                                              FocusTraversalGroup(
+                                                child: content,
+                                              ),
                                               // In the column kept free for
                                               // docked panels, so the notes
                                               // never push the page down,

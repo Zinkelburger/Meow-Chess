@@ -136,12 +136,16 @@ class _PairingsLayout extends StatelessWidget {
             children: [
               ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: layout.maxHeight * 0.6),
-                child: SingleChildScrollView(
-                  child: Column(
-                    children: [
-                      sharedRow(crossHeading, boardHeading),
-                      sharedRow(toolbar, boardToolbar),
-                    ],
+                // Each part that scrolls on its own keeps its place in Tab's
+                // way through the page, however far it has scrolled.
+                child: FocusTraversalGroup(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        sharedRow(crossHeading, boardHeading),
+                        sharedRow(toolbar, boardToolbar),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -149,19 +153,24 @@ class _PairingsLayout extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(width: paneWidth, child: table),
+                    SizedBox(
+                      width: paneWidth,
+                      child: FocusTraversalGroup(child: table),
+                    ),
                     divider,
                     SizedBox(
                       width: paneWidth,
-                      child: notices.isEmpty
-                          ? boardTable
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                ...notices,
-                                Expanded(child: boardTable),
-                              ],
-                            ),
+                      child: FocusTraversalGroup(
+                        child: notices.isEmpty
+                            ? boardTable
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ...notices,
+                                  Expanded(child: boardTable),
+                                ],
+                              ),
+                      ),
                     ),
                   ],
                 ),

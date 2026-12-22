@@ -100,14 +100,18 @@ class SectionTabs extends StatelessWidget {
               child: Scrollbar(
                 controller: scroll,
                 thumbVisibility: true,
-                child: SingleChildScrollView(
-                  controller: scroll,
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final s in e.sections)
-                        _sectionLink(colors, s.name, s.id, progress(s)),
-                    ],
+                // The tabs scroll as Tab reaches them; in a group of their
+                // own the buttons beside them still come after the last.
+                child: FocusTraversalGroup(
+                  child: SingleChildScrollView(
+                    controller: scroll,
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final s in e.sections)
+                          _sectionLink(colors, s.name, s.id, progress(s)),
+                      ],
+                    ),
                   ),
                 ),
               ),
