@@ -1087,7 +1087,10 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
     final full = divide(contenders, total, (e) => groupOf[e.id]!.best(prizes));
 
     // 32B3: a sub-group takes only prizes the others are ineligible for
-    // when every one of them does at least as well and someone does better.
+    // when that gives each of them at least an equal share of the pool, and
+    // someone more. (The cap on the others' shares comes after: it must not
+    // make the pool look better than the class prize to those it tops up.)
+    final equal = total ~/ contenders.length;
     // Such a sub-group is made of whole groups, and it is exactly the
     // groups that can win the prizes it takes, so the candidates are the
     // unions of "who can win this prize" over the prizes.
@@ -1141,17 +1144,14 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
         final sub = bestPool(part, restricted);
         final subTotal = sub.fold(0, (sum, c) => sum + c.cents);
         // Everyone at least level and someone ahead needs more money than
-        // the sub-group's shares of the whole pool.
-        if (subTotal <= g.fold(0, (sum, e) => sum + full[e.id]!)) continue;
+        // equal shares of the whole pool.
+        if (subTotal * contenders.length <= total * g.length) continue;
         final split = divide(
           g,
           subTotal,
           (e) => groupOf[e.id]!.best(restricted),
         );
-        if (!g.every((e) => split[e.id]! >= full[e.id]!) ||
-            !g.any((e) => split[e.id]! > full[e.id]!)) {
-          continue;
-        }
+        if (!g.every((e) => split[e.id]! >= equal)) continue;
         final low = g.fold(
           1 << 30,
           (m, e) => split[e.id]! < m ? split[e.id]! : m,
@@ -1204,7 +1204,6 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
       );
       // The rulebook caps a share but does not say where the rest goes, so
       // the director is told what was done with it.
-      final equal = total ~/ contenders.length;
       final held = contenders
           .where(
             (e) =>

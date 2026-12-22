@@ -238,20 +238,20 @@ SwissProposal pairSwiss(
       (null, ''),
   ];
   // Level 0 allows no repeat game. Each later level lets a pair meet once
-  // more than the level before, on as few boards as possible (27A1); the
-  // bye candidate that needs the fewest such boards is tried first.
+  // more than the level before. Repeats are on as few boards as possible
+  // (27A1); the bye candidate that needs the fewest is tried first.
   for (var level = 0; level <= 3; level++) {
     final options = <(_Card?, String, _Rematches)>[];
     for (final (bye, reason) in tries) {
       final rest = playing.where((c) => c != bye).toList();
       final plan = level == 0
-          ? const _Rematches([])
+          ? const _Rematches([], 0)
           : _rematches(rules, rest, level);
       if (plan != null) options.add((bye, reason, plan));
     }
     final order = [for (var i = 0; i < options.length; i++) i]
       ..sort((x, y) {
-        final c = options[x].$3.count.compareTo(options[y].$3.count);
+        final c = options[x].$3.cost.compareTo(options[y].$3.cost);
         return c != 0 ? c : x.compareTo(y);
       });
     for (final (bye, reason, plan) in order.map((i) => options[i])) {
@@ -263,12 +263,7 @@ SwissProposal pairSwiss(
           .toList();
       final attempt = <String>[];
       try {
-        final boards = _pairRest(
-          rules,
-          rest,
-          plan.all ? level : (level == 0 ? 0 : level - 1),
-          attempt,
-        );
+        final boards = _pairRest(rules, rest, 0, attempt);
         for (final (a, b) in plan.pairs) {
           _insertByRank(boards, _Board(a, b));
         }
@@ -312,81 +307,102 @@ SwissProposal pairSwiss(
 
 /// 27A1: the repeat games a round cannot avoid.
 class _Rematches {
-  const _Rematches(this.pairs) : all = false;
-  const _Rematches.unrestricted() : pairs = const [], all = true;
+  const _Rematches(this.pairs, this.cost);
 
   /// The pairs that play each other again; everyone else meets a new
   /// opponent.
   final List<(_Card, _Card)> pairs;
 
-  /// The fewest repeats could not be worked out pair by pair (a request or
-  /// an earlier repeat stands in the way), so any pair may meet again.
-  final bool all;
-  int get count => all ? 1 << 20 : pairs.length;
+  /// Compares one bye candidate with another: the fewest boards that repeat
+  /// a second time, then the fewest that repeat at all.
+  final int cost;
 }
 
-/// The fewest pairs of [field] that must meet once more than [level] - 1
-/// times for the field to be paired at all, or null when even that many
-/// meetings pair nobody. Repeats go to the players lowest in the standings,
-/// and between equally low players to the closest scores.
+/// The fewest pairs of [field] that must play each other again for everyone
+/// to be paired, no pair more than [level] times again, or null when that
+/// pairs nobody. A third meeting is worse than any number of second ones.
+/// Repeats go to the players lowest in the standings, and between equally
+/// low players to the closest scores.
 _Rematches? _rematches(_Rules rules, List<_Card> field, int level) {
   final sorted = [...field]..sort(_byRank);
-  final now = _GroupContext(rules, level, sorted, const []);
-  final before = _GroupContext(rules, level - 1, sorted, const []);
-  bool any(_Card a, _Card b) => now.legal(a, b, teamsBlocked: false);
-  bool fresh(_Card a, _Card b) => before.legal(a, b, teamsBlocked: false);
-  if (_unmatched(sorted, any) > 0) return null;
-  var missing = _unmatched(sorted, fresh);
-  final pairs = <(_Card, _Card)>[];
-  if (missing == 0) return _Rematches(pairs);
-  var left = sorted;
-  if (sorted.length <= _rematchSearchLimit) {
-    // Every pair that could meet again, the lowest in the standings first.
-    final candidates = <(int, int)>[
-      for (var i = 0; i < sorted.length; i++)
-        for (var j = i + 1; j < sorted.length; j++)
-          if (any(sorted[i], sorted[j]) && !fresh(sorted[i], sorted[j])) (i, j),
-    ];
-    candidates.sort((x, y) {
-      final ax = sorted[x.$1], bx = sorted[x.$2];
-      final ay = sorted[y.$1], by = sorted[y.$2];
-      for (final c in [
-        ax.score.compareTo(ay.score),
-        (ax.score - bx.score).compareTo(ay.score - by.score),
-        y.$1.compareTo(x.$1),
-        y.$2.compareTo(x.$2),
-      ]) {
-        if (c != 0) return c;
-      }
-      return 0;
-    });
-    for (final (i, j) in candidates) {
-      if (missing == 0) break;
-      final a = sorted[i], b = sorted[j];
-      if (!left.contains(a) || !left.contains(b)) continue;
-      // A repeat is worth making only when it leaves two fewer players
-      // without a new opponent.
-      final rest = left.where((c) => c != a && c != b).toList();
-      if (_unmatched(rest, fresh) != missing - 2) continue;
-      pairs.add((a, b));
-      left = rest;
-      missing -= 2;
+  final boards = sorted.length ~/ 2;
+  // In a large field the highest-ranked take the new opponents, by a small
+  // cost that never adds up to one repeat.
+  final large = sorted.length > _rematchSearchLimit;
+  final whole = large ? 2 * sorted.length * (boards + 1) : 1;
+  int? cost(int i, int j) {
+    final a = sorted[i], b = sorted[j];
+    if (!_mayMeet(a, b, level)) return null;
+    var c = a.meetings[b.id] ?? 0;
+    if (c == 0) return 0;
+    var weight = whole;
+    for (; c > 1; c--) {
+      weight *= boards + 1;
     }
-  } else {
-    // A large field: the highest-ranked players take the new opponents,
-    // and those left over meet again, nearest in rank first.
-    final match = _maximumMatching(_adjacency(sorted, fresh));
-    final over = [
-      for (final (i, c) in sorted.indexed)
-        if (match[i] == -1) c,
-    ];
-    final again = _guidedPairing(over, any, (a, left) => left.skip(1).toList());
-    if (again != null) {
-      pairs.addAll(again);
-      missing = 0;
-    }
+    return weight + (large ? 2 * sorted.length - i - j : 0);
   }
-  return missing > 0 ? const _Rematches.unrestricted() : _Rematches(pairs);
+
+  ({int total, List<(int, int)> repeats, bool Function(int, int) usable})?
+  solve(List<int> of) {
+    final best = leastCostPairing(of.length, (i, j) => cost(of[i], of[j]));
+    if (best == null) return null;
+    final at = {for (final (k, i) in of.indexed) i: k};
+    var total = 0;
+    final repeats = <(int, int)>[];
+    for (final (k, l) in best.partner.indexed) {
+      if (k > l) continue;
+      final c = cost(of[k], of[l])!;
+      total += c;
+      if (c > 0) repeats.add((of[k], of[l]));
+    }
+    return (
+      total: total,
+      repeats: repeats,
+      usable: (i, j) => best.usable[at[i]!][at[j]!],
+    );
+  }
+
+  var left = [for (var i = 0; i < sorted.length; i++) i];
+  var now = solve(left);
+  if (now == null) return null;
+  final fewest = now.total;
+  _Rematches result(Iterable<(int, int)> pairs) => _Rematches([
+    for (final (i, j) in pairs) (sorted[i], sorted[j]),
+  ], fewest ~/ whole);
+  if (large || fewest == 0) return result(now.repeats);
+
+  // Every pair that could meet again, the lowest in the standings first.
+  final candidates = <(int, int)>[
+    for (var i = 0; i < sorted.length; i++)
+      for (var j = i + 1; j < sorted.length; j++)
+        if ((cost(i, j) ?? 0) > 0) (i, j),
+  ];
+  candidates.sort((x, y) {
+    final ax = sorted[x.$1], bx = sorted[x.$2];
+    final ay = sorted[y.$1], by = sorted[y.$2];
+    for (final c in [
+      ax.score.compareTo(ay.score),
+      (ax.score - bx.score).compareTo(ay.score - by.score),
+      y.$1.compareTo(x.$1),
+      y.$2.compareTo(x.$2),
+    ]) {
+      if (c != 0) return c;
+    }
+    return 0;
+  });
+  final pairs = <(int, int)>[];
+  for (final (i, j) in candidates) {
+    if (now!.total == 0) break;
+    if (!left.contains(i) || !left.contains(j) || !now.usable(i, j)) continue;
+    // A repeat is made only when the rest then need no more than before.
+    final rest = left.where((k) => k != i && k != j).toList();
+    final then = solve(rest);
+    if (then == null || then.total + cost(i, j)! != now.total) continue;
+    pairs.add((i, j));
+    left = rest;
+    now = then;
+  }
+  return result(pairs);
 }
 
 /// Above this many players the repeat games are chosen without comparing

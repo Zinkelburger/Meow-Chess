@@ -285,4 +285,101 @@ void main() {
     expect(compared, greaterThan(900));
     expect(forced, greaterThan(60));
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('27A1: no legal pairing of a small field repeats fewer games', () {
+    var compared = 0;
+    for (var seed = 0; seed < 300; seed++) {
+      final rng = Random(seed);
+      final n = 4 + 2 * rng.nextInt(3);
+      final avoid = <String, Set<String>>{};
+      if (rng.nextBool()) {
+        avoid['p${rng.nextInt(n)}'] = {'p${rng.nextInt(n)}'};
+      }
+      var e = Event(
+        id: 'r$seed',
+        name: 'Repeats',
+        date: '2026-12-21',
+        players: [
+          for (var i = 0; i < n; i++)
+            Player(
+              id: 'p$i',
+              name: 'P$i',
+              rating: 1900 - 40 * i,
+              memberId: '1000000$i',
+              avoid: {...?avoid['p$i']}..remove('p$i'),
+            ),
+        ],
+        sections: [
+          Section(
+            id: 's',
+            name: 'Open',
+            players: [for (var i = 0; i < n; i++) 'p$i'],
+            plannedRounds: n + 3,
+          ),
+        ],
+      );
+      final next = ids('r$seed-');
+      final met = <String, int>{};
+      String key(String a, String b) => ([a, b]..sort()).join('/');
+      // Third meetings first, then second ones.
+      List<int> repeats(Iterable<(String, String)> games) {
+        final again = [for (final (a, b) in games) met[key(a, b)] ?? 0];
+        return [
+          for (final m in [3, 2]) again.where((x) => x == m).length,
+          again.where((x) => x == 1).length,
+        ];
+      }
+
+      for (var r = 1; r <= n + 3; r++) {
+        final Round round;
+        try {
+          round = proposeRound(e, e.sections.single, next);
+        } on TournamentException {
+          break; // The requests leave no pairing at all.
+        }
+        final games = [for (final g in round.games) (g.white, g.black)];
+        final mine = repeats(games);
+        if (mine.any((x) => x > 0)) {
+          final field = [
+            for (final (a, b) in games) ...[a, b],
+          ];
+          bool ok(String a, String b) =>
+              !e.player(a).avoid.contains(b) && !e.player(b).avoid.contains(a);
+          for (final other in everyPairing(field, ok)) {
+            expect(
+              compare(mine, repeats(other)),
+              lessThanOrEqualTo(0),
+              reason: 'seed $seed round $r: $games against $other, met $met',
+            );
+          }
+          compared++;
+        }
+        for (final (a, b) in games) {
+          met.update(key(a, b), (x) => x + 1, ifAbsent: () => 1);
+        }
+        e = e.copy(
+          sections: [
+            e.sections.single.copy(
+              rounds: [
+                ...e.sections.single.rounds,
+                round.copy(
+                  games: [
+                    for (final g in round.games)
+                      g.copy(
+                        outcome: const [
+                          Outcome.whiteWin,
+                          Outcome.blackWin,
+                          Outcome.draw,
+                        ][rng.nextInt(3)],
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+      }
+    }
+    expect(compared, greaterThan(300));
+  });
 }

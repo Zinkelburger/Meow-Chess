@@ -784,6 +784,8 @@ class TournamentTools {
       ?c.openNotice,
       ?c.backupWarning,
     ];
+    // Said once, as the app says it until it is dismissed.
+    if (c.openNotice != null) c.dismissOpenNotice();
     return warnings.isEmpty ? reply : {...reply, 'warning': warnings.join(' ')};
   }
 

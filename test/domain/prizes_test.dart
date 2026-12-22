@@ -257,9 +257,10 @@ void main() {
       expect(cash(run(e)), {'h': 300, 'c': 20});
     });
 
-    test('32B3: a capped share says where the rest of the pool went', () {
+    test('32B3: dividing a class prize is weighed against an equal share', () {
       // 3rd, 4th, the class prize and the under prize make 440, 110 each.
-      // The two outside the class are held to 90, so the class pair has 130.
+      // The class pair do better from the class prize alone, 125 each, and
+      // the other two divide 3rd and 4th. The under prize passes down.
       final e = fixture(
         [
           ('0', 2000, 12),
@@ -268,6 +269,7 @@ void main() {
           ('2', 1650, 8),
           ('3', 1640, 8),
           ('4', 1400, 8),
+          ('5', 1600, 6),
         ],
         [
           place(1, 390),
@@ -278,18 +280,35 @@ void main() {
           under('u', 1700, 30),
         ],
       );
-      final a = run(e);
-      expect(cash(a), {
+      expect(cash(run(e)), {
         '0': 390,
         '9': 150,
-        '1': 130,
-        '2': 90,
-        '3': 90,
-        '4': 130,
+        '1': 125,
+        '4': 125,
+        '2': 80,
+        '3': 80,
+        '5': 30,
       });
+    });
+
+    test('32B3: a capped share says where the rest of the pool went', () {
+      // 100 for the class and three of 25 make 175, 43.75 each, which is
+      // more than the class three would have from the 100. The fourth can
+      // win 25 at most, so the others have 50 each.
+      final e = fixture(
+        [('1', 1430, 8), ('2', 1420, 8), ('3', 1410, 8), ('4', 1900, 8)],
+        [
+          place(1, 25),
+          place(2, 25),
+          place(3, 25),
+          classPrize('c', 1300, 1499, 100),
+        ],
+      );
+      final a = run(e);
+      expect(cash(a), {'1': 50, '2': 50, '3': 50, '4': 25});
       expect(
         a.explanations.where((x) => x.contains('An equal split')).single,
-        allOf(contains(r'$110'), contains('Player 2, Player 3')),
+        allOf(contains(r'$43.75'), contains('Player 4 is held')),
       );
     });
 
