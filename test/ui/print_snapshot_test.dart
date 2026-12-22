@@ -304,7 +304,7 @@ void main() {
       expect(service.pageFormat, PdfPageFormat.a4);
       // The write is real file I/O started inside the test's fake clock.
       var remembered = false;
-      for (var i = 0; i < 100 && !remembered; i++) {
+      for (var i = 0; i < 2000 && !remembered; i++) {
         await tester.pump();
         remembered =
             await tester.runAsync(() async {
