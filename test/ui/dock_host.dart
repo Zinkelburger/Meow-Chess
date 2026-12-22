@@ -1,5 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/ui/panels.dart';
+import 'package:meow_chess/ui/workspace_status.dart';
+
+/// [child] under the workspace's place for notices, for tests that mount a
+/// view without the workspace.
+Widget withNotices(TournamentController c, Widget child) => Column(
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    SizedBox(
+      height: 36,
+      child: NoticeSlot(controller: c, onUndo: c.undo),
+    ),
+    Expanded(child: child),
+  ],
+);
 
 /// Hosts a view with the workspace's docked panel beside it, for tests that
 /// mount a single view rather than the whole workspace.

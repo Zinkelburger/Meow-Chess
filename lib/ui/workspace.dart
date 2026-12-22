@@ -760,6 +760,7 @@ class _WorkspaceState extends State<Workspace> {
                               e,
                               c.pairingEvent,
                             ),
+                            notice: NoticeSlot(controller: c, onUndo: undo),
                             action: PairingControl(
                               event: e,
                               pairingEvent: c.pairingEvent,

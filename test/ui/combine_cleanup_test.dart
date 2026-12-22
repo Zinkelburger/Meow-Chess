@@ -60,7 +60,7 @@ void main() {
       findsOneWidget,
     );
     // One step: Undo brings the tab back with its players in it.
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
     await tester.pumpAndSettle();
     expect(c.event!.sections.map((s) => s.id), [q1.id, q2.id]);
     expect(c.event!.sections.first.players, q1.players);

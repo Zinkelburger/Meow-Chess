@@ -7,6 +7,7 @@ import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/ui/players_view.dart';
 import 'package:meow_chess/ui/result_format.dart';
 import 'package:meow_chess/ui/theme.dart';
+import 'dock_host.dart';
 
 /// A six-player Swiss with round 1 posted.
 Future<TournamentController> posted(WidgetTester tester) async {
@@ -35,13 +36,16 @@ Future<void> mount(
     MaterialApp(
       theme: meowTheme(Brightness.light),
       home: Scaffold(
-        body: ListenableBuilder(
-          listenable: c,
-          builder: (_, _) => PlayersView(
-            controller: c,
-            sectionId: c.event!.sections.single.id,
-            standingsOnly: true,
-            onPlayer: (id, {focus}) => opened?.add(id),
+        body: withNotices(
+          c,
+          ListenableBuilder(
+            listenable: c,
+            builder: (_, _) => PlayersView(
+              controller: c,
+              sectionId: c.event!.sections.single.id,
+              standingsOnly: true,
+              onPlayer: (id, {focus}) => opened?.add(id),
+            ),
           ),
         ),
       ),
@@ -194,7 +198,7 @@ void main() {
       find.text(resultChangeText(g.board, Outcome.whiteWin, Outcome.draw)),
       findsOneWidget,
     );
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
     await tester.pumpAndSettle();
     expect(
       c.event!.games.firstWhere((x) => x.id == g.id).outcome,

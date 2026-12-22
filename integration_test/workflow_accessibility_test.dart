@@ -115,7 +115,7 @@ void main() {
       expect(find.byType(PlayerPanel), findsNothing);
       expect(c.event!.players.first.name, 'An unfinished edit');
       expect(find.text('Saved An unfinished edit’s changes'), findsOneWidget);
-      await click(find.widgetWithText(SnackBarAction, 'Undo'));
+      await click(find.byKey(const ValueKey('undo-notice-undo')));
       expect(c.event!.players.first.name, 'Player 00');
       await click(find.text('Pairings').first);
       final game = c.event!.games.first;

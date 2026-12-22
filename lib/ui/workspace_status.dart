@@ -1,81 +1,206 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../application/tournament_controller.dart';
-import '../domain/model.dart' show TournamentException;
-import 'dialogs.dart' show showFailure;
+import 'theme.dart';
 
-/// Says something that needs no answer, where [showUndoNotice] says what
-/// changed: the same bar, without Undo, for when nothing was saved.
-void showNotice(BuildContext context, String message) {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  final colors = Theme.of(context).colorScheme;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        key: const ValueKey('notice'),
-        content: Text(
-          message,
-          style: TextStyle(color: colors.onInverseSurface),
-        ),
-        backgroundColor: colors.inverseSurface,
-        duration: const Duration(seconds: 10),
-        showCloseIcon: true,
-        closeIconColor: colors.onInverseSurface,
-      ),
-      snackBarAnimationStyle: AnimationStyle.noAnimation,
-    );
+/// What the last change did, shown in the [NoticeSlot] for a while.
+class _Notice {
+  const _Notice(this.message, this.head, {required this.undo});
+  final String message;
+
+  /// The version of the event the notice speaks of. Once the event is on
+  /// another one, the notice is out of date.
+  final int? head;
+
+  /// Whether it offers Undo.
+  final bool undo;
 }
 
-/// Says what just changed, with Undo, without stopping the work: a bar at
-/// the bottom of the window that leaves by itself. Undo takes back that
-/// change only while it is still the latest one; after another change it
-/// points at History instead of undoing something else. Does nothing where
-/// there is no window to show it in, as in a panel mounted on its own.
+/// The notice each open event has to show. It belongs to the event, not to
+/// the window, so it can neither follow the director into another event nor
+/// act on one that has closed.
+final _notices = Expando<ValueNotifier<_Notice?>>();
+ValueNotifier<_Notice?> _noticeOf(TournamentController c) =>
+    _notices[c] ??= ValueNotifier(null);
+
+void _say(
+  BuildContext context,
+  TournamentController c,
+  String message, {
+  required bool undo,
+}) {
+  if (c.closed) return;
+  // The work has gone on past an earlier problem, so its message leaves.
+  if (context.mounted) {
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+  }
+  _noticeOf(c).value = _Notice(message, c.graph.head, undo: undo);
+}
+
+/// Says something that needs no answer, where [showUndoNotice] says what
+/// changed: the same notice, without Undo, for when nothing was saved.
+void showNotice(
+  BuildContext context,
+  TournamentController controller,
+  String message,
+) => _say(context, controller, message, undo: false);
+
+/// Says what just changed, with Undo, without stopping the work. It shows
+/// in the workspace's [NoticeSlot], where it covers nothing, and leaves by
+/// itself: after a while, or as soon as a later change means Undo would
+/// take back something else.
 void showUndoNotice(
   BuildContext context,
   TournamentController controller,
   String message,
-) {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  final head = controller.graph.head;
-  final colors = Theme.of(context).colorScheme;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
+) => _say(context, controller, message, undo: true);
+
+/// Where notices show: a place kept free for them, so one coming or going
+/// moves nothing and hides nothing.
+class NoticeSlot extends StatefulWidget {
+  const NoticeSlot({required this.controller, required this.onUndo, super.key});
+  final TournamentController controller;
+
+  /// Takes back the last change, as Undo in the top bar does.
+  final VoidCallback onUndo;
+
+  /// How long a notice stays.
+  static const stays = Duration(seconds: 10);
+
+  @override
+  State<NoticeSlot> createState() => _NoticeSlotState();
+}
+
+class _NoticeSlotState extends State<NoticeSlot> {
+  late ValueNotifier<_Notice?> notice;
+  Timer? timer;
+  TournamentController get c => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    listen();
+  }
+
+  void listen() {
+    notice = _noticeOf(c)..addListener(changed);
+    c.addListener(checkCurrent);
+    startTimer();
+  }
+
+  void stop() {
+    timer?.cancel();
+    notice.removeListener(changed);
+    c.removeListener(checkCurrent);
+    notice.value = null;
+  }
+
+  @override
+  void didUpdateWidget(NoticeSlot old) {
+    super.didUpdateWidget(old);
+    if (old.controller == c) return;
+    timer?.cancel();
+    notice
+      ..removeListener(changed)
+      ..value = null;
+    old.controller.removeListener(checkCurrent);
+    listen();
+  }
+
+  @override
+  void dispose() {
+    stop();
+    super.dispose();
+  }
+
+  void startTimer() {
+    timer?.cancel();
+    timer = notice.value == null ? null : Timer(NoticeSlot.stays, close);
+  }
+
+  void changed() {
+    startTimer();
+    if (mounted) setState(() {});
+  }
+
+  void close() => notice.value = null;
+
+  /// Whether the event is still as the notice describes it.
+  bool isCurrent(_Notice n) => !c.closed && c.graph.head == n.head;
+
+  void checkCurrent() {
+    final n = notice.value;
+    if (n != null && !isCurrent(n)) close();
+  }
+
+  void undo(_Notice n) {
+    close();
+    if (isCurrent(n)) widget.onUndo();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = notice.value;
+    if (n == null) return const SizedBox.shrink();
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
         key: const ValueKey('undo-notice'),
-        content: Text(
-          message,
-          style: TextStyle(color: colors.onInverseSurface),
+        height: MediaQuery.textScalerOf(context).scale(controlHeight),
+        padding: const EdgeInsets.only(left: 12, right: 4),
+        decoration: BoxDecoration(
+          color: colors.inverseSurface,
+          borderRadius: BorderRadius.circular(4),
         ),
-        backgroundColor: colors.inverseSurface,
-        duration: const Duration(seconds: 10),
-        showCloseIcon: true,
-        closeIconColor: colors.onInverseSurface,
-        action: SnackBarAction(
-          label: 'Undo',
-          textColor: colors.inversePrimary,
-          onPressed: () {
-            final context = messenger.context;
-            try {
-              if (controller.graph.head != head) {
-                throw const TournamentException(
-                  'Later changes were made, so Undo here would take back '
-                  'something else. Use History to go back.',
-                );
-              }
-              controller.undo();
-            } catch (error) {
-              if (context.mounted) showFailure(context, error);
-            }
-          },
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              // Two lines may not hold it all; hovering does.
+              child: Tooltip(
+                message: n.message,
+                child: Text(
+                  n.message,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.2,
+                    color: colors.onInverseSurface,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            if (n.undo)
+              TextButton(
+                key: const ValueKey('undo-notice-undo'),
+                onPressed: () => undo(n),
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.inversePrimary,
+                  minimumSize: const Size(0, 28),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: const Text('Undo'),
+              ),
+            IconButton(
+              key: const ValueKey('undo-notice-close'),
+              tooltip: 'Dismiss',
+              onPressed: close,
+              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+              padding: EdgeInsets.zero,
+              color: colors.onInverseSurface,
+              icon: const Icon(Icons.close, size: 16),
+            ),
+          ],
         ),
       ),
-      snackBarAnimationStyle: AnimationStyle.noAnimation,
     );
+  }
 }
 
 /// A practice copy looks different at a glance, so nobody runs the real

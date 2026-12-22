@@ -220,7 +220,7 @@ void main() {
       Outcome.whiteWin,
     );
     expect(find.textContaining('was ½–½'), findsOneWidget);
-    await tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tap(find.byKey(const ValueKey('undo-notice-undo')));
     expect(
       c.event!.games.firstWhere((g) => g.id == drawn.id).outcome,
       Outcome.draw,

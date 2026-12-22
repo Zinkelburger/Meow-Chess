@@ -54,7 +54,7 @@ void main() {
     // Nothing is left behind as a draft.
     expect(c.workspaceState.read('draft-section-${q1.id}') ?? '', isEmpty);
     // One step: the toast's Undo takes the whole edit back.
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
     await tester.pumpAndSettle();
     expect(c.event!.sections.first.name, q1.name);
 

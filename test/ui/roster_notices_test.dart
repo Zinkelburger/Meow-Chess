@@ -9,6 +9,7 @@ import 'package:meow_chess/ui/select.dart';
 import 'package:meow_chess/ui/theme.dart';
 
 import '../support.dart';
+import 'dock_host.dart';
 
 Future<void> mount(
   WidgetTester tester,
@@ -128,10 +129,16 @@ void main() {
       MaterialApp(
         theme: meowTheme(Brightness.light),
         home: Scaffold(
-          body: ListenableBuilder(
-            listenable: c,
-            builder: (_, _) =>
-                MovePlayerPanel(controller: c, playerId: mover, onClose: () {}),
+          body: withNotices(
+            c,
+            ListenableBuilder(
+              listenable: c,
+              builder: (_, _) => MovePlayerPanel(
+                controller: c,
+                playerId: mover,
+                onClose: () {},
+              ),
+            ),
           ),
         ),
       ),
@@ -151,7 +158,7 @@ void main() {
       find.text('Moved ${c.event!.player(mover).name} to Quad 2. $reset'),
       findsOneWidget,
     );
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
     await tester.pumpAndSettle();
     expect(c.graph.head, head);
     expect(c.event!.sectionOf(mover)!.id, first.id);

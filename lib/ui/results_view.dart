@@ -684,7 +684,7 @@ class ResultsViewState extends State<ResultsView> {
       // The same pairings again: nothing was saved, so there is nothing to
       // review and nothing for Undo to take back.
       if (round.revision == old.revision) {
-        showNotice(context, repairedNotice(c.event!, old, round));
+        showNotice(context, c, repairedNotice(c.event!, old, round));
         return;
       }
       widget.onRepaired?.call(section.id, round);

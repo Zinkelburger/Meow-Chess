@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../domain/eligibility.dart';
@@ -16,6 +18,7 @@ class WorkspacePageRow extends StatelessWidget {
     required this.onGo,
     required this.action,
     this.reserveAction = true,
+    this.notice = const SizedBox.shrink(),
     super.key,
   });
   final TaskView view;
@@ -29,6 +32,13 @@ class WorkspacePageRow extends StatelessWidget {
   /// changing section never shifts the page. With nothing to show anywhere
   /// a narrow window keeps no empty line for it.
   final bool reserveAction;
+
+  /// Says what just changed, between the pages and the action: the room
+  /// there is kept free for it, so it covers no board and moves nothing.
+  final Widget notice;
+
+  /// The most room [notice] is promised beside a wide action.
+  static const _noticeRoom = 300.0;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -70,12 +80,27 @@ class WorkspacePageRow extends StatelessWidget {
         final reserved = BoxConstraints(
           minHeight: MediaQuery.textScalerOf(context).scale(controlHeight),
         );
-        if (layout.maxWidth / MediaQuery.textScalerOf(context).scale(1) <
-            1050) {
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        if (layout.maxWidth / scale < 1050) {
+          // The three page buttons leave the rest of their line free. In a
+          // window too narrow even for that, the notice lies over them
+          // rather than over the boards.
+          final beside = layout.maxWidth - 260 * scale;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              pages,
+              Stack(
+                children: [
+                  SizedBox(width: layout.maxWidth, child: pages),
+                  Positioned.fill(
+                    left: beside >= 240 ? 260 * scale : 0,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: notice,
+                    ),
+                  ),
+                ],
+              ),
               if (view == TaskView.results && reserveAction)
                 ConstrainedBox(
                   key: const ValueKey('page-action-line'),
@@ -92,7 +117,28 @@ class WorkspacePageRow extends StatelessWidget {
               pages,
               const SizedBox(width: 24),
               Expanded(
-                child: Align(alignment: Alignment.centerRight, child: shown),
+                child: LayoutBuilder(
+                  builder: (context, rest) => Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: notice,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.max(
+                            0,
+                            rest.maxWidth - 12 - _noticeRoom * scale,
+                          ),
+                        ),
+                        child: shown,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),

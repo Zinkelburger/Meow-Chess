@@ -36,10 +36,14 @@ Future<void> mount(
     MaterialApp(
       theme: meowTheme(Brightness.light),
       home: Scaffold(
-        body: DockHost(
-          child: ListenableBuilder(
-            listenable: c,
-            builder: (_, _) => ResultsView(controller: c, sectionId: sectionId),
+        body: withNotices(
+          c,
+          DockHost(
+            child: ListenableBuilder(
+              listenable: c,
+              builder: (_, _) =>
+                  ResultsView(controller: c, sectionId: sectionId),
+            ),
           ),
         ),
       ),
@@ -90,7 +94,7 @@ void main() {
     expect(outcome(c, g.id), Outcome.draw);
     expect(notice, findsOneWidget);
     expect(find.text('Board 1 was 1–0, now ½–½'), findsOneWidget);
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
     await tester.pumpAndSettle();
     expect(outcome(c, g.id), Outcome.whiteWin);
 
@@ -123,7 +127,7 @@ void main() {
       FocusManager.instance.primaryFocus?.debugLabel,
       'score ${g.id} black',
     );
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
     await tester.pumpAndSettle();
     expect(outcome(c, g.id), Outcome.blackWin);
     await tester.tap(find.byKey(ValueKey('score-${g.id}-b')));
@@ -194,7 +198,7 @@ void main() {
         findsNothing,
       );
       expect(find.text('Round 1 · Board 1 was 1–0, now ½–½'), findsOneWidget);
-      await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+      await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
       await tester.pumpAndSettle();
       expect(outcome(c, g.id), Outcome.whiteWin);
       await tester.pumpWidget(const SizedBox());

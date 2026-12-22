@@ -9,6 +9,7 @@ import 'package:meow_chess/ui/players_view.dart';
 import 'package:meow_chess/ui/theme.dart';
 
 import '../support.dart';
+import 'dock_host.dart';
 
 /// The Players page in a window, with a switch that takes the page away
 /// the way choosing another page does.
@@ -25,11 +26,14 @@ Future<ValueNotifier<bool>> mountPlayers(
     MaterialApp(
       theme: meowTheme(Brightness.light),
       home: Scaffold(
-        body: ListenableBuilder(
-          listenable: Listenable.merge([c, shown]),
-          builder: (_, _) => shown.value
-              ? PlayersView(controller: c)
-              : const Text('Another page'),
+        body: withNotices(
+          c,
+          ListenableBuilder(
+            listenable: Listenable.merge([c, shown]),
+            builder: (_, _) => shown.value
+                ? PlayersView(controller: c)
+                : const Text('Another page'),
+          ),
         ),
       ),
     ),
@@ -85,7 +89,7 @@ void main() {
     expect(c.workspaceState.read('draft-player-p0'), '');
 
     // One Undo takes the whole edit back.
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
     await tester.pumpAndSettle();
     expect(c.event!.player('p0').rating, 2000);
     expect(c.event!.player('p0').state, '');
@@ -222,7 +226,7 @@ void main() {
     expect(c.event!.player('p0').rating, 1777);
     expect(find.text('Saved Player 00’s changes'), findsOneWidget);
     expect(c.workspaceState.read('draft-player-p0'), '');
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
     await tester.pumpAndSettle();
     expect(c.event!.player('p0').rating, 2000);
 
