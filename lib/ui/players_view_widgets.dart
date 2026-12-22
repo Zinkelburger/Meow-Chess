@@ -137,6 +137,7 @@ class _SelectionPanel extends StatelessWidget {
     final e = event, colors = Theme.of(context).colorScheme;
     final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
     final names = ids.map((id) => e.player(id).name).toList();
+    final check = moveTo == null ? null : MoveCheck(e, ids, moveTo!);
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 8),
       child: Text(text, style: Theme.of(context).textTheme.titleMedium),
@@ -178,6 +179,21 @@ class _SelectionPanel extends StatelessWidget {
               'Move to ${e.sections.firstWhere((s) => s.id == moveTo).name}?',
             ),
             const SizedBox(height: 8),
+            if (check!.problem ?? check.unpairNotice case final note?) ...[
+              Text(
+                note,
+                key: ValueKey(
+                  check.problem == null ? 'move-unpairs' : 'move-blocked',
+                ),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: check.problem == null
+                      ? attentionColor(colors)
+                      : colors.error,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             TextField(
               key: const ValueKey('move-reason'),
               controller: moveReason,
@@ -191,8 +207,10 @@ class _SelectionPanel extends StatelessWidget {
               runSpacing: 8,
               children: [
                 FilledButton(
-                  onPressed: onConfirmMove,
-                  child: const Text('Move'),
+                  onPressed: check.problem == null ? onConfirmMove : null,
+                  child: Text(
+                    check.unstarted.isEmpty ? 'Move' : 'Unpair and move',
+                  ),
                 ),
                 TextButton(
                   onPressed: onCancelMove,

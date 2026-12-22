@@ -5,6 +5,7 @@ import '../application/failures.dart';
 import '../application/tournament_controller.dart';
 import '../domain/eligibility.dart';
 import '../domain/model.dart';
+import '../domain/section_placement.dart';
 import 'dialogs.dart';
 import 'membership_style.dart' show attentionColor;
 import 'panels.dart';
@@ -106,6 +107,7 @@ String? rosterNote(Event e, Set<String> sectionIds, {Event? before}) {
     ...sizes,
     if (sizes.isNotEmpty) 'A quad needs four.',
     if (before != null) ?pairingsResetNote(before, e),
+    if (before != null) ?unpairedNote(before, e),
   ];
   return notes.isEmpty ? null : notes.join(' ');
 }
@@ -125,6 +127,21 @@ String? pairingsResetNote(Event before, Event after) {
       ? names.single
       : '${names.take(names.length - 1).join(', ')} and ${names.last}';
   return 'The hand-edited pairings for $listed were reset.';
+}
+
+/// Names the rounds a change took back: paired [before] it and not [after],
+/// so the sections need their pairings created again.
+String? unpairedNote(Event before, Event after) {
+  final rounds = [
+    for (final was in before.sections)
+      for (final now in after.sections)
+        if (now.id == was.id && now.rounds.length < was.rounds.length)
+          '${now.name} round ${was.rounds.length}',
+  ];
+  return rounds.isEmpty
+      ? null
+      : '${nameList(rounds)} ${rounds.length == 1 ? 'is' : 'are'} no longer '
+            'paired: create pairings again.';
 }
 
 /// What moving [playerId] did, for the notice that offers Undo: where they
@@ -371,7 +388,12 @@ class _MovePlayerPanelState extends State<MovePlayerPanel> {
       final before = c.event!;
       swapWith != null
           ? c.swapPlayers(player!, swapWith!, revision)
-          : c.movePlayers([player!], target!, reason: reason.text.trim());
+          : c.movePlayers(
+              [player!],
+              target!,
+              reason: reason.text.trim(),
+              unpair: true,
+            );
       showUndoNotice(
         context,
         c,
@@ -448,7 +470,7 @@ class _MovePlayerPanelState extends State<MovePlayerPanel> {
           child: FilledButton(
             key: const ValueKey('apply-player-operation'),
             onPressed: move?.ready ?? false ? apply : null,
-            child: const Text('Move'),
+            child: Text(move?.actionLabel ?? 'Move'),
           ),
         ),
       ],
@@ -482,7 +504,20 @@ class MoveFields extends StatelessWidget {
   Section? get to => event.sections.where((s) => s.id == target).firstOrNull;
   bool get swapping => from != null && to != null && swapAllowed(from!, to!);
   bool get needed => to != null && swapNeeded(event, from, to!);
-  bool get ready => to != null && (!needed || swapWith != null);
+  bool get ready =>
+      to != null && check!.problem == null && (!needed || swapWith != null);
+
+  /// What holds the move up, and what it unpairs; null until a section is
+  /// chosen.
+  MoveCheck? get check =>
+      target == null ? null : MoveCheck(event, [playerId], target!);
+
+  /// The button's words, so what it takes back is never a surprise.
+  String get actionLabel =>
+      check?.unstarted.isNotEmpty ?? false ? 'Unpair and move' : 'Move';
+
+  /// Rounds have been played, so the move goes on record with a reason; one
+  /// that only takes back pairings, or enters a paired section, may have one.
   bool get playStarted =>
       (from?.rounds.isNotEmpty ?? false) || (to?.rounds.isNotEmpty ?? false);
 
@@ -519,6 +554,24 @@ class MoveFields extends StatelessWidget {
                 ),
               ),
             ),
+        if (check case final check?) ...[
+          if (check.problem ?? check.unpairNotice case final note?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                note,
+                key: ValueKey(
+                  check.problem == null ? 'move-unpairs' : 'move-blocked',
+                ),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: check.problem == null
+                      ? attentionColor(Theme.of(context).colorScheme)
+                      : Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ),
+        ],
         if (swapping) ...[
           const SizedBox(height: 12),
           PlainSelect<String?>(

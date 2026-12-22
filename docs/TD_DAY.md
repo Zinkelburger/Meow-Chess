@@ -57,7 +57,8 @@ arrives is forfeited when the round is under way.
   name**), the rating and the section.
 - A bye request: right-click the player, **Byes…**, and tick the round in the
   ½ pt row. The section's bye rules are shown beside the choice.
-- Someone in the wrong section: right-click, **Move…**.
+- Someone in the wrong section: right-click, **Move…**. If a round is paired and
+  not started, the move unpairs it first and says so.
 
 ## Round 1
 

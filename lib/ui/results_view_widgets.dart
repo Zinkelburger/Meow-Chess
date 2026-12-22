@@ -393,6 +393,7 @@ class _BoardToolbar extends StatelessWidget {
     required this.onRepair,
     required this.onRepairRound,
     this.onFlipColors,
+    this.onUnpair,
     required this.repairingRound,
     required this.missingOnly,
     required this.onMissingOnly,
@@ -419,6 +420,9 @@ class _BoardToolbar extends StatelessWidget {
 
   /// Null hides Flip pairing: only round 1 colors come from the coin toss.
   final VoidCallback? onFlipColors;
+
+  /// Null greys Unpair round: a result is in, or no one section is chosen.
+  final VoidCallback? onUnpair;
 
   /// Re-pair round is working, so it waits greyed.
   final bool repairingRound;
@@ -467,6 +471,7 @@ class _BoardToolbar extends StatelessWidget {
             onEditPairings: onEditPairings,
             onRepairRound: repairingRound ? null : onRepairRound,
             onFlipColors: repairingRound ? null : onFlipColors,
+            onUnpair: repairingRound ? null : onUnpair,
             repair: repair,
             onRepair: onRepair,
           ),
@@ -502,10 +507,12 @@ class _ChangePairings extends StatelessWidget {
     required this.onEditPairings,
     required this.onRepairRound,
     required this.onFlipColors,
+    required this.onUnpair,
     required this.repair,
     required this.onRepair,
   });
   final VoidCallback? onEditPairings, onRepairRound, onFlipColors, onRepair;
+  final VoidCallback? onUnpair;
   final ({Section section, Round round, List<int> boards})? repair;
 
   @override
@@ -515,6 +522,7 @@ class _ChangePairings extends StatelessWidget {
         onEditPairings != null ||
         onRepairRound != null ||
         onFlipColors != null ||
+        onUnpair != null ||
         repair != null;
     return MenuAnchor(
       builder: (context, menu, _) => OutlinedButton.icon(
@@ -565,6 +573,16 @@ class _ChangePairings extends StatelessWidget {
               child: const Text('Re-pair unstarted boards'),
             ),
           ),
+        MenuItemButton(
+          key: const ValueKey('unpair-round'),
+          leadingIcon: const Icon(Icons.undo),
+          onPressed: onUnpair,
+          child: const Tooltip(
+            message:
+                'Take this round\'s pairings back, before it starts: then move players, change byes or the format, and create pairings again',
+            child: Text('Unpair round'),
+          ),
+        ),
       ],
     );
   }

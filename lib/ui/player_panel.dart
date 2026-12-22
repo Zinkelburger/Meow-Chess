@@ -770,6 +770,8 @@ class PlayerPanelState extends State<PlayerPanel> {
               [widget.player!.id],
               target,
               reason: reason.text.trim(),
+              // The form has said which pairings go with it.
+              unpair: true,
             ),
     )) {
       cancelMove();
@@ -1358,7 +1360,7 @@ class PlayerPanelState extends State<PlayerPanel> {
                     FilledButton(
                       key: const ValueKey('panel-confirm-move'),
                       onPressed: move.ready ? confirmMove : null,
-                      child: const Text('Move'),
+                      child: Text(move.actionLabel),
                     ),
                     TextButton(
                       onPressed: cancelMove,

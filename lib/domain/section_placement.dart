@@ -1,5 +1,99 @@
 import 'eligibility.dart';
 import 'model.dart';
+import 'pairing.dart' show unplayedRounds;
+
+/// What stands between some players and the section they are to move to,
+/// read by the move forms and by the move itself, so all say the same.
+class MoveCheck {
+  MoveCheck._(this.playing, this.unstarted, this.needsReason);
+
+  /// [players] moving into [targetId]. Those in no section are entries, not
+  /// moves, and nothing holds them back here.
+  factory MoveCheck(Event event, Iterable<String> players, String targetId) {
+    final moving = {
+      for (final id in players)
+        if (event.sectionOf(id) case final from? when from.id != targetId) id,
+    };
+    final affected = [
+      if (moving.isNotEmpty)
+        for (final s in event.sections)
+          if (s.id == targetId || s.players.any(moving.contains)) s,
+    ];
+    bool open(Section s) => s.rounds.any((r) => !r.complete);
+    final playing = [
+      for (final s in affected)
+        if (s.rounds
+            .take(s.rounds.length - unplayedRounds(s))
+            .any((r) => !r.complete))
+          s,
+    ];
+    return MoveCheck._(playing, [
+      for (final s in affected)
+        if (open(s) && unplayedRounds(s) > 0) s,
+    ], affected.any((s) => s.rounds.length > unplayedRounds(s)));
+  }
+
+  /// Sections with a round being played: its results come first.
+  final List<Section> playing;
+
+  /// Sections whose latest round is paired and not started. Its pairings
+  /// must go before anyone moves, since they name the players as they are.
+  final List<Section> unstarted;
+
+  /// Whether rounds have been played, so the move goes on record with why.
+  final bool needsReason;
+
+  static String _round(Section s) => '${s.name} round ${s.rounds.length}';
+
+  /// Why the move cannot be made yet whatever is unpaired, naming each
+  /// section that holds it; null when nothing does.
+  String? get problem {
+    if (playing.isEmpty) return null;
+    final waits = [
+      for (final s in playing)
+        for (final r
+            in s.rounds
+                .take(s.rounds.length - unplayedRounds(s))
+                .where((r) => !r.complete))
+          '${s.name} round ${r.number} '
+              '(${r.games.where((g) => !g.outcome.resolved).length} to come)',
+    ];
+    return 'Enter the results of the round being played before moving '
+        'players between sections: ${nameList(waits)}.';
+  }
+
+  /// Why the move cannot be made while the pairings nobody has played stand,
+  /// naming each section; null when there are none.
+  String? get pairedProblem => unstarted.isEmpty
+      ? null
+      : '${nameList([for (final s in unstarted) _round(s)])} '
+            '${unstarted.length == 1 ? 'is' : 'are'} paired and not started. '
+            'Unpair ${unstarted.length == 1 ? 'it' : 'them'} before moving '
+            'players between these sections.';
+
+  /// What a move that unpairs those rounds will do, said before it does it.
+  String? get unpairNotice => unstarted.isEmpty
+      ? null
+      : '${nameList([for (final s in unstarted) _round(s)])} '
+            '${unstarted.length == 1 ? 'is' : 'are'} paired and not started. '
+            'Moving also unpairs ${unstarted.length == 1 ? 'it' : 'them'}, so '
+            'create pairings again afterwards. One Undo takes back both.';
+}
+
+/// Players still playing who are in no section, so no round pairs them.
+List<Player> unplacedPlayers(Event event) {
+  final placed = event.sections.expand((s) => s.players).toSet();
+  return [
+    for (final p in event.players)
+      if (!p.withdrawn && !p.house && !placed.contains(p.id)) p,
+  ];
+}
+
+/// "3 players are in no section: Ann Lee, Bo Diaz and Cy Park."
+String unplacedNote(List<Player> loose) =>
+    '${loose.length} ${loose.length == 1 ? 'player is' : 'players are'} in no '
+    'section: ${loose.take(8).map((p) => p.name).join(', ')}'
+    '${loose.length > 8 ? ', and ${loose.length - 8} more' : ''}.';
 
 /// Registration lists name each entry's section in words ("Under 1000",
 /// "U1000", "championship"). Two labels name the same section when they

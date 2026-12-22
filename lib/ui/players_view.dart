@@ -13,6 +13,7 @@ import 'rating_review_panel.dart';
 import '../domain/eligibility.dart';
 import '../domain/fide.dart';
 import '../domain/model.dart';
+import '../domain/section_placement.dart' show MoveCheck;
 import 'membership_style.dart';
 import '../domain/pairing.dart';
 import '../domain/standings.dart';
@@ -705,7 +706,13 @@ class _PlayersViewState extends State<PlayersView> {
       }
       final count = selected.length;
       final sources = {for (final id in selected) ?e.sectionOf(id)?.id};
-      c.movePlayers(selected.toList(), targetId, reason: reason);
+      c.movePlayers(
+        selected.toList(),
+        targetId,
+        reason: reason,
+        // Only what the panel said would be unpaired, before Move.
+        unpair: staged,
+      );
       setState(picks.clear);
       moveReason.clear();
       showDone(

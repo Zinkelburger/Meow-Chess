@@ -486,6 +486,11 @@ class TournamentTools {
               'maximum': 1,
             },
           },
+          'unpair': {
+            'type': 'boolean',
+            'description':
+                'True also takes back, in the same step, a round that is paired and not started in a section involved; pair those sections again afterwards. Without it such a round refuses the move. A round with a result is never touched.',
+          },
         },
         required: ['players', 'sectionId'],
         write: true,
@@ -599,6 +604,13 @@ class TournamentTools {
           'reason': _string(),
         },
         required: ['sectionId', 'keep', 'reason'],
+        write: true,
+      ),
+      tool(
+        'unpair_round',
+        'Take back the pairings of a section\'s latest round before it starts: no result, no start, no assumed result. Requested byes stay requested. Refused for a knockout.',
+        {'sectionId': _string()},
+        required: ['sectionId'],
         write: true,
       ),
       tool(
@@ -1203,7 +1215,10 @@ class TournamentTools {
           args['sectionId'] as String,
           reason: (args['reason'] ?? '') as String,
           lateByes: lateByes,
+          unpair: (args['unpair'] ?? false) as bool,
         );
+      case 'unpair_round':
+        controller.unpairRound(args['sectionId'] as String);
       case 'remove_players':
         controller.removePlayers(
           List<String>.from(args['players'] as Iterable),

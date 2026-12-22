@@ -240,12 +240,12 @@ bool pairsWithoutResult(Section section, int round, Game g) =>
         round == section.rounds.length);
 
 /// How many of [section]'s latest rounds are paired but untouched: not
-/// started, and with no result entered. Their pairings can be remade
-/// without losing anything that happened.
+/// started, with no result entered and none assumed for pairing. Their
+/// pairings can be remade without losing anything that happened.
 int unplayedRounds(Section section) {
   var n = 0;
   for (final r in section.rounds.reversed) {
-    if (r.hasPlay) break;
+    if (r.hasPlay || r.games.any((g) => g.pairingAssumption != null)) break;
     n++;
   }
   return n;

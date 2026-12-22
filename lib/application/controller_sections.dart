@@ -414,12 +414,113 @@ mixin _SectionCommands on _CommandContext {
   /// combination of sections, which after play started needs a [reason].
   /// Only the players who change section are moved and recorded in the
   /// transition.
+  ///
+  /// A round paired in a section involved and not started holds the move
+  /// up, since its boards name the players as they were. With [unpair]
+  /// those pairings go in the same step ([MoveCheck.unstarted]); a round
+  /// with a result in is never touched.
   void movePlayers(
     List<String> ids,
     String targetId, {
     String reason = '',
     Map<int, int> lateByes = const {},
-  }) => _moveInto(event!, ids, targetId, reason: reason, lateByes: lateByes);
+    bool unpair = false,
+  }) {
+    var from = event!;
+    _section(targetId);
+    if (unpair) {
+      final known = {for (final p in from.players) p.id};
+      final check = MoveCheck(from, ids.where(known.contains), targetId);
+      if (check.problem case final problem?) throw TournamentException(problem);
+      if (check.unstarted.isNotEmpty) {
+        check.unstarted.forEach(_refuseBracketUnpair);
+        from = _withoutUnplayed(from, {
+          for (final s in check.unstarted) s.id,
+        }).event;
+      }
+    }
+    _moveInto(from, ids, targetId, reason: reason, lateByes: lateByes);
+  }
+
+  /// Takes back the pairings of [sectionId]'s latest round, which nobody
+  /// has started: the section stands as it did before Create pairings. The
+  /// byes players asked for stay requested. Refused once a result is in.
+  void unpairRound(String sectionId) {
+    final e = event!, s = _section(sectionId);
+    if (s.rounds.isEmpty) {
+      throw TournamentException('${s.name} has no round paired.');
+    }
+    final number = s.rounds.length;
+    if (unplayedRounds(s) == 0) {
+      throw TournamentException(
+        'Round $number of ${s.name} has started, so its pairings stay. Correct its results, or go back in History.',
+      );
+    }
+    _refuseBracketUnpair(s);
+    change(
+      'Unpair round $number of ${s.name}',
+      _withoutUnplayed(e, {sectionId}, most: 1).event,
+    );
+  }
+
+  /// A knockout's rounds are written into its bracket as they are paired.
+  void _refuseBracketUnpair(Section s) {
+    if (s.format != Format.knockout) return;
+    throw TournamentException(
+      'The round just paired in ${s.name} is part of its bracket. Use Undo or History to take it back.',
+    );
+  }
+
+  /// [e] without the pairings nobody has played in the sections [ids]: all
+  /// of each section's [unplayedRounds], or the latest [most] of them. A
+  /// late entrant's bye in such a round was given only because the round was
+  /// already posted, as in repairRound; it goes with the round, so the fresh
+  /// pairing gives them a board.
+  ({Event event, int discarded}) _withoutUnplayed(
+    Event e,
+    Set<String> ids, {
+    int? most,
+  }) {
+    var discarded = 0;
+    final lateByes = <String, Set<int>>{};
+    Section trimmed(Section s) {
+      final unplayed = unplayedRounds(s);
+      final n = most != null && most < unplayed ? most : unplayed;
+      if (n == 0) return s;
+      discarded += n;
+      for (final r in s.rounds.skip(s.rounds.length - n)) {
+        for (final b in r.byes) {
+          if (b.reason == lateEntryBye) {
+            (lateByes[b.player] ??= {}).add(r.number);
+          }
+        }
+      }
+      final rounds = s.rounds.take(s.rounds.length - n).toList();
+      // What round 1 fixed is free again once round 1 is gone.
+      return rounds.isEmpty
+          ? s.copy(rounds: rounds, bakuLast: '', fideOrder: const [])
+          : s.copy(rounds: rounds);
+    }
+
+    final sections = [
+      for (final s in e.sections) ids.contains(s.id) ? trimmed(s) : s,
+    ];
+    return (
+      event: e.copy(
+        players: [
+          for (final p in e.players)
+            lateByes[p.id] == null
+                ? p
+                : p.copy(
+                    byes: {...p.byes}
+                      ..removeWhere((r, _) => lateByes[p.id]!.contains(r)),
+                  ),
+        ],
+        sections: sections,
+      ),
+      discarded: discarded,
+    );
+  }
 
   /// Combines the sections [sourceIds] into [targetId]: every player of
   /// each source moves over, in one step. The target keeps its name and
@@ -454,45 +555,10 @@ mixin _SectionCommands on _CommandContext {
       for (final s in e.sections)
         if (ids.contains(s.id)) s,
     ];
-    var discarded = 0;
-    // A late entrant's bye in a discarded round was given only because the
-    // round was already posted, as in repairRound; it goes with the round,
-    // so the fresh pairing gives them a board.
-    final lateByes = <String, Set<int>>{};
-    Section trimmed(Section s) {
-      final n = unplayedRounds(s);
-      if (n == 0) return s;
-      discarded += n;
-      for (final r in s.rounds.skip(s.rounds.length - n)) {
-        for (final b in r.byes) {
-          if (b.reason == lateEntryBye) {
-            (lateByes[b.player] ??= {}).add(r.number);
-          }
-        }
-      }
-      final rounds = s.rounds.take(s.rounds.length - n).toList();
-      // What round 1 fixed is free again once round 1 is gone.
-      return rounds.isEmpty
-          ? s.copy(rounds: rounds, bakuLast: '', fideOrder: const [])
-          : s.copy(rounds: rounds);
-    }
-
-    final sections = [
-      for (final s in e.sections)
-        ids.contains(s.id) || s.id == targetId ? trimmed(s) : s,
-    ];
-    final cleared = e.copy(
-      players: [
-        for (final p in e.players)
-          lateByes[p.id] == null
-              ? p
-              : p.copy(
-                  byes: {...p.byes}
-                    ..removeWhere((r, _) => lateByes[p.id]!.contains(r)),
-                ),
-      ],
-      sections: sections,
-    );
+    final (event: cleared, :discarded) = _withoutUnplayed(e, {
+      ...ids,
+      targetId,
+    });
     final emptied = {
       for (final s in cleared.sections)
         if (ids.contains(s.id) && s.rounds.isEmpty) s.id,
@@ -570,14 +636,14 @@ mixin _SectionCommands on _CommandContext {
       }
     }
     final affected = {...sources, target};
-    if (affected.any((s) => s.rounds.any((r) => !r.complete))) {
-      throw const TournamentException(
-        'Enter the results of the round being played before moving players between sections.',
-      );
+    final check = MoveCheck(e, moving, targetId);
+    if ([?check.problem, ?check.pairedProblem] case final problems
+        when problems.isNotEmpty) {
+      throw TournamentException(problems.join(' '));
     }
     if (affected.any((s) => s.rounds.length != target.rounds.length)) {
-      throw const TournamentException(
-        'These sections have played different numbers of rounds, so players cannot move between them.',
+      throw TournamentException(
+        'These sections have played different numbers of rounds (${[for (final s in affected) '${s.name} ${s.rounds.length}'].join(', ')}), so players cannot move between them.',
       );
     }
     if (affected.any((s) => s.rounds.isNotEmpty) && reason.trim().isEmpty) {

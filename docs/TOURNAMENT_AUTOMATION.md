@@ -55,6 +55,9 @@ Section creation accepts a time-control override and `sideGames` flag.
 Ordinary registration still rejects accidental duplicate US Chess IDs.
 `add_section_entry` explicitly preserves a person's identity while starting a
 separate score in another section. It works before the target section begins.
+A round that is paired and not started holds up `move_players`; pass
+`unpair: true` to take it back in the same step, or use `unpair_round`, then
+pair those sections again.
 
 `propose_pairings` returns a preview and proposal ID; `post_pairings` commits
 that proposal. A change to the event invalidates it. `post_manual_round` accepts

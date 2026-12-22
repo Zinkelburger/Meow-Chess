@@ -712,6 +712,36 @@ class ResultsViewState extends State<ResultsView> {
     }
   }
 
+  /// Whether [round] is [section]'s latest, saved and not started. A quad's
+  /// rounds still to come are shown before they are saved.
+  bool canUnpair(Section section, Round round) {
+    final s = c.event!.sections.where((s) => s.id == section.id).firstOrNull;
+    return s != null &&
+        s.format != Format.knockout &&
+        !s.sideGames &&
+        s.rounds.length == round.number &&
+        unplayedRounds(s) > 0;
+  }
+
+  /// Takes the round on screen back to before Create pairings, with Undo.
+  void unpairRound(Section section) {
+    if (!applyCardEdits()) return;
+    try {
+      final number = c.event!.sections
+          .firstWhere((s) => s.id == section.id)
+          .rounds
+          .length;
+      c.unpairRound(section.id);
+      setState(() {
+        swapping = false;
+        swapPick = null;
+      });
+      showUndoNotice(context, c, 'Unpaired ${section.name} round $number.');
+    } catch (error) {
+      showFailure(context, error);
+    }
+  }
+
   void closeAssume() {
     Dock.maybeOf(context)?.close();
     setState(() => assumeFor = null);
@@ -862,6 +892,10 @@ class ResultsViewState extends State<ResultsView> {
           viewingPast || whole == null || whole.rounds.last.number != 1
           ? null
           : () => repairRound(whole, flipColors: true),
+      onUnpair:
+          viewingPast || single == null || !canUnpair(single.$1, single.$2)
+          ? null
+          : () => unpairRound(single.$1),
       repairingRound: repairingRound,
       missingOnly: missingOnly,
       onMissingOnly: shown.isEmpty
