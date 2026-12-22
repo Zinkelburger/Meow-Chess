@@ -277,11 +277,13 @@ void main() {
       tester.widget<ResultsView>(find.byType(ResultsView)).sectionId,
       section.id,
     );
+    // The board is kept but not Black's box: the next slip is read from
+    // White's side, and nothing on returning says otherwise.
     await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
     await tester.pump();
     expect(
       c.event!.games.firstWhere((x) => x.id == g.id).outcome,
-      Outcome.blackWin,
+      Outcome.whiteWin,
     );
     await tester.pumpWidget(const SizedBox());
   });

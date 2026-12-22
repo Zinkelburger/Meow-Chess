@@ -100,12 +100,13 @@ void main() {
       await tester.tap(find.byKey(ValueKey('score-${order[0]}-b')));
       await tester.pump();
       await press(tester, LogicalKeyboardKey.enter);
+      // Only the board clicked is read from Black's side.
       for (final id in order.skip(1)) {
-        expect(focused(), box(id, white: false));
+        expect(focused(), box(id));
         await press(tester, LogicalKeyboardKey.digit1);
       }
       // The skipped first board, not the board just entered.
-      expect(focused(), box(order[0], white: false));
+      expect(focused(), box(order[0]));
       await press(tester, LogicalKeyboardKey.keyD);
       expect(c.event!.games.every((g) => g.outcome.resolved), isTrue);
       expect(find.byKey(const ValueKey('all-results-entered')), findsOneWidget);

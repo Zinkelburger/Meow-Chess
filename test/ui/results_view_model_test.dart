@@ -310,7 +310,12 @@ void main() {
       () {
         expect(firstOpenRow(rows)!.game.id, 'open-2-2');
         expect(entryBoxFor(rows, null), 'open-2-2-w');
-        expect(entryBoxFor(rows, 'open-2-3-b'), 'open-2-3-b');
+        expect(entryBoxFor(rows, 'open-2-3-b', focused: true), 'open-2-3-b');
+        // From outside the grid, always White's box, and never one whose
+        // result the next key would replace while another board is missing.
+        expect(entryBoxFor(rows, 'open-2-2-b'), 'open-2-2-w');
+        expect(entryBoxFor(rows, 'open-2-3-b'), 'open-2-4-w');
+        expect(entryBoxFor(rows, 'open-2-1-w'), 'open-2-2-w');
         // A box no longer listed is not where Tab enters.
         expect(entryBoxFor(rows, 'open-1-1-w'), 'open-2-2-w');
         final done = [rows.first];
@@ -364,11 +369,11 @@ void main() {
       );
       expect(
         act(const GridKeyPress(GridKey.enter)),
-        isA<GridMoveBoard>().having((a) => a.by, 'by', 1),
+        isA<GridSkip>().having((a) => a.by, 'by', 1),
       );
       expect(
         act(const GridKeyPress(GridKey.enter, shift: true)),
-        isA<GridMoveBoard>().having((a) => a.by, 'by', -1),
+        isA<GridSkip>().having((a) => a.by, 'by', -1),
       );
       expect(
         act(const GridKeyPress(GridKey.down, shift: true)),

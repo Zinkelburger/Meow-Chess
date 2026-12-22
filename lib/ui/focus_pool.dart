@@ -1,5 +1,32 @@
 import 'package:flutter/widgets.dart';
 
+/// Whether focus is on nothing in particular: on no control at all, or on
+/// something around [context], as when the workspace holds it for its
+/// shortcuts. A view may then take it without taking it from a field, a
+/// button or a panel.
+bool focusIsIdle(BuildContext context) {
+  final primary = FocusManager.instance.primaryFocus;
+  final around = Focus.maybeOf(context, scopeOk: true, createDependency: false);
+  return primary == null ||
+      primary == around ||
+      (around?.ancestors.contains(primary) ?? false);
+}
+
+/// Takes focus off whatever has it, leaving it with what is around
+/// [context], so no key typed next lands on a control while the workspace's
+/// shortcuts still work.
+void dropFocus(BuildContext context) {
+  final around = Focus.maybeOf(context, scopeOk: true, createDependency: false);
+  final holder = [?around, ...?around?.ancestors]
+      .where((node) => node is! FocusScopeNode && node.canRequestFocus)
+      .firstOrNull;
+  if (holder == null) {
+    FocusManager.instance.primaryFocus?.unfocus();
+  } else {
+    holder.requestFocus();
+  }
+}
+
 /// Focus nodes made on demand for keyed widgets, such as one score box per
 /// game, and freed once their widgets are no longer shown. Without the
 /// freeing, a view that stays open all event keeps a node for every game

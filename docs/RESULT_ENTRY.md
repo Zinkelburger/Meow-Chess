@@ -62,8 +62,8 @@ the crosstable never move when the cursor enters or leaves the grid.
 | ? | Disputed | Save as disputed and advance |
 | A | Assume a result for pairing only (unresolved games) | Opens the assumption beside the table |
 | Arrow keys | Navigate cells | No result created by moving focus |
-| Enter on blank | Skip unknown game | Leave unreported and advance |
-| Shift+Enter | Previous result cell | Move backward; an explicit text editor commits only a valid complete value |
+| Enter | Skip this game | Leave it as it is and go on to the next board missing a result, never to one already filled |
+| Shift+Enter | Previous board missing a result | Move backward; an explicit text editor commits only a valid complete value |
 | Tab / Shift+Tab in grid navigation | Leave grid forward/backward | Normal focus traversal; not a trap cycling through every result |
 | Escape | Cancel current uncommitted edit | Restore old display; do not create a result |
 | F2 on an existing result | Explicit correction | Opens the correction review beside the table, also in an earlier round; preserves history and reviews later-round dependencies. Double-click does not open it (a double-click recognizer would delay the single click that focuses the box) |
@@ -124,14 +124,22 @@ IME/composition text as a shortcut.
 
 ## Traversal stays predictable
 
+Slips are read White first, so the cursor belongs in White's column. Black's box
+is for the one entry made there: after it, and after the box loses the keyboard
+to a click, a panel, a search or another page, the cursor is back in White's
+column. Undo and Redo of one result, from the keys, the top bar or the notice,
+follow it: after Undo the cursor is in the box the result was typed in, so the
+right key goes there; when that board is not on screen, or several changed, it
+leaves the grid instead of resting on some other board.
+
 Default advance goes down the current round's result column, skipping byes,
 non-editable structural cells and already completed games. Provide a visible
 “Missing only” filter. Manual navigation can reach completed cells for correction.
 The all-round grid offers Down this round / Across this player, with the current
 mode labelled. Automatic result advancement is over result cells, not names or
 ratings. The grid is one Tab stop: arrows move inside; Tab/Shift+Tab leave forward/
-backward. Returning restores the active cell (or, before any, the first board
-missing a result). The withdraw offer after a forfeit is a Tab stop only from its
+backward. Returning lands on White's box of the last board (or, when that has a
+result, of the next one missing one). The withdraw offer after a forfeit is a Tab stop only from its
 own board. In an explicit text editor, Tab
 commits a valid complete edit and exits; invalid input explains the error and
 Escape always cancels it. Document/announce this convention; do not require a

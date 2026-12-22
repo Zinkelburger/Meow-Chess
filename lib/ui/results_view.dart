@@ -86,6 +86,8 @@ class ResultsViewState extends State<ResultsView> {
 
   void showPlayer(String? id, {String? focus}) {
     if (!applyCardEdits()) return;
+    // From one card to another, the board is still the one left first.
+    if (id != null && openPlayerId == null) leaveFor();
     if (id != null) {
       Dock.maybeOf(context)?.claim(panelOwner);
     } else if (Dock.maybeOf(context)?.id == panelOwner) {
@@ -99,6 +101,9 @@ class ResultsViewState extends State<ResultsView> {
     });
     // Result shortcuts should not fire while inspecting a player.
     FocusManager.instance.primaryFocus?.unfocus();
+    if (id == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => settle());
+    }
   }
 
   final scroll = ScrollController();
@@ -124,6 +129,10 @@ class ResultsViewState extends State<ResultsView> {
         // Back on a board: the status line names it again.
         allEntered = false;
         remember();
+      } else if (!white && activeBox == key) {
+        // Black's column is for the one entry it was chosen for. Slips are
+        // read White first, so coming back from anywhere is to White's box.
+        activeBox = boxKey(gameOfBox(key), true);
       }
     });
     return node;
@@ -173,9 +182,33 @@ class ResultsViewState extends State<ResultsView> {
   String? activeBox;
   bool ready = false;
 
+  /// Whose box each result was typed in here (true for White's), so undoing
+  /// one puts the cursor back where its key was pressed.
+  final typedIn = <String, bool>{};
+
+  /// The boards as last drawn, and the last Undo or Redo already followed.
+  late Event seen;
+  ({String verb, int from, int to})? seenMove;
+
+  /// The board the cursor was on when a panel was opened from it.
+  String? cameFrom;
+  bool dockOpen = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final open = Dock.maybeOf(context)?.id != null;
+    if (dockOpen && !open) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => settle());
+    }
+    dockOpen = open;
+  }
+
   @override
   void initState() {
     super.initState();
+    seen = c.pairingEvent;
+    seenMove = c.lastMove;
     widget.liveResults?.addListener(liveChanged);
     liveShown = widget.liveResults?.shown ?? false;
     selection.showAllRounds = allQuads;
@@ -202,13 +235,8 @@ class ResultsViewState extends State<ResultsView> {
     scroll.addListener(scrolled);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final key = activeBox;
-      final node = key == null ? null : boxes[key];
-      if (node?.context != null) {
-        node!.requestFocus();
-      } else {
-        focusFirst();
-      }
+      final at = activeBox == null ? null : gameOfBox(activeBox!);
+      visibleRows().any((r) => r.game.id == at) ? resume(at!) : focusFirst();
       if (scroll.hasClients && restored != null) {
         scroll.jumpTo(
           restored.scroll.clamp(0, scroll.position.maxScrollExtent),
@@ -262,7 +290,11 @@ class ResultsViewState extends State<ResultsView> {
         if (scroll.hasClients) scroll.jumpTo(0);
         focusFirst();
       });
+    } else {
+      followMove();
     }
+    seen = c.pairingEvent;
+    seenMove = c.lastMove;
     roundSignature = next;
     remember();
   }
@@ -366,9 +398,7 @@ class ResultsViewState extends State<ResultsView> {
       // Out of reach: never leave the cursor on the board just entered,
       // where the next key would change its result, and never ask a
       // dropped box for focus, which it would take later at random.
-      if (boxes.hasPrimaryFocus) {
-        FocusManager.instance.primaryFocus?.unfocus();
-      }
+      if (boxes.hasPrimaryFocus) dropFocus(context);
       return;
     }
     node.requestFocus();
@@ -421,10 +451,82 @@ class ResultsViewState extends State<ResultsView> {
   }
 
   /// Puts the cursor in White's box on the first board without a result.
+  /// With every result in, it rests where the next key replaces none.
   void focusFirst() {
     if (!mounted) return;
     final row = firstOpenRow(visibleRows());
-    if (row != null) focusBox(row.game.id, true);
+    if (row != null) resume(row.game.id);
+  }
+
+  /// Puts the cursor back on the boards at [gameId], or where it belongs
+  /// instead (see [restingGame]), always in White's column.
+  void resume(String gameId) {
+    final to = restingGame(visibleRows(), gameId);
+    to == null ? rest() : focusBox(to, true);
+  }
+
+  /// Nothing is left to enter: the cursor moves to the completion status,
+  /// so the next key changes nothing.
+  void rest() {
+    setState(() => allEntered = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _built(doneNode) ? doneNode.requestFocus() : dropFocus(context);
+    });
+  }
+
+  /// Whether the cursor may be moved without taking focus from a field, a
+  /// button, a panel or the crosstable.
+  bool get cursorFree {
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    return boxes.hasPrimaryFocus ||
+        doneNode.hasPrimaryFocus ||
+        focusIsIdle(context);
+  }
+
+  /// A panel has closed and focus is back where it was opened from. If that
+  /// is a score box, the next key must not land in Black's column or on a
+  /// finished board only because the panel was opened there.
+  void settle() {
+    if (!mounted) return;
+    final from = cameFrom;
+    cameFrom = null;
+    if (!cursorFree) return;
+    final at = boxes.hasPrimaryFocus ? gameOfBox(activeBox!) : from;
+    if (at != null) resume(at);
+  }
+
+  /// Notes the board a panel is being opened from.
+  void leaveFor() =>
+      cameFrom = boxes.hasPrimaryFocus ? gameOfBox(activeBox!) : null;
+
+  /// After Undo, Redo or a move in History, the cursor follows the result:
+  /// to the box an undone key was typed in, so the right key lands there,
+  /// and past a result that is back.
+  void followMove() {
+    final move = c.lastMove;
+    if (move == null || move == seenMove) return;
+    final id = oneResultChanged(seen, c.pairingEvent);
+    final undone = move.verb == 'Undid';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final free = cursorFree;
+      final listed = visibleRows().any((r) => r.game.id == id);
+      if (undone && listed) {
+        final white = typedIn[id] ?? true;
+        if (free) {
+          focusBox(id!, white);
+        } else {
+          activeBox = boxKey(id!, true);
+          setState(() {});
+        }
+      } else if (boxes.hasPrimaryFocus) {
+        // The undone board is not on screen, so a key meant for it must not
+        // land on the board that is.
+        if (undone && id != null) return dropFocus(context);
+        resume(listed ? id! : gameOfBox(activeBox!));
+      }
+    });
   }
 
   /// Moves [by] boards up or down, keeping the same side.
@@ -433,11 +535,29 @@ class ResultsViewState extends State<ResultsView> {
     if (next != null) focusBox(next, white);
   }
 
-  /// After a result: the next board still missing one, same side, in the
+  /// Enter: on to the next board missing a result, or with [by] -1 back to
+  /// the one before, never onto one a key would replace. In an earlier
+  /// round, where every key is refused or reviewed, simply the next board.
+  void skip(BoardRow row, int by) {
+    final id = row.game.id;
+    if (isEarlierRound(row.section, row.round)) return step(id, true, by);
+    final ids = [for (final r in visibleRows()) r.game.id];
+    final next = nextOpenGame(
+      by < 0 ? ids.reversed.toList() : ids,
+      visibleRows(),
+      id,
+    );
+    if (next != null) return focusBox(next, true);
+    row.game.outcome.resolved ? rest() : focusBox(id, true);
+  }
+
+  /// After a result: White's box on the next board still missing one, in the
   /// [order] the boards had before the save (Missing only hides the board
-  /// just entered), wrapping to an earlier skipped board. With none left,
-  /// focus moves to the completion status so the next key changes nothing.
-  /// Clearing a result keeps the cursor where it is.
+  /// just entered), wrapping to an earlier skipped board. A result typed in
+  /// Black's box, such as an absent Black's F, is one entry: the slips
+  /// after it are read White first again. With none left, focus moves to the
+  /// completion status so the next key changes nothing. Clearing a result
+  /// keeps the cursor where it is, on the [white] or Black side.
   void advance(
     String gameId,
     bool white,
@@ -450,14 +570,7 @@ class ResultsViewState extends State<ResultsView> {
     }
     final ids = order ?? [for (final r in visibleRows()) r.game.id];
     final next = nextOpenGame(ids, rows(), gameId);
-    if (next != null) {
-      focusBox(next, white);
-      return;
-    }
-    setState(() => allEntered = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) doneNode.requestFocus();
-    });
+    next != null ? focusBox(next, true) : rest();
   }
 
   /// A key on a score box applies at once. Replacing or clearing a result
@@ -476,15 +589,13 @@ class ResultsViewState extends State<ResultsView> {
     }
     if (c.correctionHasDependencies(row.game.id)) {
       // Later rounds depend on this result, so it opens beside the table.
+      leaveFor();
       openResultCorrection(
         context,
         c,
         row.game.id,
         outcome: outcome,
         white: white,
-        onDone: () {
-          if (mounted) focusBox(row.game.id, white);
-        },
       );
       return;
     }
@@ -518,6 +629,7 @@ class ResultsViewState extends State<ResultsView> {
     } finally {
       busy = false;
     }
+    typedIn[row.game.id] = white;
     // A recorded result was replaced or cleared by one key: never silently.
     if (mounted && before != Outcome.unreported && before != outcome) {
       showUndoNotice(context, c, overwriteNotice(row, before, outcome));
@@ -595,6 +707,8 @@ class ResultsViewState extends State<ResultsView> {
         break;
       case GridMoveBoard(:final by):
         step(g.id, white, by);
+      case GridSkip(:final by):
+        skip(row, by);
       case GridMoveSide(white: final toWhite):
         focusBox(g.id, toWhite);
       case GridAssume():
@@ -603,15 +717,8 @@ class ResultsViewState extends State<ResultsView> {
         showPlayer(white ? g.white : g.black);
       case GridCorrect():
         // The review opens beside the table.
-        openResultCorrection(
-          context,
-          c,
-          g.id,
-          white: white,
-          onDone: () {
-            if (mounted) focusBox(g.id, white);
-          },
-        );
+        leaveFor();
+        openResultCorrection(context, c, g.id, white: white);
       case GridRefuse(:final draw):
         setState(() {
           invalidKey = true;
@@ -626,6 +733,7 @@ class ResultsViewState extends State<ResultsView> {
 
   void assume(String gameId) {
     if (!applyCardEdits()) return;
+    leaveFor();
     setState(() {
       Dock.maybeOf(context)?.claim(panelOwner);
       assumeFor = gameId;
@@ -794,7 +902,17 @@ class ResultsViewState extends State<ResultsView> {
     final all = rows(), visible = visibleRows();
     // Tab enters the grid at the active box, or the first board missing a
     // result; every other box is reached with the arrows.
-    entryBox = entryBoxFor(visible, activeBox);
+    entryBox = entryBoxFor(visible, activeBox, focused: boxes.hasFocus);
+    if (activeBox case final box?
+        when boxes.hasPrimaryFocus &&
+            !visible.any((r) => r.game.id == gameOfBox(box))) {
+      // The board under the cursor is leaving the sheet, as when the website
+      // enters its result with Missing only on. The cursor goes nowhere by
+      // itself, and the shortcuts keep working.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !boxes.hasPrimaryFocus && cursorFree) dropFocus(context);
+      });
+    }
     // Boxes of games no longer listed (earlier rounds, filtered boards) are
     // freed; they are made again if their games come back.
     boxes.retainOnly({
@@ -864,7 +982,7 @@ class ResultsViewState extends State<ResultsView> {
       searchable: shown.isNotEmpty,
       onSearchChanged: () => setState(() {}),
       onSearchSubmitted: () {
-        final first = visibleRows().firstOrNull;
+        final first = firstOpenRow(visibleRows());
         if (first != null) focusBox(first.game.id, true);
       },
       // A finished Holland prelim offers its final from here.
@@ -900,9 +1018,18 @@ class ResultsViewState extends State<ResultsView> {
       missingOnly: missingOnly,
       onMissingOnly: shown.isEmpty
           ? null
-          : (v) => setState(
-              () => c.workspaceState.write('pairings-missing-only', '$v'),
-            ),
+          : (v) {
+              setState(
+                () => c.workspaceState.write('pairings-missing-only', '$v'),
+              );
+              // Its board gone from the list, the cursor goes on to the
+              // first one missing.
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && cursorFree && !boxes.hasPrimaryFocus) {
+                  focusFirst();
+                }
+              });
+            },
       // Always there, greyed until the boards are, so pairing the round
       // does not reflow the toolbar.
       live: widget.liveResults,

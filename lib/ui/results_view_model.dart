@@ -36,6 +36,9 @@ List<int> unstartedBoards(Round round) {
 /// '$gameId-w' or '$gameId-b'.
 String boxKey(String gameId, bool white) => '$gameId-${white ? 'w' : 'b'}';
 
+/// The game whose score box [boxKey] names.
+String gameOfBox(String key) => key.substring(0, key.length - 2);
+
 /// An earlier round, whose results change only while correcting.
 bool isEarlierRound(Section s, Round r) =>
     s.format == Format.swiss && r.number < s.rounds.length;
@@ -271,21 +274,47 @@ BoardRow? firstOpenRow(List<BoardRow> visible) =>
     visible.where((r) => !r.game.outcome.resolved).firstOrNull ??
     visible.firstOrNull;
 
-/// The one box Tab enters the grid at: the [activeBox] while its board is
-/// listed, otherwise White's box on the first board without a result.
-String? entryBoxFor(List<BoardRow> visible, String? activeBox) {
-  final keys = {
-    for (final r in visible) ...[
-      boxKey(r.game.id, true),
-      boxKey(r.game.id, false),
-    ],
-  };
-  final start = firstOpenRow(visible);
-  return keys.contains(activeBox)
-      ? activeBox
-      : start == null
-      ? null
-      : boxKey(start.game.id, true);
+/// Where the cursor belongs when it comes back to the boards at [gameId]
+/// without the director having put it there, as when a panel closes: that
+/// board while a key typed there replaces nothing without asking, otherwise
+/// the next one missing a result. Null when none is, and the cursor should
+/// rest where no key does anything.
+String? restingGame(List<BoardRow> visible, String gameId) {
+  final row = visible.where((r) => r.game.id == gameId).firstOrNull;
+  if (row != null &&
+      (!row.game.outcome.resolved || isEarlierRound(row.section, row.round))) {
+    return gameId;
+  }
+  return nextOpenGame([for (final r in visible) r.game.id], visible, gameId);
+}
+
+/// The one box Tab enters the grid at. While the grid has the cursor
+/// ([focused]) that is the [activeBox]; from outside it is White's box where
+/// the cursor left off ([restingGame]), or on the first board without a
+/// result.
+String? entryBoxFor(
+  List<BoardRow> visible,
+  String? activeBox, {
+  bool focused = false,
+}) {
+  final active = activeBox == null ? null : gameOfBox(activeBox);
+  final listed = visible.any((r) => r.game.id == active);
+  if (listed && focused) return activeBox;
+  final start =
+      (listed ? restingGame(visible, active!) : null) ??
+      firstOpenRow(visible)?.game.id;
+  return start == null ? null : boxKey(start, true);
+}
+
+/// The one game whose result differs between [before] and [after]; null
+/// when none or several do.
+String? oneResultChanged(Event before, Event after) {
+  final was = {for (final g in before.games) g.id: g.outcome};
+  final changed = [
+    for (final g in after.games)
+      if (was[g.id] case final outcome? when outcome != g.outcome) g.id,
+  ];
+  return changed.length == 1 ? changed.single : null;
 }
 
 /// The game [by] boards up or down from [gameId], stopping at either end.
@@ -390,6 +419,13 @@ final class GridMoveBoard extends GridKeyAction {
   final int by;
 }
 
+/// On to the next board missing a result ([by] 1), or back to the one
+/// before (-1), so the key typed next replaces nothing.
+final class GridSkip extends GridKeyAction {
+  const GridSkip(this.by);
+  final int by;
+}
+
 /// Across the board, to White's or Black's box.
 final class GridMoveSide extends GridKeyAction {
   const GridMoveSide({required this.white});
@@ -436,8 +472,10 @@ GridKeyAction gridKeyAction(
   if (press.modified) return const GridKeyIgnored();
   if (busy) return const GridKeySwallowed();
   switch (press.key) {
-    case GridKey.down || GridKey.enter:
+    case GridKey.down:
       return GridMoveBoard(press.shift ? -1 : 1);
+    case GridKey.enter:
+      return GridSkip(press.shift ? -1 : 1);
     case GridKey.up:
       return const GridMoveBoard(-1);
     case GridKey.left || GridKey.right:

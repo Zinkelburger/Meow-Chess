@@ -32,6 +32,7 @@ import '../infrastructure/reports.dart' show ReportKind;
 import 'players_view_model.dart';
 import 'theme.dart';
 import 'result_format.dart';
+import 'results_view_model.dart' show oneResultChanged;
 import 'select.dart';
 
 import 'fide_list_panel.dart';
@@ -196,6 +197,32 @@ class _PlayersViewState extends State<PlayersView> {
   String? activeResult;
   bool enteringResult = false;
 
+  /// Whose cell each result was typed in here, so undoing one puts the
+  /// cursor back on it.
+  final typedIn = <String, String>{};
+  late Event seen;
+  ({String verb, int from, int to})? seenMove;
+
+  /// After Undo while the cursor is in the crosstable: back to the cell the
+  /// undone key was typed in, so the right key lands there.
+  void followMove() {
+    final move = c.lastMove, was = seen;
+    final moved = move != null && move != seenMove;
+    seen = c.pairingEvent;
+    seenMove = move;
+    if (!moved || move.verb != 'Undid' || !resultFocus.hasPrimaryFocus) return;
+    final id = oneResultChanged(was, seen);
+    if (id == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final player = typedIn[id];
+      final game = seen.games.where((g) => g.id == id).firstOrNull;
+      game == null || player == null
+          ? dropFocus(context)
+          : focusStanding(game, player);
+    });
+  }
+
   /// A score cell's focus. Each cell keeps itself out of the Tab order
   /// unless it is the [entryCell].
   FocusNode standingFocus(Game g, String player) =>
@@ -327,6 +354,7 @@ class _PlayersViewState extends State<PlayersView> {
       }
       final before = game.outcome;
       c.recordResult(game.id, outcome);
+      typedIn[game.id] = p.id;
       // A recorded result was replaced or cleared by one key: never silently.
       if (mounted && before != Outcome.unreported && before != outcome) {
         showUndoNotice(
@@ -346,7 +374,12 @@ class _PlayersViewState extends State<PlayersView> {
           game.id,
           (id) => c.pairingEvent.games.firstWhere((g) => g.id == id).outcome,
         );
-        if (next != null && mounted) focusStanding(next.$2, next.$1.id);
+        if (mounted) {
+          // With none left the cursor goes, so the next key replaces nothing.
+          next != null
+              ? focusStanding(next.$2, next.$1.id)
+              : dropFocus(context);
+        }
       }
     } catch (error) {
       if (mounted) showFailure(context, error);
@@ -424,6 +457,8 @@ class _PlayersViewState extends State<PlayersView> {
   @override
   void initState() {
     super.initState();
+    seen = c.pairingEvent;
+    seenMove = c.lastMove;
     widget.ratingRefresh?.addListener(refreshRatingsView);
     final saved = c.workspaceState.readMap(preference);
     final restored = SavedPlayersView.fromMap(saved);
@@ -467,7 +502,9 @@ class _PlayersViewState extends State<PlayersView> {
       }
       if (side != null) {
         Dock.maybeOf(context)?.claim(panelOwner);
-      } else {
+      } else if (widget.standingsLayout == null) {
+        // Beside the boards, the cursor starts on the boards: the crosstable
+        // never takes it from them.
         resultFocus[activeResult]?.requestFocus();
       }
       answerNewSection();
@@ -558,6 +595,7 @@ class _PlayersViewState extends State<PlayersView> {
       oldWidget.ratingRefresh?.removeListener(refreshRatingsView);
       widget.ratingRefresh?.addListener(refreshRatingsView);
     }
+    followMove();
   }
 
   /// The last scroll offset, kept after the list detaches on dispose.
