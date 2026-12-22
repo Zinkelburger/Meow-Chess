@@ -189,6 +189,39 @@ void main() {
       );
     });
 
+    test('a disputed or unfinished game is still missing its result', () {
+      for (final open in [Outcome.disputed, Outcome.unfinished]) {
+        final base = swiss();
+        final s = base.copy(
+          rounds: [
+            base.rounds.first,
+            base.rounds.last.copy(
+              games: [
+                for (final g in base.rounds.last.games)
+                  g.id == 'open-2-1' ? g.copy(outcome: open) : g,
+              ],
+            ),
+          ],
+        );
+        final rows = boardRows([s], RoundSelection());
+        expect(
+          ids(filterBoardRows(rows, event([s]), query: '', missingOnly: true)),
+          ['open-2-1', 'open-2-2', 'open-2-4'],
+          reason: open.name,
+        );
+        expect(
+          roundHeading(
+            [(s, s.rounds.last)],
+            [s],
+            rows,
+            showAllRounds: false,
+          ).facts,
+          ['1 of 4 results in'],
+          reason: open.name,
+        );
+      }
+    });
+
     test('are filtered by Missing only, board number and name', () {
       final s = swiss(), e = event([s]);
       final rows = boardRows([s], RoundSelection());
