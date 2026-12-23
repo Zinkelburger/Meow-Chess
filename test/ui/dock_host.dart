@@ -1,7 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/ui/panels.dart';
 import 'package:meow_chess/ui/workspace_status.dart';
+
+/// Opens the Print panel's More list, which holds everything but Print and
+/// Save PDF.
+Future<void> openPrintMore(WidgetTester tester) async {
+  await tester.pump();
+  await tester.tap(find.byKey(const ValueKey('print-more')));
+  await tester.pump();
+}
 
 /// [child] under the workspace's place for notices, for tests that mount a
 /// view without the workspace.

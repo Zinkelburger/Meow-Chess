@@ -15,6 +15,7 @@ import 'package:meow_chess/infrastructure/swisssys_export.dart';
 import 'package:meow_chess/ui/panels.dart';
 
 import '../support.dart';
+import 'dock_host.dart';
 
 class _Printer extends PrintingPlatform {
   final jobs = <({Uint8List bytes, String name})>[];
@@ -195,10 +196,14 @@ void main() {
       ),
     );
     await tester.pumpWidget(panel(ReportKind.standings));
+    await openPrintMore(tester);
     expect(find.byKey(const ValueKey('print-ranking-kind')), findsOneWidget);
     expect(find.byKey(const ValueKey('save-standings-csv')), findsOneWidget);
     expect(find.byKey(const ValueKey('save-crosstable-text')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(panel(ReportKind.packet));
+    await openPrintMore(tester);
+    expect(find.byKey(const ValueKey('print-paper-a4')), findsOneWidget);
     expect(find.byKey(const ValueKey('print-ranking-kind')), findsNothing);
     expect(find.byKey(const ValueKey('save-standings-csv')), findsNothing);
   });
@@ -269,6 +274,7 @@ void main() {
       await tester.pumpWidget(panel(c));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pump();
+      await openPrintMore(tester);
       await tester.tap(find.byKey(const ValueKey('print-system-dialog')));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
@@ -296,11 +302,13 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pump();
       expect(generated, 1);
-      await chooseOption(
-        tester,
-        find.byKey(const ValueKey('print-paper')),
-        'A4',
-      );
+      // The paper is said without opening anything; choosing is in More.
+      final paper = find.byKey(const ValueKey('print-paper-size'));
+      expect(tester.widget<Text>(paper).data, 'Letter paper');
+      await openPrintMore(tester);
+      await tester.tap(find.byKey(const ValueKey('print-paper-a4')));
+      await tester.pump();
+      expect(tester.widget<Text>(paper).data, 'A4 paper');
       expect(generated, 2);
       expect(service.pageFormat, PdfPageFormat.a4);
       // The write is real file I/O started inside the test's fake clock.
@@ -358,8 +366,8 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(panel(c));
       await tester.pump();
-      TextButton save() =>
-          tester.widget<TextButton>(find.byKey(const ValueKey('save-pdf')));
+      OutlinedButton save() =>
+          tester.widget<OutlinedButton>(find.byKey(const ValueKey('save-pdf')));
       expect(save().onPressed, isNotNull);
       c.change('Rename event', c.event!.copy(name: 'New name'));
       await tester.pump();
@@ -397,14 +405,14 @@ void main() {
 
       // Cancelling the folder window saves nothing.
       choice = null;
-      await tester.ensureVisible(save);
-      await tester.pump();
+      await openPrintMore(tester);
       await tester.tap(save);
       await tester.pump();
       expect(saved(), isEmpty);
       expect(find.byKey(const ValueKey('print-saved')), findsNothing);
 
       choice = screen.path;
+      await openPrintMore(tester);
       await tester.tap(save);
       await tester.pump();
       final names = [for (final s in c.event!.sections) swissSysFileName(s)]
@@ -415,6 +423,7 @@ void main() {
       expect(find.text('Saved to ${screen.path}'), findsOneWidget);
 
       // The folder is offered again next time, and the files replaced.
+      await openPrintMore(tester);
       await tester.tap(save);
       await tester.pump();
       expect(offered, [null, null, screen.path]);
@@ -423,7 +432,8 @@ void main() {
       // Like Save PDF, it waits for approval of an out-of-date preview.
       c.change('Rename event', c.event!.copy(name: 'New name'));
       await tester.pump();
-      expect(tester.widget<TextButton>(save).onPressed, isNull);
+      await openPrintMore(tester);
+      expect(tester.widget<MenuItemButton>(save).onPressed, isNull);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -439,6 +449,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pump();
       expect(find.byKey(const ValueKey('print-paper-note')), findsNothing);
+      await openPrintMore(tester);
       await tester.tap(find.byKey(const ValueKey('print-system-dialog')));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),

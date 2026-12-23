@@ -18,6 +18,7 @@ import '../infrastructure/fide_export.dart';
 import 'pane_controls.dart';
 import 'dialogs.dart';
 import 'awards_view.dart';
+import 'membership_style.dart' show attentionColor;
 import 'panels.dart';
 import '../infrastructure/reports.dart' show ReportKind;
 import 'drafts.dart';
@@ -25,6 +26,7 @@ import 'event_panel.dart';
 import 'fide_list_panel.dart';
 import 'player_panel.dart';
 import 'side_panel.dart';
+import 'theme.dart' show buttonTextOf, controlHeight;
 import '../infrastructure/member_directory.dart';
 import 'select.dart';
 import 'workspace_status.dart' show showUndoNotice;
@@ -33,12 +35,13 @@ class ReportsView extends StatefulWidget {
   const ReportsView({
     required this.controller,
     this.onResults,
+    this.onPlayers,
     this.onBackups,
     this.memberLookup = fetchMembership,
     super.key,
   });
   final TournamentController controller;
-  final ValueChanged<String?>? onResults;
+  final ValueChanged<String?>? onResults, onPlayers;
   final VoidCallback? onBackups;
   final MemberLookup memberLookup;
   @override
@@ -66,6 +69,11 @@ final _stateFetches = Expando<_StateFetch>('state fetch');
 class _ReportsViewState extends State<ReportsView> {
   final detailsKey = GlobalKey<ReportDetailsState>();
   final scroll = ScrollController();
+
+  /// The headings of the page's jobs, which the overview jumps to.
+  final awardsHeading = FocusNode(debugLabel: 'awards heading'),
+      usChessHeading = FocusNode(debugLabel: 'US Chess report heading'),
+      fideHeading = FocusNode(debugLabel: 'FIDE report heading');
   bool showAdvice = false, showFideAdvice = false;
 
   /// The controller's latest state fetch, which this view listens to.
@@ -105,6 +113,9 @@ class _ReportsViewState extends State<ReportsView> {
   void dispose() {
     _fetch?.removeListener(_fetchChanged);
     scroll.dispose();
+    awardsHeading.dispose();
+    usChessHeading.dispose();
+    fideHeading.dispose();
     super.dispose();
   }
 
@@ -125,6 +136,8 @@ class _ReportsViewState extends State<ReportsView> {
         detailsKey.currentState?.focusField(action.field ?? 'city');
       case ReportDestination.results:
         widget.onResults?.call(action.id);
+      case ReportDestination.players:
+        widget.onPlayers?.call(action.id);
       case ReportDestination.event:
         dock?.show(
           ('report-event', action.field),
@@ -174,6 +187,23 @@ class _ReportsViewState extends State<ReportsView> {
           ), sectionSettingsPanel(controller, action.id!, dock.close));
         }
     }
+  }
+
+  /// Brings a job to the top of the page and puts the focus on its title.
+  void _jump(FocusNode heading) {
+    final target = heading.context;
+    if (target == null) return;
+    Scrollable.ensureVisible(target);
+    if (scroll.hasClients) {
+      // Room for the title's ring under the overview.
+      scroll.jumpTo(
+        (scroll.offset - 12).clamp(0, scroll.position.maxScrollExtent),
+      );
+    }
+    // The page takes the focus on any click, so ask after it has.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) heading.requestFocus();
+    });
   }
 
   /// Saves whatever is typed and not saved yet, here or in the docked
@@ -326,9 +356,38 @@ class _ReportsViewState extends State<ReportsView> {
           for (final i in all)
             if (!i.blocking) i,
         ];
-    return SingleChildScrollView(
+    final awards = _Job(
+      const ValueKey('jump-awards'),
+      'Awards',
+      awardsSummary(controller),
+      awardsHeading,
+    );
+    final jobs = [
+      if (awardsFirst) awards,
+      if (usChess)
+        _Job(
+          const ValueKey('jump-us-chess'),
+          'US Chess rating report',
+          _reportSummary(issues.length, 'lastExport', 'DBF', e),
+          usChessHeading,
+          problems: issues.isNotEmpty,
+        ),
+      if (fide)
+        () {
+          final open = fideIssues(e).where((i) => i.blocking).length;
+          return _Job(
+            const ValueKey('jump-fide'),
+            'FIDE rating report',
+            _reportSummary(open, 'lastFideExport', 'TRF', e),
+            fideHeading,
+            problems: open > 0,
+          );
+        }(),
+      if (!awardsFirst) awards,
+    ];
+    final page = SingleChildScrollView(
       controller: scroll,
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
       child: Align(
         alignment: Alignment.topLeft,
         child: ConstrainedBox(
@@ -338,10 +397,7 @@ class _ReportsViewState extends State<ReportsView> {
             children: [
               // Once play starts, who wins what is the end of the day's
               // first question; before then it is prize setup.
-              if (awardsFirst) ...[
-                AwardsBoard(controller: controller),
-                const SizedBox(height: 48),
-              ],
+              if (awardsFirst) ...[_awards(), const SizedBox(height: 48)],
               // A FIDE-only event has no US Chess report to make.
               if (usChess) ...[
                 _header(context, e, issues),
@@ -366,21 +422,76 @@ class _ReportsViewState extends State<ReportsView> {
                 ),
               ),
               if (usChess) ...[
-                const SizedBox(height: 32),
+                // The form above ends in the line kept for its Save.
+                const SizedBox(height: 4),
                 _sections(context, e),
               ],
               if (fide && usChess) ...[
                 const SizedBox(height: 48),
                 _fideReport(context, e),
               ],
-              if (!awardsFirst) ...[
-                const SizedBox(height: 32),
-                AwardsBoard(controller: controller),
-              ],
+              if (!awardsFirst) ...[const SizedBox(height: 32), _awards()],
               const SizedBox(height: 32),
               _afterUpload(context, e),
             ],
           ),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Overview(jobs: jobs, onJump: _jump),
+        Expanded(child: page),
+      ],
+    );
+  }
+
+  Widget _awards() => AwardsBoard(
+    controller: controller,
+    heading: awardsHeading,
+    // The overview counts what is left to hand out.
+    onHanded: () => setState(() {}),
+  );
+
+  /// Where a report stands: its problems, or whether its files are made and
+  /// still say what the event says.
+  String _reportSummary(int problems, String saved, String files, Event e) {
+    if (problems > 0) return _toFix(problems);
+    final last = controller.repository.readPreference(saved);
+    return last == null
+        ? 'Ready to generate'
+        : last.split('|').last == '${e.revision}'
+        ? '$files files saved'
+        : 'Changed since the files were saved';
+  }
+
+  /// The files a report last made. Its two lines are there from the start,
+  /// so making the files moves nothing below them.
+  Widget _savedFiles(
+    Event e,
+    String saved,
+    String files, {
+    required bool ready,
+  }) {
+    final last = controller.repository.readPreference(saved);
+    if (last == null && !ready) return const SizedBox.shrink();
+    final style = TextStyle(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    final text = last == null
+        ? 'No $files files saved yet.'
+        : '$files files saved to ${last.substring(0, last.lastIndexOf('|'))}\n'
+              '${last.split('|').last == '${e.revision}' ? 'Includes the current event revision.' : 'Newer changes are not included. Save again to update the report.'}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: MediaQuery.textScalerOf(context).scale(40),
+        ),
+        child: Semantics(
+          liveRegion: true,
+          child: SelectableText(text, style: style),
         ),
       ),
     );
@@ -391,7 +502,6 @@ class _ReportsViewState extends State<ReportsView> {
     final theme = Theme.of(context), colors = theme.colorScheme;
     final muted = TextStyle(color: colors.onSurfaceVariant);
     final count = reportedSections(e).length;
-    final saved = controller.repository.readPreference('lastExport');
     return Column(
       key: const ValueKey('rating-report'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -403,15 +513,15 @@ class _ReportsViewState extends State<ReportsView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  JobHeading(
                     'US Chess rating report',
-                    style: theme.textTheme.titleLarge,
+                    focusNode: usChessHeading,
                   ),
                   const SizedBox(height: 4),
                   Text(
                     issues.isEmpty
                         ? 'Ready to generate · ${count == 1 ? '1 section' : '$count sections'}'
-                        : '${issues.length} ${issues.length == 1 ? 'problem' : 'problems'} to fix before generating',
+                        : '${_toFix(issues.length)} before generating',
                     key: ValueKey(
                       issues.isEmpty ? 'rating-ready' : 'rating-blocked',
                     ),
@@ -440,18 +550,7 @@ class _ReportsViewState extends State<ReportsView> {
             ),
           ],
         ),
-        if (saved != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Semantics(
-              liveRegion: true,
-              child: SelectableText(
-                'DBF files saved to ${saved.substring(0, saved.lastIndexOf('|'))}\n'
-                '${saved.split('|').last == '${e.revision}' ? 'Includes the current event revision.' : 'Newer changes are not included. Save again to update the report.'}',
-                style: muted,
-              ),
-            ),
-          ),
+        _savedFiles(e, 'lastExport', 'DBF', ready: issues.isEmpty),
       ],
     );
   }
@@ -473,15 +572,9 @@ class _ReportsViewState extends State<ReportsView> {
         _ColumnHeader([
           const Expanded(child: Text('Problem')),
           const SizedBox(width: 12),
-          SizedBox(
-            width: fix,
-            child: const Padding(
-              padding: EdgeInsets.only(left: 8),
-              child: Text('Fix'),
-            ),
-          ),
+          SizedBox(width: fix, child: const Text('Fix')),
         ]),
-        for (final issue in issues) _issueRow(issue, fix),
+        ..._issueRows(issues, fix),
         if (advice.isNotEmpty) ...[
           Semantics(
             button: true,
@@ -526,7 +619,7 @@ class _ReportsViewState extends State<ReportsView> {
             ),
           ),
           if (showAdvice) ...[
-            for (final issue in advice) _issueRow(issue, fix),
+            ..._issueRows(advice, fix),
             if (stateless.isNotEmpty)
               _Ruled(
                 child: Column(
@@ -579,57 +672,87 @@ class _ReportsViewState extends State<ReportsView> {
     );
   }
 
-  /// One or two fixes sit in the Fix column; a fix per player wraps under
-  /// the problem so long player lists stay readable.
-  Widget _issueRow(ReportIssue issue, double fixWidth) {
-    final actions = [
-      for (final action in issue.repairs)
-        TextButton(
-          key: ValueKey(
-            'repair-${action.destination.name}-${action.id}-${action.field}',
+  /// The problems under the place each is fixed in, so one trip there can
+  /// clear them all. Only how they are shown: the list itself, which the
+  /// tools read too, stays one entry per problem.
+  List<Widget> _issueRows(List<ReportIssue> issues, double fixWidth) {
+    final places = <String, List<ReportIssue>>{};
+    for (final issue in issues) {
+      places.putIfAbsent(_placeOf(issue), () => []).add(issue);
+    }
+    return [
+      for (final MapEntry(key: place, value: found) in places.entries)
+        _Ruled(
+          key: ValueKey('fix-place-$place'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (place.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    place,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              for (final issue in found) _issueLine(issue, fixWidth),
+            ],
           ),
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-          ),
-          onPressed: () => repair(action),
-          child: Text(action.label),
         ),
     ];
-    final inline = actions.length <= 2;
-    return _Ruled(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+  }
+
+  /// One problem and its fixes: one or two sit in the Fix column; a fix per
+  /// player wraps under the problem so long player lists stay readable.
+  Widget _issueLine(ReportIssue issue, double fixWidth) {
+    final inline = issue.repairs.length <= 2;
+    // The buttons' padding hangs out, so their words line up with the words
+    // above and beside them.
+    final fixes = Transform.translate(
+      offset: const Offset(-8, 0),
+      child: Wrap(
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text(issue.message),
-                ),
-                // The buttons' padding hangs out, so their words line up
-                // with the problem's.
-                if (!inline)
-                  Transform.translate(
-                    offset: const Offset(-8, 0),
-                    child: Wrap(children: actions),
-                  ),
-              ],
+          for (final action in issue.repairs)
+            TextButton(
+              key: ValueKey(
+                'repair-${action.destination.name}-${action.id}-${action.field}',
+              ),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 28),
+                // The problem's own line height, so the two share a line.
+                textStyle: buttonTextOf(
+                  14,
+                ).copyWith(height: DefaultTextStyle.of(context).style.height),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              onPressed: () => repair(action),
+              child: Text(_fixLabel(action)),
             ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: fixWidth,
-            child: inline
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: actions,
-                  )
-                : null,
-          ),
         ],
       ),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(issue.message),
+              ),
+              if (!inline) fixes,
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(width: fixWidth, child: inline ? fixes : null),
+      ],
     );
   }
 
@@ -761,7 +884,6 @@ class _ReportsViewState extends State<ReportsView> {
         if (!i.blocking) i,
     ];
     final sections = fideSections(e);
-    final saved = controller.repository.readPreference('lastFideExport');
     final fix = MediaQuery.textScalerOf(context).scale(200);
     final dual = sections.any((s) => !s.unrated);
     return Column(
@@ -775,12 +897,12 @@ class _ReportsViewState extends State<ReportsView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('FIDE rating report', style: theme.textTheme.titleLarge),
+                  JobHeading('FIDE rating report', focusNode: fideHeading),
                   const SizedBox(height: 4),
                   Text(
                     issues.isEmpty
                         ? 'Ready to generate · ${sections.length == 1 ? '1 file' : '${sections.length} files'}'
-                        : '${issues.length} ${issues.length == 1 ? 'problem' : 'problems'} to fix before generating',
+                        : '${_toFix(issues.length)} before generating',
                     key: ValueKey(
                       issues.isEmpty ? 'fide-ready' : 'fide-blocked',
                     ),
@@ -811,18 +933,7 @@ class _ReportsViewState extends State<ReportsView> {
             ),
           ],
         ),
-        if (saved != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Semantics(
-              liveRegion: true,
-              child: SelectableText(
-                'TRF files saved to ${saved.substring(0, saved.lastIndexOf('|'))}\n'
-                '${saved.split('|').last == '${e.revision}' ? 'Includes the current event revision.' : 'Newer changes are not included. Save again to update the report.'}',
-                style: muted,
-              ),
-            ),
-          ),
+        _savedFiles(e, 'lastFideExport', 'TRF', ready: issues.isEmpty),
         if (issues.isNotEmpty || advice.isNotEmpty) ...[
           const SizedBox(height: 20),
           _Sheet(
@@ -831,15 +942,9 @@ class _ReportsViewState extends State<ReportsView> {
               _ColumnHeader([
                 const Expanded(child: Text('Problem')),
                 const SizedBox(width: 12),
-                SizedBox(
-                  width: fix,
-                  child: const Padding(
-                    padding: EdgeInsets.only(left: 8),
-                    child: Text('Fix'),
-                  ),
-                ),
+                SizedBox(width: fix, child: const Text('Fix')),
               ]),
-              for (final issue in issues) _issueRow(issue, fix),
+              ..._issueRows(issues, fix),
               if (advice.isNotEmpty)
                 Semantics(
                   button: true,
@@ -890,8 +995,7 @@ class _ReportsViewState extends State<ReportsView> {
                     ),
                   ),
                 ),
-              if (showFideAdvice)
-                for (final issue in advice) _issueRow(issue, fix),
+              if (showFideAdvice) ..._issueRows(advice, fix),
             ],
           ),
         ],
@@ -1008,7 +1112,6 @@ class _ReportsViewState extends State<ReportsView> {
         ),
         const SizedBox(height: 16),
         SubmissionNotes(controller: controller),
-        const SizedBox(height: 24),
         Text('Before round 1', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Align(
@@ -1025,6 +1128,168 @@ class _ReportsViewState extends State<ReportsView> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// "1 problem to fix", "6 problems to fix".
+String _toFix(int problems) =>
+    '$problems ${problems == 1 ? 'problem' : 'problems'} to fix';
+
+/// The place a problem is fixed in, as the app names it; empty when no one
+/// place does.
+String _placeOf(ReportIssue issue) =>
+    switch (issue.repairs.firstOrNull?.destination) {
+      ReportDestination.event => 'Event details',
+      ReportDestination.report => 'Report details',
+      ReportDestination.player || ReportDestination.players => 'Players',
+      ReportDestination.section => 'Section settings',
+      ReportDestination.results => 'Results',
+      null => '',
+    };
+
+/// What a fix's link says. Several problems can be fixed in one place, so
+/// each link names the field its cursor lands in and not the place again.
+String _fixLabel(ReportRepair fix) => switch ((fix.destination, fix.field)) {
+  (ReportDestination.event, 'name') => 'Edit event name',
+  (ReportDestination.event, 'td') => 'Edit chief TD ID',
+  (ReportDestination.event, 'atd') => 'Edit assistant TD ID',
+  (ReportDestination.event, 'otherTds') => 'Edit other TD IDs',
+  (ReportDestination.event, 'affiliate') => 'Edit affiliate ID',
+  (ReportDestination.event, 'date') => 'Edit dates',
+  (ReportDestination.event, 'time') => 'Edit time control',
+  (ReportDestination.event, 'chiefArbiter') => 'Edit chief arbiter',
+  (ReportDestination.event, 'deputies') => 'Edit deputy arbiters',
+  (ReportDestination.event, 'federation') => 'Edit federation',
+  (ReportDestination.report, 'city') => 'Edit city',
+  (ReportDestination.report, 'state') => 'Edit state',
+  (ReportDestination.report, 'zip') => 'Edit ZIP code',
+  (ReportDestination.report, 'level') => 'Choose event type',
+  _ => fix.label,
+};
+
+/// One of the page's jobs, as its overview shows it.
+class _Job {
+  const _Job(
+    this.key,
+    this.name,
+    this.status,
+    this.heading, {
+    this.problems = false,
+  });
+  final Key key;
+  final String name, status;
+  final FocusNode heading;
+
+  /// Whether something must be fixed before the job can be done.
+  final bool problems;
+}
+
+/// The page's jobs side by side, each saying where it stands and jumping to
+/// it. It stays above the page as that scrolls, so a report with problems
+/// is never out of sight below the awards.
+class _Overview extends StatelessWidget {
+  const _Overview({required this.jobs, required this.onJump});
+  final List<_Job> jobs;
+  final ValueChanged<FocusNode> onJump;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    Widget button(_Job job, {required bool wide}) {
+      final name = Text(
+        job.name,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      );
+      final status = Row(
+        mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max,
+        children: [
+          if (job.problems) ...[
+            Icon(Icons.error_outline, size: 16, color: attentionColor(colors)),
+            const SizedBox(width: 4),
+          ],
+          Flexible(
+            child: Text(
+              job.status,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: job.problems ? FontWeight.w600 : FontWeight.w400,
+                color: job.problems
+                    ? attentionColor(colors)
+                    : colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      );
+      return OutlinedButton(
+        key: job.key,
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        ),
+        onPressed: () => onJump(job.heading),
+        child: Row(
+          children: [
+            Expanded(
+              child: wide
+                  ? Wrap(
+                      spacing: 12,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [name, status],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [name, status],
+                    ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.arrow_downward,
+              size: 16,
+              color: colors.onSurfaceVariant,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      key: const ValueKey('export-overview'),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+      child: Align(
+        alignment: Alignment.topLeft,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Too narrow to stand side by side, the jobs take a line each.
+              final stacked = box.maxWidth / jobs.length < 210 * scale;
+              return stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (i, job) in jobs.indexed) ...[
+                          if (i > 0) const SizedBox(height: 4),
+                          button(job, wide: true),
+                        ],
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        for (final (i, job) in jobs.indexed) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          Expanded(child: button(job, wide: false)),
+                        ],
+                      ],
+                    );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1078,7 +1343,7 @@ class _ColumnHeader extends StatelessWidget {
 
 /// A table row with the half-strength hairline rule above it.
 class _Ruled extends StatelessWidget {
-  const _Ruled({required this.child, this.first = false});
+  const _Ruled({required this.child, this.first = false, super.key});
   final Widget child;
   final bool first;
   @override
@@ -1128,7 +1393,51 @@ class _Pair extends StatelessWidget {
   }
 }
 
-const _pendingOnPage = 'Not saved yet · saves when you leave this page';
+/// Save and Discard for a form on the page, with what is not saved yet or
+/// what is wrong beside them. The line is there before anything is typed,
+/// so nothing under the form moves when the first letter goes in.
+class _SaveSlot extends StatelessWidget {
+  const _SaveSlot({
+    required this.draft,
+    required this.error,
+    required this.onSave,
+    required this.onDiscard,
+  });
+  final FormDraft draft;
+  final String? error;
+  final VoidCallback onSave, onDiscard;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: BoxConstraints(
+      minHeight: 8 + MediaQuery.textScalerOf(context).scale(controlHeight),
+    ),
+    padding: const EdgeInsets.only(top: 8),
+    child: Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (draft.dirty) ...[
+          FilledButton(onPressed: onSave, child: const Text('Save')),
+          TextButton(onPressed: onDiscard, child: const Text('Discard draft')),
+        ],
+        // As much room above as it keeps below, to sit level with Save.
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: DraftStatus(
+            draft: draft,
+            pending: 'Not saved yet · saves when you leave this page',
+          ),
+        ),
+        if (error case final problem?)
+          Text(
+            problem,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    ),
+  );
+}
 
 /// Where the event was held and its type, saved with the event. Edits save on
 /// Enter or Save, like the event panel.
@@ -1377,34 +1686,15 @@ class ReportDetailsState extends State<ReportDetails> with SavesOnLeave {
               ),
           ],
         ),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(error!, style: TextStyle(color: colors.error)),
-          ),
-        // With Save, under the fields, so the field being typed in never
-        // moves when the draft starts.
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: DraftStatus(draft: draft, pending: _pendingOnPage),
+        _SaveSlot(
+          draft: draft,
+          error: error,
+          onSave: commit,
+          onDiscard: () {
+            draft.reset(stored);
+            setState(load);
+          },
         ),
-        if (dirty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                FilledButton(onPressed: commit, child: const Text('Save')),
-                TextButton(
-                  onPressed: () {
-                    draft.reset(stored);
-                    setState(load);
-                  },
-                  child: const Text('Discard draft'),
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }
@@ -1513,32 +1803,15 @@ class _SubmissionNotesState extends State<SubmissionNotes> with SavesOnLeave {
           'When you uploaded the report, its reference number, and any corrections.',
           style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
         ),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(error!, style: TextStyle(color: colors.error)),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: DraftStatus(draft: draft, pending: _pendingOnPage),
+        _SaveSlot(
+          draft: draft,
+          error: error,
+          onSave: save,
+          onDiscard: () => setState(() {
+            draft.reset(stored);
+            error = null;
+          }),
         ),
-        if (dirty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                FilledButton(onPressed: save, child: const Text('Save')),
-                TextButton(
-                  onPressed: () => setState(() {
-                    draft.reset(stored);
-                    error = null;
-                  }),
-                  child: const Text('Discard draft'),
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }

@@ -217,6 +217,50 @@ List<AwardRow> awardRows(Event event, Section section) {
   return rows;
 }
 
+/// The awards of each section, worked out once per saved event: the page
+/// rebuilds for ticks, scrolling and panel changes that leave them alone.
+final _awardRows = Expando<Map<String, List<AwardRow>>>('award rows');
+List<AwardRow> _rowsOf(Event e, Section s) => (_awardRows[e] ??= {})[s.id] ??=
+    s.prizes.list.isEmpty ? const [] : awardRows(e, s);
+
+/// The sections that can have awards.
+List<Section> _awardSections(Event e) => [
+  for (final s in e.sections)
+    if (s.players.isNotEmpty && !s.sideGames) s,
+];
+
+const _handedOut = 'awards-handed-out';
+
+/// Where the awards stand, in the few words Export opens with: how many are
+/// still to hand out, or what they wait for.
+String awardsSummary(TournamentController c) {
+  final e = c.event!;
+  final prized = [
+    for (final s in _awardSections(e))
+      if (s.prizes.list.isNotEmpty) s,
+  ];
+  if (prized.isEmpty) return 'No prizes yet';
+  final done = prized.where((s) => awardsProgress(s).done).toList();
+  if (done.isEmpty) return 'Waiting for the last results';
+  final handed = c.workspaceState.readMap(_handedOut);
+  final won = [
+    for (final s in done)
+      for (final r in _rowsOf(e, s))
+        if (r.winner.isNotEmpty) r,
+  ];
+  final open = won.where((r) => handed[r.key] != true).length;
+  final waiting = done.length < prized.length;
+  return [
+    if (open > 0)
+      '$open to hand out'
+    else if (won.isEmpty)
+      'Nothing to hand out'
+    else
+      waiting ? 'All handed out so far' : 'All handed out',
+    if (waiting) 'other sections still playing',
+  ].join(' · ');
+}
+
 String _award(Prize p, int paidCents) => [
   if (p.award.isNotEmpty) p.award,
   if (p.cents > 0) dollars(paidCents),
@@ -226,35 +270,36 @@ String _award(Prize p, int paidCents) => [
 /// order, who takes each one, and a tick as each is handed out. Lives at
 /// the top of Reports once play has started.
 class AwardsBoard extends StatefulWidget {
-  const AwardsBoard({required this.controller, super.key});
+  const AwardsBoard({
+    required this.controller,
+    this.heading,
+    this.onHanded,
+    super.key,
+  });
   final TournamentController controller;
+
+  /// Takes the focus when Export jumps here.
+  final FocusNode? heading;
+
+  /// Called after an award is ticked or unticked.
+  final VoidCallback? onHanded;
   @override
   State<AwardsBoard> createState() => _AwardsBoardState();
 }
 
 class _AwardsBoardState extends State<AwardsBoard> {
-  static const _handed = 'awards-handed-out';
   TournamentController get c => widget.controller;
 
-  Map<String, dynamic> get handed => c.workspaceState.readMap(_handed);
+  Map<String, dynamic> get handed => c.workspaceState.readMap(_handedOut);
 
-  /// The awards of each section, worked out once per saved event: the board
-  /// rebuilds for ticks, scrolling and panel changes that leave them alone.
-  Event? _source;
-  final _rows = <String, List<AwardRow>>{};
-  List<AwardRow> rowsOf(Event e, Section s) {
-    if (!identical(_source, e)) {
-      _source = e;
-      _rows.clear();
-    }
-    return _rows[s.id] ??= s.prizes.list.isEmpty ? const [] : awardRows(e, s);
+  void tick(String key, bool on) {
+    setState(() {
+      final next = Map<String, dynamic>.of(handed)..remove(key);
+      if (on) next[key] = true;
+      c.workspaceState.writeMap(_handedOut, next);
+    });
+    widget.onHanded?.call();
   }
-
-  void tick(String key, bool on) => setState(() {
-    final next = Map<String, dynamic>.of(handed)..remove(key);
-    if (on) next[key] = true;
-    c.workspaceState.writeMap(_handed, next);
-  });
 
   void editPrizes(Section s) {
     final dock = Dock.maybeOf(context);
@@ -274,10 +319,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
     final e = c.event!, theme = Theme.of(context);
     final colors = theme.colorScheme;
     final muted = TextStyle(color: colors.onSurfaceVariant);
-    final sections = [
-      for (final s in e.sections)
-        if (s.players.isNotEmpty && !s.sideGames) s,
-    ];
+    final sections = _awardSections(e);
     final prized = [
       for (final s in sections)
         if (s.prizes.list.isNotEmpty) s,
@@ -294,7 +336,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('Awards', style: theme.textTheme.titleLarge),
+            JobHeading('Awards', focusNode: widget.heading),
             if (prized.isNotEmpty)
               OutlinedButton.icon(
                 key: const ValueKey('print-prizes'),
@@ -328,7 +370,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
     final colors = Theme.of(context).colorScheme;
     final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
     final e = c.event!;
-    final rows = rowsOf(e, s);
+    final rows = _rowsOf(e, s);
     final progress = awardsProgress(s);
     final cut = rows.isEmpty ? null : reducedPrizes(e, s);
     final heading = Wrap(
@@ -587,4 +629,61 @@ class _AwardsBoardState extends State<AwardsBoard> {
       ),
     );
   }
+}
+
+/// The title of one of Export's jobs. Jumping to the job puts the focus
+/// here, with a ring to show it even when nothing had to scroll, and Tab
+/// goes on to the job's first control.
+class JobHeading extends StatelessWidget {
+  const JobHeading(this.text, {this.focusNode, super.key});
+  final String text;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final title = Semantics(
+      header: true,
+      child: Text(text, style: theme.textTheme.titleLarge),
+    );
+    if (focusNode case final node?) {
+      return Focus(
+        focusNode: node,
+        skipTraversal: true,
+        child: ListenableBuilder(
+          listenable: node,
+          builder: (context, child) => CustomPaint(
+            foregroundPainter: node.hasPrimaryFocus
+                ? _RingPainter(focusRing(theme.colorScheme))
+                : null,
+            child: child,
+          ),
+          child: title,
+        ),
+      );
+    }
+    return title;
+  }
+}
+
+/// The focus ring, drawn outside the title so nothing makes room for it.
+class _RingPainter extends CustomPainter {
+  const _RingPainter(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      const EdgeInsets.symmetric(
+        horizontal: 6,
+        vertical: 3,
+      ).inflateRect(Offset.zero & size),
+      const Radius.circular(4),
+    ),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = focusRingWidth
+      ..color = color,
+  );
+  @override
+  bool shouldRepaint(_RingPainter old) => old.color != color;
 }

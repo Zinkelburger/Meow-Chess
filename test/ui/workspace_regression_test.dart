@@ -19,6 +19,7 @@ import 'package:printing/printing.dart';
 import 'package:printing/src/interface.dart';
 
 import '../support.dart';
+import 'dock_host.dart';
 
 Future<void> mount(WidgetTester tester, TournamentController c) async {
   tester.view.physicalSize = const Size(1400, 1000);
@@ -414,6 +415,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(sent, ['b', 'b']);
       // Choose printer… asks again; Cancel sends nothing.
+      await openPrintMore(tester);
       await tester.tap(find.text('Choose printer…'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('print-cancel-printer')));
