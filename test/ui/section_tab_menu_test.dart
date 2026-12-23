@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
+import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/ui/section_panel.dart';
+import 'package:meow_chess/ui/section_tabs.dart';
 
 import '../support.dart';
+import 'inter.dart';
 import 'workspace_host.dart';
 
 void main() {
@@ -206,4 +210,49 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('four sections\' tabs fit on a laptop beside the next step', (
+    tester,
+  ) async {
+    await loadInter();
+    final c = TournamentController(SqliteEventRepository(':memory:'))
+      ..create('December Open');
+    addTearDown(c.dispose);
+    final ids = [for (var i = 0; i < 88; i++) 'p$i'];
+    c.importPlayers([
+      for (final (i, id) in ids.indexed)
+        Player(id: id, name: 'Player $i', rating: 2400 - i * 15),
+    ]);
+    c.change(
+      'Four sections',
+      c.event!.copy(
+        sections: [
+          for (final (i, name) in ['Open', 'U2000', 'U1700', 'U1400'].indexed)
+            Section(
+              id: 's$i',
+              name: name,
+              players: ids.sublist(i * 22, i * 22 + 22),
+              format: Format.swiss,
+              plannedRounds: 4,
+              boardStart: i * 11 + 1,
+            ),
+        ],
+      ),
+    );
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await tester.tap(find.text('Pairings').first);
+    await tester.pumpAndSettle();
+    final strip = tester
+        .widget<SectionTabs>(find.byType(SectionTabs))
+        .scroll
+        .position;
+    expect(strip.maxScrollExtent, 0);
+    // The next step still has its room, and nothing overflows.
+    expect(
+      tester.getSize(find.byKey(const ValueKey('page-action'))).width,
+      greaterThan(400),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
