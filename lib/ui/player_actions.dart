@@ -79,11 +79,6 @@ int? unstartedRound(Event e, String id) {
 
 bool _pairsByRound(Section s) => s.format == Format.swiss && !s.sideGames;
 
-/// Whether [action] brings a player back. Which round they are in then is
-/// not on the row they were in, so it is said.
-bool reinstates(StatusAction action) =>
-    action == StatusAction.reinstate || action == StatusAction.unpairReinstate;
-
 String statusLabel(Event e, StatusAction action, List<String> ids) {
   final one = ids.length == 1;
   return switch (action) {
@@ -140,13 +135,18 @@ String statusLabel(Event e, StatusAction action, List<String> ids) {
             if (_playsFrom(e, ids.single) case final round?)
               'They play from round $round.',
           ?pairingsResetNote(e, c.event!),
+          ?boardsNote(e, c.event!),
         ].join(' '),
       );
     case StatusAction.unpairReinstate:
       c.unpairAndReinstate(ids.single);
       return (
         title: 'Player reinstated',
-        message: ['Reinstated $who.', ?unpairedNote(e, c.event!)].join(' '),
+        message: [
+          'Reinstated $who.',
+          ?unpairedNote(e, c.event!),
+          ?boardsNote(e, c.event!),
+        ].join(' '),
       );
   }
 }
@@ -161,9 +161,9 @@ String? outsideRatingNote(Event e, Iterable<String> ids, Section s) {
   ];
   if (outside.isEmpty) return null;
   final named = outside.length > 6
-      ? [...outside.take(5), '${outside.length - 5} more']
+      ? [...outside.take(5), 'and ${outside.length - 5} more']
       : outside;
-  return '${eligibilityRule(e, s)} Outside that: ${nameList(named)}.';
+  return '${eligibilityRule(e, s)} Outside that: ${named.join('; ')}.';
 }
 
 /// What one more player does to the quad [s], said before it is done; null
@@ -195,6 +195,7 @@ String? rosterNote(Event e, Set<String> sectionIds, {Event? before}) {
     if (sizes.isNotEmpty) 'A quad needs four.',
     if (before != null) ?pairingsResetNote(before, e),
     if (before != null) ?unpairedNote(before, e),
+    if (before != null) ?boardsNote(before, e),
   ];
   return notes.isEmpty ? null : notes.join(' ');
 }
@@ -214,6 +215,21 @@ String? pairingsResetNote(Event before, Event after) {
       ? names.single
       : '${names.take(names.length - 1).join(', ')} and ${names.last}';
   return 'The hand-edited pairings for $listed were reset.';
+}
+
+/// Says where a section that players have already looked for is playing, once
+/// a change has moved it to other boards. One that has finished needs none.
+String? boardsNote(Event before, Event after) {
+  final moved = [
+    for (final was in before.sections)
+      for (final now in after.sections)
+        if (now.id == was.id &&
+            was.rounds.isNotEmpty &&
+            !now.finished &&
+            now.boardStart != was.boardStart)
+          '${now.name} is now on ${boardRange(now, out: after.withdrawnIds)}.',
+  ];
+  return moved.isEmpty ? null : moved.join(' ');
 }
 
 /// Names the rounds a change took back: paired [before] it and not [after],
@@ -368,7 +384,7 @@ Future<T?> contextMenu<T>(
 /// A player's row menu. Right-clicking one of several ticked players acts
 /// on all of them ([group]); otherwise it acts on [playerId] alone. The host
 /// applies status changes through [onStatus] so it can confirm them; without
-/// it they apply here, and the row itself shows the change.
+/// it they apply here and the notice says so, with Undo.
 Future<void> showPlayerMenu(
   BuildContext context,
   TournamentController c,
@@ -432,7 +448,7 @@ Future<void> showPlayerMenu(
       }
       try {
         final done = applyStatus(c, a, ids);
-        if (reinstates(a)) showUndoNotice(context, c, done.message);
+        showUndoNotice(context, c, done.message);
       } catch (error) {
         showFailure(context, error);
       }

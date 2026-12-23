@@ -32,7 +32,7 @@ import 'player_format.dart';
 import 'rating_refresh.dart';
 import 'rating_review_panel.dart';
 import 'select.dart';
-import 'workspace_status.dart' show showUndoNotice;
+import 'workspace_status.dart' show showNotice, showUndoNotice;
 import '../domain/pairing.dart';
 import '../domain/round_facts.dart';
 import 'players_view_model.dart' show playerGames;
@@ -734,6 +734,10 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
         },
       );
       final now = c.event!;
+      // Said where the note under the button may be out of sight.
+      if (boardsNote(before, now) case final moved?) {
+        showNotice(context, c, moved);
+      }
       final note = [
         ?eligibilityProblem(
           now,
@@ -1436,7 +1440,8 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
             for (final bye in round.byes)
               if (bye.player == p.id &&
                   !bye.allocated &&
-                  (const ['Late entry', 'Missed round'].contains(bye.reason) ||
+                  (isLateEntry(bye) ||
+                      bye.reason == 'Missed round' ||
                       bye.reason == 'Withdrawn' && !p.withdrawn))
                 (round.number, bye.points),
     ];
@@ -1545,10 +1550,10 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
                   if (!attempt(() => done = applyStatus(c, action, [p.id]))) {
                     return;
                   }
-                  if (reinstates(action)) {
+                  if (action != StatusAction.remove) {
                     showUndoNotice(context, c, done.message);
+                    return;
                   }
-                  if (action != StatusAction.remove) return;
                   if (widget.onRemoved case final removed?) {
                     removed(done.title, done.message);
                   } else {
@@ -2200,7 +2205,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
           summary: avoided.isEmpty
               ? 'None'
               : avoided.length <= 2
-              ? 'Avoid ${avoided.map((o) => o.name).join(', ')}'
+              ? 'Avoid ${avoided.map((o) => o.name).join('; ')}'
               : 'Avoid ${avoided.length} players',
         ),
         group('team', 'Team', [field('team')], summary: summaryOf('team')),

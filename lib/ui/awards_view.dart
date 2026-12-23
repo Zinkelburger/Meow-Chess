@@ -118,7 +118,7 @@ String? leftEarly(Event event, Section section) {
   ];
   return names.isEmpty
       ? null
-      : '${nameList(names)} left before playing half their games, so games '
+      : '${names.join('; ')} left before playing half their games, so games '
             'against them do not count for prizes.';
 }
 

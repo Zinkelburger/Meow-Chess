@@ -67,7 +67,7 @@ String importRosterRows(TournamentController c, List<ImportRow> rows) {
       1 => 'Imported 1 player',
       final n => 'Imported $n players',
     },
-    if (byes.isNotEmpty) 'half-point byes read for ${nameList(byes)}',
+    if (byes.isNotEmpty) 'half-point byes read for ${byes.join('; ')}',
     if (inEvent.isNotEmpty) '${inEvent.length} already in the event',
     if (repeated.isNotEmpty) '${repeated.length} repeated in the file',
     if (bad.isNotEmpty)

@@ -114,11 +114,11 @@ List<Player> unplacedPlayers(Event event) {
   ];
 }
 
-/// "3 players are in no section: Ann Lee, Bo Diaz and Cy Park."
+/// "3 players are in no section: Lee, Ann; Diaz, Bo."
 String unplacedNote(List<Player> loose) =>
     '${loose.length} ${loose.length == 1 ? 'player is' : 'players are'} in no '
-    'section: ${loose.take(8).map((p) => p.name).join(', ')}'
-    '${loose.length > 8 ? ', and ${loose.length - 8} more' : ''}.';
+    'section: ${loose.take(8).map((p) => p.name).join('; ')}'
+    '${loose.length > 8 ? '; and ${loose.length - 8} more' : ''}.';
 
 /// Registration lists name each entry's section in words ("Under 1000",
 /// "U1000", "championship"). Two labels name the same section when they
@@ -224,7 +224,12 @@ Event applySectionPlan(
       else
         s,
   ];
-  final sections = keepBoardRanges(event.sections, grown, joining.keys.toSet());
+  final sections = keepBoardRanges(
+    event.sections,
+    grown,
+    joining.keys.toSet(),
+    out: event.withdrawnIds,
+  );
   for (final MapEntry(key: name, value: ids) in plan.creates.entries) {
     sections.add(
       Section(

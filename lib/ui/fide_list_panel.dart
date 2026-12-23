@@ -495,7 +495,7 @@ class _FideListPanelState extends State<FideListPanel> {
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Text(
-                'Not on the list: ${missing.map((p) => '${p.name} (${p.fideId})').join(', ')}. Check the IDs in their player panels.',
+                'Not on the list: ${missing.map((p) => '${p.name} (${p.fideId})').join('; ')}. Check the IDs in their player panels.',
                 style: TextStyle(fontSize: 13, color: attentionColor(colors)),
               ),
             ),
@@ -524,7 +524,7 @@ class _FideListPanelState extends State<FideListPanel> {
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Text(
-                'Inactive on the FIDE list (still rated, no rated game for a year): ${withId.where((p) => records[p.fideId]?.inactive ?? false).map((p) => p.name).join(', ')}.',
+                'Inactive on the FIDE list (still rated, no rated game for a year): ${withId.where((p) => records[p.fideId]?.inactive ?? false).map((p) => p.name).join('; ')}.',
                 style: muted,
               ),
             ),

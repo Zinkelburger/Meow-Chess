@@ -1135,7 +1135,7 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
     return out;
   }
 
-  String names(Iterable<_Entrant> es) => es.map((e) => e.name).join(', ');
+  String names(Iterable<_Entrant> es) => es.map((e) => e.name).join('; ');
 
   final awarded = <_Cash>{};
   final pending = <_Cash>[];
@@ -1282,7 +1282,7 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
       notes.add(
         '${first.placing.isNotEmpty ? '${names(contenders)} are level in the bracket (${first.placing})' : '${contenders.length} $several tied at ${scoreText(first.points)} (${names(contenders)})'} '
         'for $sum, '
-        '${shares.length == 1 ? '${dollars(shares.single)} each' : contenders.map((e) => '${e.name} ${dollars(full[e.id]!)}').join(', ')}.',
+        '${shares.length == 1 ? '${dollars(shares.single)} each' : contenders.map((e) => '${e.name} ${dollars(full[e.id]!)}').join('; ')}.',
       );
       // The rulebook caps a share but does not say where the rest goes, so
       // the director is told what was done with it.

@@ -333,7 +333,7 @@ List<String> teamStandingsLines(Event e, Section s) {
               : '${t.rank}').padRight(5)} '
           '${reportName(t.team).padRight(width)}  ${points(t.method, t.score).padLeft(6)}  '
           '${[for (final v in t.tiebreaks.take(teamTiebreakMethods.length)) figure(v).padLeft(6)].join(' ')}  '
-          '${t.counting.map((m) => '${reportName(m.player.name)} ${points(t.method, m.points)}').join(', ')}'
+          '${t.counting.map((m) => '${reportName(m.player.name)} ${points(t.method, m.points)}').join('; ')}'
           '${t.eligible ? '' : ' (needs ${awards.minPlayers} players, 10.2.2)'}',
     'Team ties: ${teamTiebreakLabels.join(', ').replaceAll('–', '-')} '
         '(Scholastic Regulations 12.3.3).',
@@ -441,7 +441,7 @@ String _prizeOutcome(Event e, PrizeLine line) {
       name(cash.single.key)
     else if (cash.isNotEmpty)
       '${line.pooledWith.isEmpty ? 'shared' : 'pooled'}: '
-          '${cash.map((c) => '${name(c.key)} ${dollars(c.value)}').join(', ')}',
+          '${cash.map((c) => '${name(c.key)} ${dollars(c.value)}').join('; ')}',
     if (line.trophyWinner != null)
       '${line.prize.award.toLowerCase()}: ${name(line.trophyWinner!)}',
     if (line.note.isNotEmpty) line.note,
@@ -1182,7 +1182,7 @@ Future<Uint8List> reportPdf(
                       (m) =>
                           '${reportName(m.player.name)} ${formatTeamPoints(t.method, m.points)}',
                     )
-                    .join(', '),
+                    .join('; '),
                 t.scoreText,
                 for (final v in t.tiebreaks.take(teamTiebreakMethods.length))
                   v.text,

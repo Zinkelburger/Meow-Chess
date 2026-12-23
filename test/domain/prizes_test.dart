@@ -135,14 +135,14 @@ void main() {
       expect(
         a.explanations,
         contains(
-          '2 players tied at 4.5 (Player 1, Player 2) for 1st + 2nd: '
+          '2 players tied at 4.5 (Player 1; Player 2) for 1st + 2nd: '
           '\$200 + \$100 = \$300 pooled, \$150 each.',
         ),
       );
       expect(
         a.explanations,
         contains(
-          '3 players tied at 4 (Player 3, Player 4, Player 5) for 3rd (\$75) split, \$25 each.',
+          '3 players tied at 4 (Player 3; Player 4; Player 5) for 3rd (\$75) split, \$25 each.',
         ),
       );
     });

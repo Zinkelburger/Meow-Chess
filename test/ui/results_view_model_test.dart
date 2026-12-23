@@ -861,7 +861,7 @@ void main() {
       ]);
       expect(
         suggestedRepairReason(round, e),
-        'Name OPEN-E, Name OPEN-H withdrew',
+        'Name OPEN-E; Name OPEN-H withdrew',
       );
       expect(suggestedRepairReason(round, event([s])), isNull);
       expect(withdrawnOnUnstarted(round, event([s])), isEmpty);

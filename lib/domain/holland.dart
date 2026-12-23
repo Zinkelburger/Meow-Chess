@@ -200,7 +200,7 @@ List<Player> hollandQualifiersOf(
   final places = count - sure;
   if (seed == null) {
     throw TournamentException(
-      '${tied.map((row) => row.player.name).join(', ')} are tied on every tie-break for the last ${places == 1 ? 'place' : '$places places'} in the final from ${prelim.name}. Rule 34E13 breaks it by lot.',
+      '${tied.map((row) => row.player.name).join('; ')} are tied on every tie-break for the last ${places == 1 ? 'place' : '$places places'} in the final from ${prelim.name}. Rule 34E13 breaks it by lot.',
     );
   }
   final drawn = [...tied]..shuffle(Random(seed));

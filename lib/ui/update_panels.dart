@@ -457,7 +457,7 @@ class _WebRosterPanelState extends State<WebRosterPanel> {
       if (r.missing.isNotEmpty) ...[
         heading('No longer on the website'),
         Text(
-          '${r.missing.map((p) => p.name).join(', ')} · kept in this event',
+          '${r.missing.map((p) => p.name).join('; ')} · kept in this event',
           style: muted,
         ),
       ],

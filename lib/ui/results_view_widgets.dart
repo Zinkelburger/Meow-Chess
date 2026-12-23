@@ -787,11 +787,11 @@ class _ChangePairings extends StatelessWidget {
           MenuItemButton(
             key: const ValueKey('repair-unstarted'),
             leadingIcon: const Icon(Icons.person_remove_outlined),
-            onPressed: repair.boards.isEmpty ? null : onRepair,
+            onPressed: onRepair,
             child: Tooltip(
-              message: repair.boards.isEmpty
+              message: onRepair == null
                   ? 'Every board has a result or has started'
-                  : 'Pair the boards that have not started again, as after a withdrawal',
+                  : 'Pair the boards that have not started again, as after a withdrawal or for a late entry',
               child: const Text('Re-pair unstarted boards'),
             ),
           ),
@@ -1907,7 +1907,9 @@ class _GameRow extends StatelessWidget {
           g.outcome == Outcome.doubleForfeit ||
           (p.id == g.white && g.outcome == Outcome.blackForfeit) ||
           (p.id == g.black && g.outcome == Outcome.whiteForfeit);
-      if (!forfeited || past) return playerLink;
+      // In the last round there is no later one to leave.
+      final leaves = row.round.number < row.section.plannedRounds;
+      if (!forfeited || past || !p.withdrawn && !leaves) return playerLink;
       // On the name's line, compact, so a no-show keeps the row its height
       // and the boards below stay where they were.
       final extra = p.withdrawn

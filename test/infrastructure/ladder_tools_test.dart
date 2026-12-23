@@ -103,7 +103,7 @@ void main() {
       ),
       tools.event,
     );
-    expect(steps, contains('Ladder: Cy Dee up to #3, Ed Gray down to #4'));
+    expect(steps, contains('Ladder: Cy Dee up to #3; Ed Gray down to #4'));
 
     // Reports: the crosstable reads top down and the DBF reports a Swiss.
     final text = crosstable(tools.event);

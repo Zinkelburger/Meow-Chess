@@ -434,7 +434,13 @@ mixin _SectionCommands on _CommandContext, _RosterCommands {
             byes: [
               ...r.byes,
               for (final MapEntry(key: id, value: mine) in awards.entries)
-                ByeAward(id, mine[r.number]!, lateEntryBye),
+                ByeAward(
+                  id,
+                  mine[r.number]!,
+                  e.player(id).byes.containsKey(r.number)
+                      ? lateRequestedBye
+                      : lateEntryBye,
+                ),
             ],
           ),
       ],
@@ -455,6 +461,7 @@ mixin _SectionCommands on _CommandContext, _RosterCommands {
           e.sections,
           [for (final s in e.sections) s.id == target.id ? grown : s],
           {target.id},
+          out: e.withdrawnIds,
         ),
       ),
     );
@@ -541,6 +548,7 @@ mixin _SectionCommands on _CommandContext, _RosterCommands {
           for (final p in e.players)
             p.id == playerId ? p.copy(withdrawn: false) : p,
         ],
+        sections: boardsForReinstated(e, {playerId}),
       ),
     );
   }
@@ -859,7 +867,12 @@ mixin _SectionCommands on _CommandContext, _RosterCommands {
         quadPairings: const [],
       );
     }).toList();
-    final allocated = keepBoardRanges(e.sections, sections, changed);
+    final allocated = keepBoardRanges(
+      e.sections,
+      sections,
+      changed,
+      out: e.withdrawnIds,
+    );
     return (
       action: moving.length == 1
           ? 'Move ${e.player(moving.single).name} to ${target.name}'

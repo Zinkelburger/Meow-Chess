@@ -12,6 +12,7 @@ import 'package:meow_chess/application/tournament_controller_core.dart'
     show LadderCommands;
 import 'package:meow_chess/domain/history.dart';
 import 'package:meow_chess/domain/model.dart';
+import 'package:meow_chess/domain/pairing.dart' show lateEntries;
 import 'package:meow_chess/domain/rating_preview.dart';
 import 'package:meow_chess/domain/recovery.dart';
 import 'package:meow_chess/domain/standings.dart';
@@ -1027,6 +1028,10 @@ class Harness {
             s.id,
             keep,
             a.arg(2) % 5 == 0 ? '' : 'Late withdrawal',
+            late: {
+              for (final (i, b) in lateEntries(e, s.rounds.last).indexed)
+                if ((a.arg(3) + i).isOdd) b.player,
+            },
           ),
         );
       case 'partners':

@@ -562,7 +562,7 @@ Round knockoutRound(Event event, Section section, int n, String Function() id) {
       policy: knockoutRepairPolicy,
       note:
           '${stage.name} paired again after a corrected result: '
-          '${replaced.map((m) => '${name(m.high)} – ${name(m.low)}').join(', ')}.',
+          '${replaced.map((m) => '${name(m.high)} – ${name(m.low)}').join('; ')}.',
       explanations: explanations,
     );
   }
@@ -612,7 +612,7 @@ Round knockoutRound(Event event, Section section, int n, String Function() id) {
     policy: knockoutPolicy,
     note:
         'Tie-break games (${bracket.tiebreak.code}) for the ${stage.name}: '
-        '${tied.map((m) => '${name(m.high)} – ${name(m.low)}').join(', ')}. The bracket round does not advance.',
+        '${tied.map((m) => '${name(m.high)} – ${name(m.low)}').join('; ')}. The bracket round does not advance.',
     explanations: explanations,
   );
 }

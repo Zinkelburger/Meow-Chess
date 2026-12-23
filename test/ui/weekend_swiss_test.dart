@@ -10,6 +10,7 @@ import 'package:meow_chess/domain/rating_update.dart';
 import 'package:meow_chess/domain/round_facts.dart';
 import 'package:meow_chess/ui/result_correction_panel.dart';
 import 'package:meow_chess/ui/results_view.dart';
+import 'package:meow_chess/ui/theme.dart' show PlainCheckbox;
 import 'package:meow_chess/ui/workspace.dart' show postState;
 
 import '../application/late_entry_test.dart' show finish, open, post, swiss;
@@ -450,6 +451,163 @@ void main() {
       findsNWidgets(2),
     );
     expect(tester.getRect(key('correction-draw')), choices);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('withdrawing a player from a finished board says so, with '
+      'Undo', (tester) async {
+    final c = swiss();
+    addTearDown(c.dispose);
+    await tester.runAsync(() => post(c));
+    finish(c);
+    await mountWorkspace(tester, c);
+    await page(tester, 'Pairings');
+    final g = open(c).rounds.single.games.first;
+    final name = c.event!.player(g.white).name;
+    await rightClick(tester, key('round-player-${g.id}-${g.white}'));
+    await tester.tap(find.text('Withdraw after round 1'));
+    await tester.pumpAndSettle();
+    expect(c.event!.player(g.white).withdrawn, isTrue);
+    expect(find.text('Withdrew $name.'), findsOneWidget);
+    await tester.tap(key('undo-notice-undo'));
+    await tester.pumpAndSettle();
+    expect(c.event!.player(g.white).withdrawn, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a no-show is offered Withdraw only while a round is still to '
+      'be paired', (tester) async {
+    final c = swiss();
+    addTearDown(c.dispose);
+    await tester.runAsync(() => post(c));
+    final g = open(c).rounds.single.games.first;
+    c.recordResult(g.id, Outcome.whiteForfeit);
+    await mountWorkspace(tester, c);
+    await page(tester, 'Pairings');
+    final link = key('withdraw-${g.id}-${g.black}');
+    expect(link, findsOneWidget);
+    planRounds(c, 1);
+    await tester.pumpAndSettle();
+    expect(link, findsNothing);
+    planRounds(c, 2);
+    await tester.pumpAndSettle();
+    expect(link, findsOneWidget);
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Withdrew ${c.event!.player(g.black).name}.'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Re-pair unstarted boards opens at the top with the cursor in '
+      'Reason, and pairs a late entry with the bye', (tester) async {
+    final c = swiss(count: 29);
+    addTearDown(c.dispose);
+    await tester.runAsync(() => post(c));
+    c.recordResult(open(c).rounds.single.games.first.id, Outcome.draw);
+    final odd = open(c).rounds.single.byes.single.player;
+    final late = enterLate(c, rating: 1700);
+    c.savePlayer(Player(id: 'asked', name: 'Asked, Abby', byes: const {1: 1}));
+    c.movePlayers(['asked'], open(c).id);
+    final games = open(c).rounds.single.games;
+    await mountWorkspace(tester, c);
+    await page(tester, 'Pairings');
+    await tester.tap(key('change-pairings'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('repair-unstarted'));
+    await tester.pumpAndSettle();
+    // All, None and the first lines of the list are in sight.
+    for (final name in [
+      'repair-summary',
+      'repair-all',
+      'repair-none',
+      'repair-late-$late',
+      'repair-board-2',
+    ]) {
+      expect(key(name).hitTestable(), findsOneWidget, reason: name);
+    }
+    final reason = key('repair-reason');
+    final field = tester.widget<EditableText>(
+      find.descendant(of: reason, matching: find.byType(EditableText)),
+    );
+    expect(field.focusNode.hasFocus, isTrue);
+    expect(
+      tester.getRect(reason).bottom,
+      lessThan(tester.getRect(key('apply-repair')).top),
+    );
+    bool ticked(String id) =>
+        tester.widget<PlainCheckbox>(key('repair-late-$id')).value!;
+    expect(find.text('Late: Late, Larry'), findsOneWidget);
+    expect(ticked(late), isTrue);
+    // They had asked to sit this round out.
+    expect(ticked('asked'), isFalse);
+    // No board is to change: only the late entry and the bye.
+    await tester.tap(key('repair-none'));
+    await tester.pump();
+    expect(ticked(late), isFalse);
+    await tester.tap(key('repair-late-$late'));
+    await tester.pump();
+    final still = tester.getRect(reason);
+    await tester.enterText(reason, 'Late entry');
+    await tester.pump();
+    expect(tester.getRect(reason), still, reason: 'typing moves nothing');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final r = open(c).rounds.single;
+    expect(
+      r.games.take(14).map((g) => g.toJson()),
+      games.map((g) => g.toJson()),
+    );
+    expect({r.games.last.white, r.games.last.black}, {late, odd});
+    expect(r.byes.map((b) => b.player), ['asked']);
+    expect(find.text('Late, Larry is on board 15.'), findsOneWidget);
+    await tester.tap(key('repair-undo'));
+    await tester.pumpAndSettle();
+    expect(open(c).rounds.single.games, hasLength(14));
+    expect(c.event!.player(late).byes, {1: 1});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a late entry that moves a paired section says where it is '
+      'now', (tester) async {
+    final c = swiss(count: 9);
+    addTearDown(c.dispose);
+    final all = open(c);
+    c.change(
+      'Two sections',
+      c.event!.copy(
+        sections: [
+          all.copy(players: all.players.take(5).toList()),
+          Section(
+            id: 'reserve',
+            name: 'Reserve',
+            players: all.players.skip(5).toList(),
+            plannedRounds: 3,
+            boardStart: 3,
+          ),
+        ],
+      ),
+    );
+    await tester.runAsync(() => post(c));
+    await mountWorkspace(tester, c);
+    await page(tester, 'Players');
+    await pickTab(tester, all.id);
+    await tester.tap(find.text('Add player').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(key('panel-name'), 'Late, Larry');
+    final add = find.widgetWithText(FilledButton, 'Add');
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    // In the window's notice: the form's own line can be below the fold.
+    expect(
+      find.descendant(
+        of: key('undo-notice'),
+        matching: find.text('Open is now on boards 5 to 7.'),
+      ),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 }

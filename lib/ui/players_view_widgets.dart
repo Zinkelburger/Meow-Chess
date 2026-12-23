@@ -215,8 +215,8 @@ class _SelectionPanel extends StatelessWidget {
           height: MediaQuery.textScalerOf(context).scale(14 * 1.4 * 2),
           child: Text(
             names.length <= 6
-                ? names.join(', ')
-                : '${names.take(5).join(', ')} and ${names.length - 5} more',
+                ? names.join('; ')
+                : '${names.take(5).join('; ')}; and ${names.length - 5} more',
             style: muted.copyWith(fontSize: 14),
             strutStyle: const StrutStyle(
               fontSize: 14,

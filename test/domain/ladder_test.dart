@@ -123,7 +123,7 @@ void main() {
   test('history names every move', () {
     expect(
       ladderMoves(['a', 'b', 'c', 'd', 'e'], ['a', 'b', 'e', 'c', 'd'], name),
-      'Ed Gray up to #3, Cy Dee down to #4, Di Fox down to #5',
+      'Ed Gray up to #3; Cy Dee down to #4; Di Fox down to #5',
     );
     expect(
       ladderMoves(['a', 'b'], ['a', 'b'], name),

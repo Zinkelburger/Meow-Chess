@@ -170,7 +170,7 @@ List<ScoreboardTable> scoreboardTables(
           ],
           notes: [
             if (round.byes.isNotEmpty)
-              'Byes: ${[for (final b in round.byes) '${name(b.player)} (${_byeLabel(s, b)})'].join(', ')}',
+              'Byes: ${[for (final b in round.byes) '${name(b.player)} (${_byeLabel(s, b)})'].join('; ')}',
           ],
         ),
       );

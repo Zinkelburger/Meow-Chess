@@ -368,7 +368,7 @@ String importWarningSummary(Iterable<ImportRow> rows) {
   }
   return [
     for (final MapEntry(key: label, value: names) in groups.entries)
-      'imported $label: ${names.join(', ')}',
+      'imported $label: ${names.join('; ')}',
   ].join(' · ');
 }
 

@@ -191,11 +191,11 @@ void main() {
     final all = e.copy(sections: [e.sections.single.copy(players: _names)]);
     final said = describeChanges(e, all).join('; ');
     // Four joined: all named. Eight in a section: three, and five more.
-    expect(said, contains('Eve, Fay, Gus, Hal'));
+    expect(said, contains('Eve; Fay; Gus; Hal'));
     final emptied = describeChanges(
       all,
       all.copy(sections: [all.sections.single.copy(players: const [])]),
     ).join('; ');
-    expect(emptied, contains('Ann, Ben, Cal and 5 more'));
+    expect(emptied, contains('Ann; Ben; Cal; and 5 more'));
   });
 }
