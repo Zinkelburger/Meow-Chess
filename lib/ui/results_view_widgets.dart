@@ -2,7 +2,15 @@ part of 'results_view.dart';
 
 /// The widest a pane of boards grows, before text scaling.
 const _widestPane = 760.0;
-const _board = 40.0, _row = 32.0, _statusLine = 38.0;
+
+/// The least width the boards and the crosstable share, and the least of it
+/// the boards take, before text scaling. In less, the boards' tools need a
+/// second row and names are cut short, so one table goes under the other.
+const _leastSplit = 980.0, _leastBoards = 556.0;
+const _board = 40.0, _row = 32.0;
+
+/// The status line's height at least: the completion status and its ring.
+const _statusLine = 26.0;
 
 double _scoreWidth(BuildContext context) =>
     math.max(36, MediaQuery.textScalerOf(context).scale(32));
@@ -37,43 +45,71 @@ class _BoardRatings extends InheritedWidget {
   bool updateShouldNotify(_BoardRatings old) => shown != old.shown;
 }
 
-/// The boards and the crosstable: side by side in a wide window, with their
-/// headings and toolbars sharing rows, and one above the other otherwise.
+/// Whether the boards share a laptop's width with the crosstable, so the
+/// round's heading has to be brief.
+class _Narrow extends InheritedWidget {
+  const _Narrow({required this.narrow, required super.child});
+  final bool narrow;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Narrow>()?.narrow ?? false;
+
+  @override
+  bool updateShouldNotify(_Narrow old) => narrow != old.narrow;
+}
+
+/// The boards on their sheet, with [footer] under the last one.
+typedef _BoardSheet = Widget Function(Widget? footer);
+
+/// The boards and the crosstable: side by side where there is room for two
+/// tables, with their headings and toolbars sharing rows, and one above the
+/// other otherwise.
 class _PairingsLayout extends StatelessWidget {
   const _PairingsLayout({
     required this.sectionId,
     required this.controller,
-    required this.roundAction,
     required this.onPlayer,
+    required this.round,
     required this.crosstableHeading,
     required this.stackedScroll,
     required this.boardHeading,
     required this.boardToolbar,
     required this.notices,
     required this.boardTable,
+    required this.legend,
   });
   final String? sectionId;
   final TournamentController controller;
-  final Widget? roundAction;
   final void Function(String id, {String? focus}) onPlayer;
+
+  /// The earlier round picked for the boards; null for the current one.
+  final int? round;
   final GlobalKey crosstableHeading;
   final ScrollController stackedScroll;
-  final Widget boardHeading, boardToolbar, boardTable;
+  final Widget boardHeading, boardToolbar, legend;
+  final _BoardSheet boardTable;
   final List<Widget> notices;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, layout) {
       final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final wide = layout.maxWidth >= 1040 * scale + 40;
+      // A laptop beside the column kept for a panel: the boards take what
+      // two names need, and the crosstable its latest rounds and the points.
+      final narrow = !wide && layout.maxWidth >= _leastSplit * scale;
+      final split = wide || narrow;
       // A wide gutter with a hairline keeps the two tables distinct.
-      const gutter = 40.0;
-      final split = layout.maxWidth >= 1040 * scale + gutter;
+      final gutter = narrow ? 24.0 : 40.0;
+      final room = layout.maxWidth - gutter;
       // Each pane takes half of a wide window, so long names fit, up to
       // a width a row is still easy to read across.
-      final paneWidth = math.min(
-        (layout.maxWidth - gutter) / 2,
-        _widestPane * scale,
-      );
+      final boardsWidth = !split
+          ? math.min(layout.maxWidth, _widestPane * scale)
+          : narrow
+          ? math.max(_leastBoards * scale, (room * 0.57).floorToDouble())
+          : math.min(room / 2, _widestPane * scale);
+      final crossWidth = narrow ? room - boardsWidth : boardsWidth;
       final divider = SizedBox(
         width: gutter,
         child: Center(
@@ -84,114 +120,124 @@ class _PairingsLayout extends StatelessWidget {
           ),
         ),
       );
-      final standings = PlayersView(
-        key: ValueKey('crosstable-$sectionId'),
-        controller: controller,
-        sectionId: sectionId,
-        standingsOnly: true,
-        onPlayer: onPlayer,
-        standingsLayout: (heading, toolbar, table) {
-          final crossHeading = KeyedSubtree(
-            key: crosstableHeading,
-            child: heading,
-          );
-          if (!split) {
-            return SingleChildScrollView(
-              key: const ValueKey('pairings-stacked'),
-              controller: stackedScroll,
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: SizedBox(
-                  width: math.min(layout.maxWidth, _widestPane * scale),
-                  child: Column(
+      return _Narrow(
+        narrow: narrow,
+        child: PlayersView(
+          key: ValueKey('crosstable-$sectionId'),
+          controller: controller,
+          sectionId: sectionId,
+          standingsOnly: true,
+          onPlayer: onPlayer,
+          standingsRoom: (crossWidth - 24) / scale,
+          standingsRound: round,
+          standingsNarrow: narrow,
+          standingsLayout: (heading, toolbar, table) {
+            final crossHeading = KeyedSubtree(
+              key: crosstableHeading,
+              child: heading,
+            );
+            if (!split) {
+              // The keys stay in sight under the page, as under the boards
+              // of a wider window, unless they would take a third of it.
+              final docked = layout.maxHeight >= 260 * scale;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: const ValueKey('pairings-stacked'),
+                      controller: stackedScroll,
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: SizedBox(
+                          width: boardsWidth,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              boardHeading,
+                              boardToolbar,
+                              ...notices,
+                              boardTable(docked ? null : legend),
+                              const SizedBox(height: 24),
+                              crossHeading,
+                              toolbar,
+                              table,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (docked) SizedBox(width: boardsWidth, child: legend),
+                ],
+              );
+            }
+            Widget sharedRow(Widget left, Widget right) => IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(width: crossWidth, child: left),
+                  divider,
+                  SizedBox(width: boardsWidth, child: right),
+                ],
+              ),
+            );
+            // At the top of the pane, so a short table ends at its last row.
+            Widget sheet(Widget table) =>
+                Align(alignment: Alignment.topLeft, child: table);
+            final boards = sheet(boardTable(legend));
+            return Column(
+              key: const ValueKey('pairings-split'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: layout.maxHeight * 0.6,
+                  ),
+                  // Each part that scrolls on its own keeps its place in Tab's
+                  // way through the page, however far it has scrolled.
+                  child: FocusTraversalGroup(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          sharedRow(crossHeading, boardHeading),
+                          sharedRow(toolbar, boardToolbar),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      boardHeading,
-                      boardToolbar,
-                      ...notices,
-                      boardTable,
-                      const SizedBox(height: 24),
-                      crossHeading,
-                      toolbar,
-                      table,
+                      SizedBox(
+                        width: crossWidth,
+                        child: FocusTraversalGroup(child: sheet(table)),
+                      ),
+                      divider,
+                      SizedBox(
+                        width: boardsWidth,
+                        child: FocusTraversalGroup(
+                          child: notices.isEmpty
+                              ? boards
+                              : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    ...notices,
+                                    Expanded(child: boards),
+                                  ],
+                                ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
-            );
-          }
-          Widget sharedRow(Widget left, Widget right) => IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(width: paneWidth, child: left),
-                divider,
-                SizedBox(width: paneWidth, child: right),
               ],
-            ),
-          );
-          return Column(
-            key: const ValueKey('pairings-split'),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: layout.maxHeight * 0.6),
-                // Each part that scrolls on its own keeps its place in Tab's
-                // way through the page, however far it has scrolled.
-                child: FocusTraversalGroup(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        sharedRow(crossHeading, boardHeading),
-                        sharedRow(toolbar, boardToolbar),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: paneWidth,
-                      child: FocusTraversalGroup(child: table),
-                    ),
-                    divider,
-                    SizedBox(
-                      width: paneWidth,
-                      child: FocusTraversalGroup(
-                        child: notices.isEmpty
-                            ? boardTable
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  ...notices,
-                                  Expanded(child: boardTable),
-                                ],
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (roundAction != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: roundAction!,
-              ),
-            ),
-          Expanded(child: standings),
-        ],
+            );
+          },
+        ),
       );
     },
   );
@@ -275,7 +321,7 @@ class _RoundLine extends StatelessWidget {
 
   /// The most boards a round on screen can have; its count reserves the line.
   final int mostBoards;
-  final Widget? pastStatus;
+  final _PastStatus? pastStatus;
 
   /// A bughouse section still to form its partnerships, before round 1.
   final Section? partners;
@@ -308,33 +354,67 @@ class _RoundLine extends StatelessWidget {
         ? Semantics(
             label: 'Show round',
             container: true,
-            child: Wrap(
-              key: const ValueKey('round-selector'),
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                for (final n in roundNumbers)
+            child: ToolbarChips(
+              child: Wrap(
+                key: const ValueKey('round-selector'),
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  for (final n in roundNumbers)
+                    ChoiceChip(
+                      chipAnimationStyle: noChipAnimation,
+                      label: Text('$n'),
+                      showCheckmark: false,
+                      selected:
+                          !showAllRounds &&
+                          (selectedRound ?? roundNumbers.last) == n,
+                      onSelected: (_) => onPickRound(n),
+                    ),
                   ChoiceChip(
                     chipAnimationStyle: noChipAnimation,
-                    label: Text('$n'),
+                    key: const ValueKey('all-rounds'),
+                    label: const Text('All'),
                     showCheckmark: false,
-                    selected:
-                        !showAllRounds &&
-                        (selectedRound ?? roundNumbers.last) == n,
-                    onSelected: (_) => onPickRound(n),
+                    selected: showAllRounds,
+                    onSelected: (_) => onShowAll(),
                   ),
-                ChoiceChip(
-                  chipAnimationStyle: noChipAnimation,
-                  key: const ValueKey('all-rounds'),
-                  label: const Text('All'),
-                  showCheckmark: false,
-                  selected: showAllRounds,
-                  onSelected: (_) => onShowAll(),
-                ),
-              ],
+                ],
+              ),
             ),
           )
         : null;
+    final toPartners = switch (partners) {
+      null => null,
+      final s => line(
+        TextButton(
+          key: const ValueKey('bughouse-partners'),
+          onPressed: () => onPartners(s),
+          child: const Text('Partners'),
+        ),
+      ),
+    };
+    if (_Narrow.of(context)) {
+      return PaneHeading(
+        child: Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            // One width whatever it says, so the chips stay put.
+            ConstrainedBox(
+              constraints: chips == null
+                  ? const BoxConstraints()
+                  : BoxConstraints.tightFor(
+                      width: MediaQuery.textScalerOf(context).scale(248),
+                    ),
+              child: _BriefRound(title: title, facts: facts, past: pastStatus),
+            ),
+            ?toPartners,
+            ?chips,
+          ],
+        ),
+      );
+    }
     TextSpan heading(List<String> facts) => TextSpan(
       children: [
         TextSpan(
@@ -398,14 +478,7 @@ class _RoundLine extends StatelessWidget {
               ),
             ),
           ),
-          if (partners case final s?)
-            line(
-              TextButton(
-                key: const ValueKey('bughouse-partners'),
-                onPressed: () => onPartners(s),
-                child: const Text('Partners'),
-              ),
-            ),
+          ?toPartners,
           // The round chips share the title's line, so a section with them
           // is no taller than one without.
           ?chips,
@@ -421,6 +494,71 @@ class _RoundLine extends StatelessWidget {
             line(status),
         ],
       ),
+    );
+  }
+}
+
+/// The round's heading where the crosstable leaves it little width: the title
+/// with what is read-only beside it, over the results in, or over what an
+/// earlier round needs of the director. Two lines in one control's height.
+class _BriefRound extends StatelessWidget {
+  const _BriefRound({
+    required this.title,
+    required this.facts,
+    required this.past,
+  });
+  final String title;
+  final List<String> facts;
+  final _PastStatus? past;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    const tabular = [FontFeature.tabularFigures()];
+    final muted = TextStyle(
+      fontSize: 13,
+      height: 1.2,
+      color: colors.onSurfaceVariant,
+      fontFeatures: tabular,
+    );
+    final advice = past?.advice;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                  fontFeatures: tabular,
+                ),
+              ),
+            ),
+            if (past case final past?) Flexible(child: past),
+          ],
+        ),
+        Text(
+          advice ?? facts.join('  ·  '),
+          key: const ValueKey('round-line'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: advice == null
+              ? muted
+              : muted.copyWith(
+                  color: colors.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+        ),
+      ],
     );
   }
 }
@@ -554,11 +692,13 @@ class _BoardToolbar extends StatelessWidget {
                 onRepair: onRepair,
               ),
       ),
-      FilterChip(
-        chipAnimationStyle: noChipAnimation,
-        label: const Text('Missing only'),
-        selected: missingOnly,
-        onSelected: onMissingOnly,
+      ToolbarChips(
+        child: FilterChip(
+          chipAnimationStyle: noChipAnimation,
+          label: const Text('Missing only'),
+          selected: missingOnly,
+          onSelected: onMissingOnly,
+        ),
       ),
       // Only for an event whose results the club website can have: one
       // imported from its entry list.
@@ -787,8 +927,8 @@ class _NoBoards extends StatelessWidget {
   }
 }
 
-/// Before there is anything to pair: what to do next, with the way
-/// there when the workspace gave one.
+/// Before there is anything to pair, in place of both tables and their tools:
+/// what to do next, with the way there when the workspace gave one.
 class _NothingToPair extends StatelessWidget {
   const _NothingToPair({
     required this.noPlayers,
@@ -799,24 +939,45 @@ class _NothingToPair extends StatelessWidget {
   final VoidCallback? action;
 
   @override
-  Widget build(BuildContext context) => EmptyState(
+  Widget build(BuildContext context) => SingleChildScrollView(
     key: const ValueKey('nothing-to-pair'),
-    icon: noPlayers ? Icons.group_add_outlined : Icons.table_rows_outlined,
-    title: noPlayers ? 'No players yet' : 'No section yet',
-    body: noPlayers
-        ? noSections
-              ? 'Add players on the Players page, then create a section to pair them.'
-              : 'Add players on the Players page to pair them here.'
-        : 'Create a section to pair these players.',
-    action: action == null
-        ? null
-        : OutlinedButton(
-            key: ValueKey(
-              noPlayers ? 'empty-add-players' : 'empty-new-section',
+    padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+    child: Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                noPlayers ? 'No players yet' : 'No section yet',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
-            onPressed: action,
-            child: Text(noPlayers ? 'Add players' : 'New section'),
-          ),
+            const SizedBox(height: 8),
+            Text(
+              noPlayers
+                  ? noSections
+                        ? 'Add players, then put them in a section to pair them.'
+                        : 'Add players to pair them here.'
+                  : 'Create a section to pair these players.',
+            ),
+            if (action != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(
+                key: ValueKey(
+                  noPlayers ? 'empty-add-players' : 'empty-new-section',
+                ),
+                onPressed: action,
+                child: Text(noPlayers ? 'Add players' : 'New section'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
   );
 }
 
@@ -874,6 +1035,7 @@ class _WithdrawnNotice extends StatelessWidget {
 class _Legend extends StatelessWidget {
   const _Legend({
     required this.line,
+    required this.longestLine,
     required this.entered,
     required this.invalidKey,
     required this.drawHint,
@@ -882,6 +1044,9 @@ class _Legend extends StatelessWidget {
 
   /// The focused box's board and whose result it enters.
   final String? line;
+
+  /// The longest [line] these players can make, whose room is always kept.
+  final String longestLine;
 
   /// The completion status, once every board was entered.
   final Widget? entered;
@@ -900,68 +1065,65 @@ class _Legend extends StatelessWidget {
         color: colors.surfaceContainerLow,
         border: Border(top: BorderSide(color: colors.outlineVariant)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // The status line is always there, two lines tall, so the sheet
-          // keeps its height as the cursor comes and goes and when the
-          // last result is entered. A long context line wraps onto the
-          // second line rather than losing whose result is being entered.
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: MediaQuery.textScalerOf(context).scale(_statusLine),
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              heightFactor: 1,
-              child:
-                  entered ??
-                  (line == null
-                      ? const SizedBox.shrink()
-                      : Text(
-                          line!,
-                          key: const ValueKey('entry-context'),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13),
-                        )),
-            ),
-          ),
-          // As tall as the longest thing it can say at this width, so a
-          // wrong key or a forfeit board never makes the sheet jump.
-          LayoutBuilder(
-            builder: (context, box) {
-              const style = TextStyle(fontSize: 12);
-              const bold = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
-              final scaler = MediaQuery.textScalerOf(context);
-              final direction = Directionality.of(context);
-              double height(String text, TextStyle style) {
-                final painter = TextPainter(
-                  text: TextSpan(
-                    text: text,
-                    style: DefaultTextStyle.of(context).style.merge(style),
-                  ),
-                  textDirection: direction,
-                  textScaler: scaler,
-                  maxLines: 2,
-                )..layout(maxWidth: box.maxWidth);
-                final h = painter.height;
-                painter.dispose();
-                return h;
-              }
+      child: LayoutBuilder(
+        builder: (context, box) {
+          const lineStyle = TextStyle(fontSize: 13);
+          const style = TextStyle(fontSize: 12);
+          const bold = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
+          final scaler = MediaQuery.textScalerOf(context);
+          final direction = Directionality.of(context);
+          double height(String text, TextStyle style) {
+            final painter = TextPainter(
+              text: TextSpan(
+                text: text,
+                style: DefaultTextStyle.of(context).style.merge(style),
+              ),
+              textDirection: direction,
+              textScaler: scaler,
+              maxLines: 2,
+            )..layout(maxWidth: box.maxWidth);
+            final h = painter.height;
+            painter.dispose();
+            return h;
+          }
 
-              final tallest = [
-                height('$drawKeyHint · $resultKeyHint', bold),
-                height(
-                  'Not a result key. $resultKeyHint · $moreResultKeys',
-                  bold,
+          // Each part is as tall as the longest thing it can say at this
+          // width, so the sheet keeps its height as the cursor comes and
+          // goes, when the last result is entered, and after a wrong key.
+          final status = math.max(
+            scaler.scale(_statusLine),
+            height(longestLine, lineStyle),
+          );
+          final keys = [
+            height('$drawKeyHint · $resultKeyHint', bold),
+            height('Not a result key. $resultKeyHint · $moreResultKeys', bold),
+            height('${longestForfeitKeyHint()} · $gridKeyHint', style),
+            height('$resultKeyHint · $gridKeyHint', style),
+          ].fold(0.0, math.max);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: status),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  heightFactor: 1,
+                  child:
+                      entered ??
+                      (line == null
+                          ? const SizedBox.shrink()
+                          : Text(
+                              line!,
+                              key: const ValueKey('entry-context'),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: lineStyle,
+                            )),
                 ),
-                height('${longestForfeitKeyHint()} · $gridKeyHint', style),
-                height('$resultKeyHint · $gridKeyHint', style),
-              ].fold(0.0, math.max);
-              return ConstrainedBox(
-                constraints: BoxConstraints(minHeight: tallest),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: keys),
                 child: Semantics(
                   liveRegion: invalidKey,
                   child: Text(
@@ -982,10 +1144,10 @@ class _Legend extends StatelessWidget {
                     ),
                   ),
                 ),
-              );
-            },
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1004,11 +1166,23 @@ class _PastStatus extends StatelessWidget {
   /// What is read-only, in words.
   final String what;
 
+  /// What the director does next, where the heading has a line for it.
+  String? get advice => correcting
+      ? 'Review each change before saving'
+      : nudged
+      ? 'Choose Correct a result to change it'
+      : null;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final color = correcting ? colors.error : colors.onSurfaceVariant;
-    final text = correcting
+    final brief = _Narrow.of(context);
+    final text = brief
+        ? correcting
+              ? 'Correcting'
+              : what
+        : correcting
         ? 'Correcting · review each change before saving'
         : nudged
         ? '$what · choose Correct a result to change it'
@@ -1030,7 +1204,7 @@ class _PastStatus extends StatelessWidget {
             message: text,
             child: Text(
               text,
-              maxLines: 2,
+              maxLines: brief ? 1 : 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 13,
@@ -1190,11 +1364,10 @@ class _BoardFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     // The sheet built in full, for the layouts that are not lazy.
-    List<Widget> whole(BuildContext context) => [
-      const _BoardColumns(),
-      for (final item in items) item(context),
-      ?footer,
-    ];
+    Widget whole(BuildContext context) => StickyTable(
+      head: const _BoardColumns(),
+      rows: [for (final item in items) item(context), ?footer],
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         // Keep player names and inline actions readable at enlarged text sizes.
@@ -1217,19 +1390,12 @@ class _BoardFrame extends StatelessWidget {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: !constraints.hasBoundedHeight
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: whole(context),
-                      )
+                    ? whole(context)
                     : constraints.maxHeight <
                           MediaQuery.textScalerOf(context).scale(150)
                     ? SingleChildScrollView(
                         controller: scroll,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: whole(context),
-                        ),
+                        child: whole(context),
                       )
                     : Column(
                         mainAxisSize: MainAxisSize.min,
@@ -1273,7 +1439,7 @@ class _BlankSheet extends StatelessWidget {
   });
 
   /// The keys, as under the boards to come.
-  final Widget footer;
+  final Widget? footer;
   final Event event;
   final List<Section> sections;
   final bool everySection;
@@ -1806,8 +1972,11 @@ class _GameRow extends StatelessWidget {
                   '${g.board}${row.section.doubleGames ? '·${g.leg}' : ''}',
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurface,
+                    // With its result in, a board steps back.
+                    fontWeight: g.outcome.resolved ? null : FontWeight.w600,
+                    color: g.outcome.resolved
+                        ? colors.onSurfaceVariant
+                        : colors.onSurface,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -1955,14 +2124,11 @@ class _ScoreBox extends StatelessWidget {
                     maxHeight: double.infinity,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
-                      decoration: BoxDecoration(
-                        color: lock
-                            ? colors.surfaceContainerLow
-                            : colors.surface,
-                        border: node.hasFocus
-                            ? Border.all(color: colors.primary, width: 2)
-                            : Border.all(color: colors.outline),
-                        borderRadius: BorderRadius.circular(4),
+                      decoration: scoreBoxLook(
+                        colors,
+                        waiting: !g.outcome.resolved,
+                        focused: node.hasFocus,
+                        locked: lock,
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

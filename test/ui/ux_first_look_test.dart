@@ -92,6 +92,7 @@ void main() {
   });
 
   testWidgets('typing results keeps the next boards in sight', (tester) async {
+    await loadInter(tester);
     final c = swiss(120);
     addTearDown(c.dispose);
     c.post((await tester.runAsync(() => c.propose()))!);
@@ -102,11 +103,14 @@ void main() {
       ..sort((a, b) => a.board.compareTo(b.board));
     await tester.tap(keyed('score-${games.first.id}-w'));
     await tester.pumpAndSettle();
+    // The boards show down to the keys under them.
+    final foot = tester.getRect(keyed('result-legend')).top;
+    expect(foot, lessThan(768));
     // A click never slides the page from under the mouse, wherever it is.
     for (final g in games.take(18)) {
       final box = keyed('score-${g.id}-w');
       final at = tester.getRect(box);
-      if (at.bottom > 700) break;
+      if (at.bottom > foot) break;
       await tester.tap(box);
       await tester.pumpAndSettle();
       expect(tester.getRect(box), at, reason: 'board ${g.board}');
@@ -121,12 +125,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.getTopLeft(keyed('score-${games[i + 3].id}-w')).dy,
-        lessThan(768 - 33),
+        lessThan(foot - 33),
         reason: 'board ${i + 4} while board ${i + 2} is entered',
       );
       if ((tester.getTopLeft(next).dy - was).abs() > .5) jumps++;
     }
-    expect(jumps, lessThan(6), reason: 'a jump now and then, not a nudge');
+    // Three boards stay in sight before the cursor and three after it; each
+    // jump carries the page the rest of the way.
+    final inSight =
+        (foot - tester.getRect(keyed('board-column-header')).bottom) ~/ 33;
+    expect(inSight, greaterThan(9));
+    expect(
+      jumps,
+      lessThanOrEqualTo((40 / (inSight - 6)).ceil()),
+      reason: 'a jump now and then, not a nudge',
+    );
   });
 
   testWidgets('a no-show leaves every board where it was', (tester) async {
@@ -240,8 +253,9 @@ void main() {
     final c = swiss(60);
     addTearDown(c.dispose);
     c.post((await tester.runAsync(() => c.propose()))!);
-    // A laptop: boards and crosstable on one page, all of it laid out.
-    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    // Too narrow for both side by side: boards and crosstable on one page,
+    // all of it laid out.
+    await mountWorkspace(tester, c, size: const Size(1280, 768));
     await tester.tap(find.text('Pairings').first);
     await tester.pumpAndSettle();
     final games = [...c.event!.games]

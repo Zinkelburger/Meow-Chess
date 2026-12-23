@@ -28,7 +28,9 @@ import 'live_results.dart';
 import 'result_correction_panel.dart';
 import 'player_panel.dart';
 import 'player_format.dart';
+import 'score_box_look.dart';
 import 'side_panel.dart';
+import 'sticky_table.dart';
 import 'players_view.dart';
 import 'pairing_review.dart';
 import 'pane_controls.dart';
@@ -48,7 +50,6 @@ class ResultsView extends StatefulWidget {
   const ResultsView({
     required this.controller,
     this.sectionId,
-    this.roundAction,
     this.onAddPlayers,
     this.onNewSection,
     this.liveResults,
@@ -57,7 +58,6 @@ class ResultsView extends StatefulWidget {
   });
   final TournamentController controller;
   final String? sectionId;
-  final Widget? roundAction;
 
   /// Told the section and its new round once Re-pair round has replaced
   /// the pairings, so the page's owner can show what is worth checking.
@@ -481,17 +481,12 @@ class ResultsViewState extends State<ResultsView> {
       if (!clicked) return _keepInView(gameId, target);
       // The page never slides from under the mouse: only a box cut off by
       // an edge is brought in, and no further.
-      for (final policy in const [
-        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ]) {
-        Scrollable.ensureVisible(target, alignmentPolicy: policy);
-      }
+      revealFully(target);
     });
   }
 
   /// Scrolls only when [target]'s row is near an edge, and then far enough
-  /// to stand a third of the way down: one jump now and then, with the next
+  /// to stand three boards from the top: one jump now and then, with the next
   /// boards in sight, not a nudge at every key.
   void _keepInView(String gameId, BuildContext target) {
     // The boards' own list, or the whole page where that is what scrolls.
@@ -517,15 +512,18 @@ class ResultsViewState extends State<ResultsView> {
       height * 1.4 * before,
       position.viewportDimension / 4,
     );
-    if (top - behind >= position.pixels &&
+    // Column heads that stay as the page scrolls lie over its top.
+    final heads = StickyTable.headOver(target);
+    if (top - behind - heads >= position.pixels &&
         top + height + ahead <= position.pixels + position.viewportDimension) {
       return;
     }
+    final lead = math.min(
+      heads + height * 1.4 * 3,
+      position.viewportDimension / 3,
+    );
     position.jumpTo(
-      (top - position.viewportDimension / 3).clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      ),
+      (top - lead).clamp(position.minScrollExtent, position.maxScrollExtent),
     );
   }
 
@@ -1165,7 +1163,11 @@ class ResultsViewState extends State<ResultsView> {
               // Its board gone from the list, the cursor goes on to the
               // first one missing.
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted && cursorFree && !boxes.hasPrimaryFocus) {
+                if (!mounted) return;
+                if (boxes.hasPrimaryFocus) {
+                  // Its board may now be far down the longer list.
+                  resume(gameOfBox(activeBox!));
+                } else if (cursorFree) {
                   focusFirst();
                 }
               });
@@ -1205,24 +1207,18 @@ class ResultsViewState extends State<ResultsView> {
     // No boards drawn unless the table below is: a jump must not use
     // positions from the last sheet drawn.
     _sheet = SheetLayout.empty;
-    final Widget boardTable;
-    if (e.players.isEmpty || sections.isEmpty) {
-      final noPlayers = e.players.isEmpty;
-      boardTable = _NothingToPair(
-        noPlayers: noPlayers,
-        noSections: sections.isEmpty,
-        action: noPlayers ? widget.onAddPlayers : widget.onNewSection,
-      );
-    } else if (roundNumbers.isEmpty) {
-      boardTable = _BlankSheet(
+    final noBoards = visible.isEmpty && !shown.any((x) => x.$2.byes.isNotEmpty);
+    final _BoardSheet boardTable;
+    if (roundNumbers.isEmpty) {
+      boardTable = (footer) => _BlankSheet(
         event: e,
         sections: sections.toList(),
         everySection: everySection,
         scroll: scroll,
-        footer: _legend(const []),
+        footer: footer,
       );
-    } else if (visible.isEmpty && !shown.any((x) => x.$2.byes.isNotEmpty)) {
-      boardTable = _NoBoards(
+    } else if (noBoards) {
+      boardTable = (_) => _NoBoards(
         searched: jump.text.trim().isNotEmpty,
         missingOnly: missingOnly,
         allEntered: allEntered,
@@ -1264,25 +1260,34 @@ class ResultsViewState extends State<ResultsView> {
               focusField: openFocus,
               onClose: () => showPlayer(null),
             ),
-      child: _PairingsLayout(
-        sectionId: widget.sectionId,
-        controller: c,
-        roundAction: widget.roundAction,
-        onPlayer: showPlayer,
-        crosstableHeading: crosstableHeading,
-        stackedScroll: stackedScroll,
-        boardHeading: boardHeading,
-        boardToolbar: boardToolbar,
-        notices: notices,
-        boardTable: boardTable,
-      ),
+      child: e.players.isEmpty || sections.isEmpty
+          ? _NothingToPair(
+              noPlayers: e.players.isEmpty,
+              noSections: sections.isEmpty,
+              action: e.players.isEmpty
+                  ? widget.onAddPlayers
+                  : widget.onNewSection,
+            )
+          : _PairingsLayout(
+              sectionId: widget.sectionId,
+              controller: c,
+              onPlayer: showPlayer,
+              round: selection.showAllRounds ? null : selection.selectedRound,
+              crosstableHeading: crosstableHeading,
+              stackedScroll: stackedScroll,
+              boardHeading: boardHeading,
+              boardToolbar: boardToolbar,
+              notices: notices,
+              boardTable: boardTable,
+              legend: _legend(visible, done: allEntered && !noBoards),
+            ),
     );
   }
 
   /// The boards on their sheet, with one column header that stays put while
   /// they scroll under it, and the status line and keys below.
   /// While swapping, the players in [concerns] are marked.
-  Widget _table(
+  _BoardSheet _table(
     Event e,
     List<(Section, Round)> shown,
     List<BoardRow> visible,
@@ -1339,7 +1344,8 @@ class ResultsViewState extends State<ResultsView> {
     ];
     _sheet = layout;
     _boards = {for (final r in visible) r.game.id: r};
-    return _BoardFrame(scroll: scroll, items: items, footer: _legend(visible));
+    return (footer) =>
+        _BoardFrame(scroll: scroll, items: items, footer: footer);
   }
 
   /// One player's score box on [row]. Its focus node is made as the row is
@@ -1360,9 +1366,29 @@ class ResultsViewState extends State<ResultsView> {
     );
   }
 
+  /// As long a status line as the players and boards on screen can make, the
+  /// same before the round is paired and after.
+  String _longestLine() {
+    final e = c.event!;
+    String longest(Iterable<String> names) =>
+        names.fold('', (a, b) => b.length > a.length ? b : a);
+    final names = [
+      for (final s in sections)
+        for (final id in s.players) e.player(id).name,
+    ]..sort((a, b) => b.length.compareTo(a.length));
+    return [
+      if (everySection) longest(sections.map((s) => s.name)),
+      'Round 10',
+      'Board 100${sections.any((s) => s.doubleGames) ? ' · Game 2' : ''}',
+      names.take(2).join(' vs '),
+      "entering White's result",
+    ].join(' · ');
+  }
+
   /// Under the boards: whose result the focused box enters, and the keys.
-  /// A key that is not a result makes the legend say so.
-  Widget _legend(List<BoardRow> visible) {
+  /// A key that is not a result makes the legend say so. [done]: the
+  /// completion status is here, not in place of the boards.
+  Widget _legend(List<BoardRow> visible, {required bool done}) {
     final focused = boxes[activeBox]?.hasFocus == true;
     final row = !focused
         ? null
@@ -1385,7 +1411,8 @@ class ResultsViewState extends State<ResultsView> {
               locked: locked,
               white: white,
             ),
-      entered: allEntered
+      longestLine: _longestLine(),
+      entered: done
           ? _AllEntered(
               doneNode: doneNode,
               every: rows().every((r) => r.game.outcome.resolved),

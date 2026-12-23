@@ -731,6 +731,79 @@ void main() {
       expect(roster.membership && roster.note, isTrue);
     });
 
+    group('a crosstable short of room', () {
+      ShownColumns cross(int rounds) =>
+          columns(standingsOnly: true, started: true, rounds: rounds);
+      const fixed = 44 + 150 + 40 + 28.0;
+
+      test('is unchanged while everything fits', () {
+        final all = cross(3);
+        expect(all.fitted(all.width, current: 3), same(all));
+        expect(all.windowText, isNull);
+      });
+
+      test('first gives up the pairing number and wide rounds', () {
+        final shown = cross(3).fitted(fixed + 3 * 32 + 112, current: 3);
+        expect(shown.number, isFalse);
+        expect(shown.shownRounds, [1, 2, 3]);
+        expect(shown.shownTiebreaks, hasLength(2));
+        expect(shown.windowText, isNull);
+      });
+
+      test('then shows the latest rounds, never wider than its room', () {
+        const room = fixed + 4 * 32;
+        for (final (current, rounds) in [
+          (0, [1, 2, 3, 4]),
+          (1, [1, 2, 3, 4]),
+          (5, [2, 3, 4, 5]),
+          (9, [6, 7, 8, 9]),
+        ]) {
+          final shown = cross(9).fitted(room, current: current);
+          expect(shown.shownRounds, rounds, reason: 'round $current');
+          expect(shown.width, lessThanOrEqualTo(room));
+          expect(shown.earlier, rounds.first > 1);
+          expect(shown.later, isTrue);
+          expect(
+            shown.windowText,
+            'Rounds ${rounds.first}–${rounds.last} of 9',
+          );
+        }
+        // Two boxes to a round cannot be squeezed.
+        final double = cross(9).fitted(room, current: 9, doubleGames: true);
+        expect(double.roundWidth, 40);
+        expect(double.shownRounds, [7, 8, 9]);
+      });
+
+      test('shows a round that was picked, and pages to every column', () {
+        const room = fixed + 4 * 32;
+        final all = cross(9);
+        ShownColumns at({int? round, int? from}) =>
+            all.fitted(room, current: 9, round: round, from: from);
+        expect(at(round: 3).shownRounds, [3, 4, 5, 6]);
+        expect(at(round: 7).shownRounds, [6, 7, 8, 9]);
+        // Back a page at a time to round 1, and on to the tie-breaks.
+        var shown = at();
+        final seen = <int>{...shown.shownRounds};
+        while (shown.earlier) {
+          shown = at(from: shown.earlierFrom(room));
+          seen.addAll(shown.shownRounds);
+        }
+        expect(seen, {for (var r = 1; r <= 9; r++) r});
+        expect(shown.shownRounds, [1, 2, 3, 4]);
+        while (shown.later) {
+          shown = at(from: shown.laterFrom);
+          expect(shown.width, lessThanOrEqualTo(room));
+        }
+        expect(shown.shownTiebreaks, hasLength(2));
+        expect(shown.windowText, 'Tie-breaks');
+        // A cell the arrow keys reach comes on screen; one there stays put.
+        expect(at().fromFor(8, room), isNull);
+        expect(at(from: at().fromFor(5, room)).shownRounds, contains(5));
+        final early = at(round: 1);
+        expect(at(from: early.fromFor(5, room)).shownRounds, [2, 3, 4, 5]);
+      });
+    });
+
     test('registration notes have a column only when there are any', () {
       ShownColumns roster({required bool notes}) => ShownColumns.of(
         standingsOnly: false,
