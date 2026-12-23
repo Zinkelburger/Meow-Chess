@@ -1427,15 +1427,14 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
                 (round.number, bye.points),
     ];
     // The round paired and not started that has them at a board, or sitting
-    // out as the odd player: a bye in it means pairing it again.
-    final seated = switch (unstartedRound(e, p.id)) {
-      final round?
-          when !s!.rounds.last.byes.any(
-            (b) => b.player == p.id && !b.allocated,
-          ) =>
-        round,
-      _ => null,
-    };
+    // out as the odd player: a bye in it means pairing it again. So does
+    // playing after all in one they [asked] to sit out.
+    final waiting = unstartedRound(e, p.id);
+    final out =
+        waiting != null &&
+        s!.rounds.last.byes.any((b) => b.player == p.id && !b.allocated);
+    final seated = out ? null : waiting;
+    final asked = out && p.byes.containsKey(waiting) ? waiting : null;
     final avoided = [
       for (final other in e.players)
         if (other.id != p.id &&
@@ -1694,7 +1693,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
                       : c.reserveBye(p.id, r, points),
                 ),
               )
-            else if (seated == null)
+            else if (seated == null && asked == null)
               Text(
                 'Every round is paired, so no bye can be given. A player who '
                 'does not play a started round forfeits the game.',
@@ -1757,6 +1756,35 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
                       ),
                     ),
                 ],
+              ),
+            ],
+            if (asked != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Round $asked is paired with a bye for ${p.name} and not '
+                'started. Playing in it unpairs the round, so create pairings '
+                'again afterwards. One Undo takes back both.',
+                style: muted,
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  key: const ValueKey('unpair-play'),
+                  onPressed: () {
+                    final before = e;
+                    if (!attempt(() => c.unpairToPlay(p.id))) return;
+                    showUndoNotice(
+                      context,
+                      c,
+                      [
+                        '${p.name} plays in round $asked.',
+                        ?unpairedNote(before, c.event!),
+                      ].join(' '),
+                    );
+                  },
+                  child: Text('Unpair and play round $asked'),
+                ),
               ),
             ],
             // Rule 22C4: a half-point bye the player cannot take back; 22C5:

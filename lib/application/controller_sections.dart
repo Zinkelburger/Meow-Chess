@@ -492,6 +492,26 @@ mixin _SectionCommands on _CommandContext {
     );
   }
 
+  /// [unpairRound], and the bye [playerId] asked for in that round is
+  /// cancelled, as [cancelBye] cancels one, in the same step: the round
+  /// paired again includes them.
+  void unpairToPlay(String playerId) {
+    final s = _sectionPlayedIn(playerId), round = s.rounds.length;
+    final e = _latestUnpaired(s), player = e.player(playerId);
+    if (!player.byes.containsKey(round)) {
+      throw TournamentException(
+        '${player.name} asked for no bye in round $round.',
+      );
+    }
+    final playing = _withBye(s, player, round, null, null);
+    change(
+      'Unpair round $round of ${s.name}, no bye for ${player.name}',
+      e.copy(
+        players: [for (final p in e.players) p.id == playerId ? playing : p],
+      ),
+    );
+  }
+
   /// [unpairRound], and [playerId], withdrawn when it was paired, is back in
   /// the same step: the round paired again includes them.
   void unpairAndReinstate(String playerId) {
