@@ -299,8 +299,8 @@ two players paired a second time, the same color three games in a row, an
 active player with no game and no bye, a withdrawn player still on a board, a
 second full-point bye, byes past the announced limit, a do-not-pair request
 that was paired, a rating outside its section's range, a prize nobody entered
-can win, an earlier round still missing results, and one person entered in two
-sections. Check the whole event or one section. It reads the event as it is,
+can win, a player to be rated who has no US Chess ID, an earlier round still
+missing results, and one person entered in two sections. Check the whole event or one section. It reads the event as it is,
 changes nothing and never stops a round from being paired.
 
 Under **Checked**, every check says what it looked at ("Clear: 24 pairings
@@ -365,8 +365,11 @@ ID, a note or a contact detail.
 
 Use **Export** to wrap up the tournament. Review checks across all sections and
 follow the repair links to resolve missing results or report inconsistencies.
-**Generate DBF files** becomes available once blocking issues are resolved;
-optional checks remain available for review. Final standings, crosstables,
+**Generate DBF files** becomes available once blocking issues are resolved.
+**Before you upload** names memberships that have expired or were not checked:
+the files can be made, but US Chess holds the rating until every membership is
+current. Optional checks remain available for review. The city, state and ZIP
+code are in **Event details**, where their links lead. Final standings, crosstables,
 printouts, backup status and submission notes are also available here.
 
 Expand **Optional** and choose **Fetch missing states from US Chess** to fill

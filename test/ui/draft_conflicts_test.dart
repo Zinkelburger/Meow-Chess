@@ -138,25 +138,26 @@ void main() {
     },
   );
   for (final rebuild in [false, true]) {
-    testWidgets('report city edit preserves undone ZIP; rebuild=$rebuild', (
+    testWidgets('city edit preserves undone ZIP; rebuild=$rebuild', (
       tester,
     ) async {
       final c = fixture(count: 4);
       addTearDown(c.dispose);
       c.change('Set ZIP', c.event!.copy(zip: '02116'));
-      final key = GlobalKey<ReportDetailsState>();
+      final key = GlobalKey<EventPanelState>();
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: ListenableBuilder(
               listenable: c,
-              builder: (_, _) => ReportDetails(key: key, controller: c),
+              builder: (_, _) =>
+                  EventPanel(key: key, controller: c, onClose: () {}),
             ),
           ),
         ),
       );
       await tester.enterText(
-        find.byKey(const ValueKey('report-city')),
+        find.byKey(const ValueKey('event-city')),
         'Boston',
       );
       c.undo();
@@ -264,47 +265,6 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
-
-  testWidgets('report same-field conflict blocks save and event-type changes', (
-    tester,
-  ) async {
-    final c = fixture(count: 4);
-    addTearDown(c.dispose);
-    final key = GlobalKey<ReportDetailsState>();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ListenableBuilder(
-            listenable: c,
-            builder: (_, _) => ReportDetails(key: key, controller: c),
-          ),
-        ),
-      ),
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('report-city')),
-      'Local city',
-    );
-    c.change('Change city elsewhere', c.event!.copy(city: 'Saved city'));
-    await tester.pump();
-    expect(key.currentState!.commit(), false);
-    expect(key.currentState!.error, contains('City changed elsewhere'));
-    final oldLevel = c.event!.level;
-    key.currentState!.setLevel('A');
-    expect(c.event!.level, oldLevel);
-    expect(c.event!.city, 'Saved city');
-    await tester.pump();
-    await tester.tap(find.text('Discard draft'));
-    await tester.pump();
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const ValueKey('report-city')))
-          .controller!
-          .text,
-      'Saved city',
-    );
-    await tester.pumpWidget(const SizedBox());
-  });
 
   testWidgets(
     'submission conflict cannot overwrite newer notes and discard loads current notes',

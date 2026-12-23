@@ -280,7 +280,7 @@ const helpArticles = [
       ),
       (
         'What it finds',
-        'Fix means the event cannot go on as it stands. Look means a probable mistake: two players paired a second time, the same color three games in a row, an active player with no game and no bye, a withdrawn player still on a board, a second full-point bye, half-point byes past the announced limit, a do-not-pair request that was paired, a rating outside the section’s range, a prize nobody entered can win, an earlier round still missing results, or one person entered in two sections. Note means something allowed that is worth knowing, such as team-mates who had to be paired, players in no section, or a section waiting to be paired while the others have moved on. A forfeit is not a meeting, so two players who forfeited may be paired again.',
+        'Fix means the event cannot go on as it stands. Look means a probable mistake: two players paired a second time, the same color three games in a row, an active player with no game and no bye, a withdrawn player still on a board, a second full-point bye, half-point byes past the announced limit, a do-not-pair request that was paired, a rating outside the section’s range, a prize nobody entered can win, a player to be rated who has no US Chess ID, an earlier round still missing results, or one person entered in two sections. Note means something allowed that is worth knowing, such as team-mates who had to be paired, players in no section, or a section waiting to be paired while the others have moved on. A forfeit is not a meeting, so two players who forfeited may be paired again.',
       ),
       (
         'What it checked',

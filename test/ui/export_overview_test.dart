@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
+import 'package:meow_chess/domain/membership.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/dbf_export.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
@@ -171,18 +172,15 @@ void main() {
     final event = find.byKey(
       const ValueKey(('fix-place', 'Event details', true)),
     );
-    final report = find.byKey(
-      const ValueKey(('fix-place', 'Report details', true)),
-    );
     expect(event, findsOne);
-    expect(report, findsOne);
-    for (final (place, fixes) in [
-      (event, ['Edit chief TD ID', 'Edit affiliate ID']),
-      (report, ['Edit city', 'Edit state', 'Edit ZIP code']),
+    for (final fix in [
+      'Edit chief TD ID',
+      'Edit affiliate ID',
+      'Edit city',
+      'Edit state',
+      'Edit ZIP code',
     ]) {
-      for (final fix in fixes) {
-        expect(find.descendant(of: place, matching: find.text(fix)), findsOne);
-      }
+      expect(find.descendant(of: event, matching: find.text(fix)), findsOne);
     }
     expect(within('rating-checks', 'Edit event details'), findsNothing);
     expect(within('rating-checks', 'Edit report details'), findsNothing);
@@ -201,9 +199,9 @@ void main() {
     for (final (fix, field) in [
       ('repair-event-null-td', 'event-td'),
       ('repair-event-null-affiliate', 'event-affiliate'),
-      ('repair-report-null-city', 'report-city'),
-      ('repair-report-null-state', 'report-state'),
-      ('repair-report-null-zip', 'report-zip'),
+      ('repair-event-null-city', 'event-city'),
+      ('repair-event-null-state', 'event-state'),
+      ('repair-event-null-zip', 'event-zip'),
     ]) {
       await tester.ensureVisible(k(fix));
       await tester.pumpAndSettle();
@@ -218,6 +216,112 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the site saved from its link leaves the cursor where it is', (
+    tester,
+  ) async {
+    final c = finished();
+    addTearDown(c.dispose);
+    await openExport(tester, c);
+    await tester.ensureVisible(k('repair-event-null-city'));
+    await tester.pumpAndSettle();
+    await tester.tap(k('repair-event-null-city'));
+    await tester.pumpAndSettle();
+    await tester.enterText(k('event-city'), 'Boston');
+    await tester.enterText(k('event-state'), 'MA');
+    await tester.enterText(k('event-zip'), '02116');
+    final at = tester.getRect(k('event-zip'));
+    final problems = ratingPreflight(c.event!).length;
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect((c.event!.city, c.event!.zip), ('Boston', '02116'));
+    expect(ratingPreflight(c.event!), hasLength(problems - 3));
+    expect(tester.getRect(k('event-zip')), at);
+    expect(tester.widget<TextField>(k('event-zip')).focusNode!.hasFocus, true);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('memberships to settle stand open under Before you upload, and '
+      'hold nothing back', (tester) async {
+    final c = finished();
+    addTearDown(c.dispose);
+    final [a, b, ...] = c.event!.players;
+    Player dated(Player p, String date) => p.copy(
+      membershipEvidence: statedMembership(
+        p.memberId,
+        date,
+        provider: membershipByHand,
+      ),
+    );
+    c.change(
+      'Fill in the report',
+      c.event!.copy(
+        tdId: '12345678',
+        affiliateId: 'A6012345',
+        city: 'Boston',
+        state: 'MA',
+        zip: '02116',
+        players: [
+          dated(a, '2001-01-31'),
+          b,
+          for (final p in c.event!.players.skip(2)) dated(p, '2099-01-31'),
+        ],
+      ),
+    );
+    await openExport(tester, c);
+    expect(within('jump-us-chess', 'Ready to generate'), findsOne);
+    expect(tester.widget<FilledButton>(k('generate-dbf')).enabled, isTrue);
+    expect(within('rating-checks', 'Before you upload'), findsOne);
+    expect(find.textContaining('Membership not current on'), findsOne);
+    expect(
+      find.textContaining('Membership not checked for ${b.name}'),
+      findsOne,
+    );
+    // The states missing are the only thing US Chess does not ask for.
+    expect(within('rating-checks', 'Optional · 1'), findsOne);
+    await tester.ensureVisible(k('repair-player-${a.id}-memberExpires'));
+    await tester.pumpAndSettle();
+    await tester.tap(k('repair-player-${a.id}-memberExpires'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(k('panel-memberExpires')).focusNode!.hasFocus,
+      isTrue,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Finish & export opens Export at its top; its tab keeps the '
+      'place', (tester) async {
+    final c = finished();
+    addTearDown(c.dispose);
+    await openExport(tester, c);
+    double offset() => tester
+        .widget<SingleChildScrollView>(
+          find
+              .ancestor(
+                of: k('awards'),
+                matching: find.byType(SingleChildScrollView),
+              )
+              .first,
+        )
+        .controller!
+        .offset;
+    await tester.tap(k('jump-us-chess'));
+    await tester.pumpAndSettle();
+    final place = offset();
+    expect(place, greaterThan(0));
+    await tester.tap(k('page-results'));
+    await tester.pumpAndSettle();
+    await tester.tap(k('page-reports'));
+    await tester.pumpAndSettle();
+    expect(offset(), place);
+    await tester.tap(k('page-results'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finish & export'));
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('an empty event is sent to Players', (tester) async {
     final c = TournamentController(SqliteEventRepository(':memory:'))
       ..create('New event');
@@ -229,9 +333,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('typing the site and saving the files move nothing below', (
-    tester,
-  ) async {
+  testWidgets('saving the files moves nothing below, and a later change says '
+      'so', (tester) async {
     final c = finished();
     addTearDown(c.dispose);
     c.change(
@@ -260,23 +363,8 @@ void main() {
     expect(within('jump-us-chess', 'DBF files saved'), findsOne);
     expect(tester.getTopLeft(k('report-details')), details);
 
-    await tester.ensureVisible(k('rating-summary'));
+    c.change('Edit event details', c.event!.copy(city: 'Cambridge'));
     await tester.pumpAndSettle();
-    final below = tester.getTopLeft(k('rating-summary'));
-    await tester.enterText(k('report-city'), 'Cambridge');
-    await tester.pump();
-    expect(find.text('Save'), findsOne);
-    expect(tester.getTopLeft(k('rating-summary')), below);
-    // Clear of the overview, under which the page scrolls.
-    await Scrollable.ensureVisible(
-      tester.element(find.text('Save')),
-      alignment: .5,
-    );
-    await tester.pumpAndSettle();
-    expect(c.event!.city, 'Boston');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(c.event!.city, 'Cambridge');
     // The saved files no longer say what the event says.
     expect(
       within('jump-us-chess', 'Changed since the files were saved'),

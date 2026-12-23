@@ -73,14 +73,8 @@ List<ReportIssue> fideIssues(Event e) {
   }
   if (e.city.trim().isEmpty) {
     add(
-      'Enter the event\'s city under Report details.',
-      repairs: [
-        const ReportRepair(
-          'Edit report details',
-          ReportDestination.report,
-          field: 'city',
-        ),
-      ],
+      'Enter the event\'s city under Event details.',
+      repairs: [event('city')],
     );
   }
   for (final d in fide.deputies) {

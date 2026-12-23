@@ -452,6 +452,14 @@ class _WorkspaceState extends State<Workspace> {
     );
   }
 
+  /// Finish & export: Export from its top, where the awards are, and not
+  /// where it was last read, as its own tab opens it.
+  void finish() {
+    if (go(TaskView.reports)) {
+      c.workspaceState.writeMap(reportsPlaceKey, {'scroll': 0});
+    }
+  }
+
   void pairSideGame(String id) => dock.show(
     'side-game',
     SideGamePanel(
@@ -853,7 +861,7 @@ class _WorkspaceState extends State<Workspace> {
                                       pairing: pairing,
                                       onPair: pair,
                                       onPairSideGame: pairSideGame,
-                                      onFinish: () => go(TaskView.reports),
+                                      onFinish: finish,
                                       onSetUp: setUp,
                                       onShowMissing: () =>
                                           resultsKeys[section?.id ?? 'all']

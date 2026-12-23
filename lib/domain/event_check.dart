@@ -140,6 +140,7 @@ EventCheck checkEvent(Event event, {String? sectionId}) {
     _teammates(event, sections, name),
     _ratingRanges(event, sections),
     _prizes(event, sections),
+    _memberIds(event, sections, name),
     _memberships(event, sections, name),
     if (whole) ...[
       _twoSections(event, name),
@@ -603,6 +604,40 @@ CheckLine _prizes(Event event, List<Section> sections) {
     examined: _count(prizes, 'prize'),
     skipped: prizes == 0 ? 'no section with players announces prizes' : null,
     findings: findings,
+  );
+}
+
+/// The rating report cannot be made while a player in it has no US Chess ID,
+/// house players included, and the player is easiest to ask while still here.
+CheckLine _memberIds(
+  Event event,
+  List<Section> sections,
+  String Function(String) name,
+) {
+  final rated = {
+    for (final s in sections)
+      if (!s.unrated) ...s.players,
+  };
+  // A side game gives its players a second entry: one person, named once.
+  final people = <String>{};
+  final missing = [
+    for (final p in rated.map(event.player))
+      if (!isMemberId(p.memberId) && people.add(p.personId ?? p.id)) p.id,
+  ];
+  return CheckLine(
+    'A US Chess ID for every player to be rated',
+    examined: _count(rated.length, 'player'),
+    skipped: rated.isEmpty ? 'no US Chess-rated section has players' : null,
+    findings: [
+      if (missing.isNotEmpty)
+        CheckFinding(
+          CheckLevel.look,
+          'No valid US Chess ID for ${missing.take(8).map(name).join(', ')}'
+          '${missing.length > 8 ? ', and ${missing.length - 8} more' : ''}. '
+          'The rating report needs one for every player.',
+          players: missing,
+        ),
+    ],
   );
 }
 
