@@ -250,4 +250,26 @@ void main() {
       throwsA(isA<TournamentException>()),
     );
   });
+
+  test('the awards sheet has a page only for sections with prizes', () async {
+    final e = event(), s = e.sections.single;
+    Section bare(String id) =>
+        Section(id: id, name: 'Quad $id', players: s.players, plannedRounds: 1);
+    Set<String> words(List<PdfPage> pages) => {
+      for (final page in pages)
+        for (final r in page.runs) r.text,
+    };
+    final alone = pdfPages(await reportPdf(e, ReportKind.prizes)).length;
+    final mixed = e.copy(sections: [bare('7'), s, bare('8')]);
+    final pages = pdfPages(await reportPdf(mixed, ReportKind.prizes));
+    expect(pages, hasLength(alone));
+    expect(words(pages), isNot(contains('announced')));
+    // Asked for by itself, or with no prizes anywhere, a section says so.
+    for (final only in [
+      await reportPdf(mixed, ReportKind.prizes, sectionId: '7'),
+      await reportPdf(e.copy(sections: [bare('7')]), ReportKind.prizes),
+    ]) {
+      expect(words(pdfPages(only)), contains('announced'));
+    }
+  });
 }

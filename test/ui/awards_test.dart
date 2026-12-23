@@ -276,4 +276,105 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  group('a quad somebody left early', () {
+    // Ann beats Samir and loses to Bob; Cal beats Samir... then Samir leaves
+    // after one game of his three.
+    Event quad({required bool withdrawn}) => Event(
+      id: 'e',
+      name: 'Quads',
+      date: '2026-11-15',
+      players: [
+        for (final (id, name) in [
+          ('a', 'Ann Abbot'),
+          ('b', 'Bob Baker'),
+          ('c', 'Cal Cole'),
+          ('s', 'Samir Haddad'),
+        ])
+          Player(
+            id: id,
+            name: name,
+            rating: 1500,
+            withdrawn: withdrawn && id == 's',
+          ),
+      ],
+      sections: [
+        Section(
+          id: 'q',
+          name: 'Quad 1',
+          players: const ['a', 'b', 'c', 's'],
+          format: Format.quad,
+          rounds: [
+            for (final (n, pairs) in [
+              [('a', 's', Outcome.whiteWin), ('b', 'c', Outcome.whiteWin)],
+              [('c', 'a', Outcome.draw), ('s', 'b', Outcome.blackForfeit)],
+              [('a', 'b', Outcome.draw), ('c', 's', Outcome.whiteForfeit)],
+            ].indexed)
+              Round(
+                number: n + 1,
+                games: [
+                  for (final (i, (w, b, o)) in pairs.indexed)
+                    Game(
+                      id: 'g$n$i',
+                      white: w,
+                      black: b,
+                      board: i + 1,
+                      outcome: o,
+                    ),
+                ],
+              ),
+          ],
+          prizes: PrizeTable.fromJson({
+            'list': [place(1, 'Trophy'), place(2, 'Medal'), place(3, 'Medal')],
+          }),
+        ),
+      ],
+    );
+
+    test('says why, and only then', () {
+      final e = quad(withdrawn: true);
+      expect(
+        leftEarly(e, e.sections.single),
+        'Samir Haddad left before playing half their games, so games against '
+        'them do not count for prizes.',
+      );
+      final stayed = quad(withdrawn: false);
+      expect(leftEarly(stayed, stayed.sections.single), isNull);
+      // A Swiss counts every game.
+      final swiss = e.sections.single.copy(format: Format.swiss);
+      expect(leftEarly(e.copy(sections: [swiss]), swiss), isNull);
+    });
+
+    testWidgets('on the board, which writes one point as 1 pt', (tester) async {
+      tester.view.physicalSize = const Size(1100, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final c = TournamentController(SqliteEventRepository(':memory:'))
+        ..create('Quads');
+      addTearDown(c.dispose);
+      final e = quad(withdrawn: true);
+      c.change(
+        'Load test event',
+        c.event!.copy(players: e.players, sections: e.sections),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: meowTheme(Brightness.light),
+          home: Scaffold(
+            body: SingleChildScrollView(child: AwardsBoard(controller: c)),
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('awards-left-q')), findsOne);
+      // Bob 1½, Ann 1, Cal ½, without the games against Samir.
+      expect(
+        [
+          for (final e
+              in find.textContaining(' pt', findRichText: true).evaluate())
+            (e.widget as RichText).text.toPlainText(),
+        ],
+        ['1½ pts', '1 pt', '½ pts'],
+      );
+    });
+  });
 }

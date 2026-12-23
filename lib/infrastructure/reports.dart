@@ -755,9 +755,20 @@ Future<Uint8List> reportPdf(
     return conditionsPdf(source, a4: a4, font: font, bold: bold);
   }
   final doc = pw.Document();
+  // Of several sections, the awards sheet has a page for those with prizes.
+  final prized =
+      kind == ReportKind.prizes &&
+      source.sections.any(
+        (s) =>
+            s.players.isNotEmpty &&
+            s.prizes.list.isNotEmpty &&
+            (sectionId == null || s.id == sectionId) &&
+            (roundNumbers == null || roundNumbers.containsKey(s.id)),
+      );
   final scopes = [
     for (final s in source.sections)
       if (s.players.isNotEmpty &&
+          (!prized || s.prizes.list.isNotEmpty) &&
           (sectionId == null || s.id == sectionId) &&
           (roundNumbers == null || roundNumbers.containsKey(s.id)) &&
           (roundNumbers != null ||
