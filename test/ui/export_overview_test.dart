@@ -267,7 +267,13 @@ void main() {
     await tester.pump();
     expect(find.text('Save'), findsOne);
     expect(tester.getTopLeft(k('rating-summary')), below);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    // Clear of the overview, under which the page scrolls.
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Save')),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
+    expect(c.event!.city, 'Boston');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(c.event!.city, 'Cambridge');

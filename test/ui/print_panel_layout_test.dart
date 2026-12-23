@@ -2,6 +2,7 @@
 // the sheet gets most of the room, nothing is cut off, and what comes up
 // while it is open moves nothing.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -172,7 +173,10 @@ void main() {
 
   testWidgets('being asked for a printer moves nothing', (tester) async {
     final printing = RememberedPrinting(
-      preference: PrinterPreference(),
+      // Never the printer this computer's own user chose.
+      preference: PrinterPreference(
+        directory: Directory.systemTemp.createTempSync('meow-print-layout-'),
+      ),
       info: () async => const PrintingInfo(
         canPrint: true,
         directPrint: true,
