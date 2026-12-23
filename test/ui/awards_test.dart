@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/domain/prizes.dart';
+import 'package:meow_chess/domain/team_standings.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/ui/awards_view.dart';
 import 'package:meow_chess/ui/theme.dart';
@@ -81,7 +82,7 @@ void main() {
     expect(note((t) => t.copy(basedOn: 4)), isNull);
     expect(
       note((t) => t.copy(basedOn: 5)),
-      'paying 80%: 4 entries of the 5 the prizes were based on',
+      'paying 4/5: 4 entries of the 5 the prizes were based on',
     );
   });
 
@@ -155,7 +156,7 @@ void main() {
     expect(awardsProgress(scholastic().sections.single).text, 'Final');
   });
 
-  test('a tie that pooled two prizes is one payment on one row', () {
+  test('a tie that pooled two prizes is a line for each who is paid', () {
     final e = scholastic(
       prizes: [
         place(1, '', dollars: 200),
@@ -165,15 +166,16 @@ void main() {
     );
     final rows = awardRows(e, e.sections.single);
     // Quinn alone on 2; Zed and Aaron share 2nd and 3rd.
-    expect(rows, hasLength(2));
-    expect(rows.first.award, r'$200');
-    expect(rows.last.award, r'$160');
-    expect(rows.last.detail, contains(r'$80 each'));
-    expect(rows.last.winner, allOf(contains('Zed'), contains('Aaron')));
-    expect(rows.last.points, 2);
+    expect(
+      [for (final r in rows) (r.winner, r.award, r.points)],
+      [('Quinn', r'$200', 4), ('Zed', r'$80', 2), ('Aaron', r'$80', 2)],
+    );
+    expect(rows[1].detail, contains(r'$160 shared by 2'));
+    expect([for (final r in rows) r.again], [false, false, true]);
+    expect({for (final r in rows) r.key}, hasLength(3));
   });
 
-  test('pooled cash is one row and each trophy still names its winner', () {
+  test('pooled cash is paid once and each trophy still names its winner', () {
     final e = scholastic(
       prizes: [
         place(1, 'Trophy', dollars: 60),
@@ -183,17 +185,323 @@ void main() {
     );
     final rows = awardRows(e, e.sections.single);
     expect(
-      [for (final r in rows) r.award],
-      [r'Trophy + $60', r'$60', 'Trophy', 'Medal'],
+      [for (final r in rows) (r.winner, r.award)],
+      [
+        ('Quinn', r'Trophy + $60'),
+        ('Zed', r'$30'),
+        ('Aaron', r'$30'),
+        ('Zed', 'Trophy'),
+        ('Aaron', 'Medal'),
+      ],
     );
-    expect(rows[1].detail, contains(r'$30 each'));
+  });
+
+  test('a trophy and shared cash: each line says what that player gets', () {
+    // Zed takes the trophy on tie-breaks, and both share its cash.
+    final e = scholastic(
+      prizes: [
+        {
+          ...place(1, 'Trophy', dollars: 60),
+          'eligible': ['zed', 'aaron'],
+        },
+      ],
+    );
+    final rows = awardRows(e, e.sections.single);
     expect(
       [
         for (final r in rows)
-          if (r != rows[1]) r.winner,
+          if (r.winner.isNotEmpty) (r.winner, r.award),
       ],
-      ['Quinn', 'Zed', 'Aaron'],
+      [('Zed', r'Trophy + $30'), ('Aaron', r'$30')],
     );
+  });
+
+  test('a capped player and those who get the rest have their own scores', () {
+    // Quinn is unrated and held to $50 of the 1st prize; what is left goes
+    // to the next score group with the 2nd.
+    final base = scholastic(
+      prizes: [place(1, '', dollars: 160), place(2, '', dollars: 100)],
+    );
+    final s = base.sections.single;
+    final e = base.copy(
+      players: [
+        for (final p in base.players) p.id == 'quinn' ? p.copy(rating: 0) : p,
+      ],
+      sections: [s.copy(prizes: s.prizes.copy(unratedCapCents: 5000))],
+    );
+    final section = e.sections.single;
+    final rows = awardRows(e, section);
+    expect(
+      [for (final r in rows) (r.winner, r.award, r.points)],
+      [('Quinn', r'$50', 4), ('Zed', r'$105', 2), ('Aaron', r'$105', 2)],
+    );
+    // The lines come to what the printed sheet pays.
+    expect(allocatePrizes(e, section).paidCents, 26000);
+  });
+
+  test('teams that pool two prizes are each paid once', () {
+    final base = scholastic();
+    final s = base.sections.single;
+    // Every game drawn, so the two teams are level and pool both prizes.
+    final e = base.copy(
+      players: [
+        for (final p in base.players)
+          p.copy(team: p.id == 'aaron' || p.id == 'quinn' ? 'Elm' : 'Oak'),
+      ],
+      sections: [
+        s.copy(
+          rounds: [
+            Round(
+              number: 1,
+              games: [
+                Game(
+                  id: 'g1',
+                  white: 'aaron',
+                  black: 'zed',
+                  board: 1,
+                  outcome: Outcome.draw,
+                ),
+                Game(
+                  id: 'g2',
+                  white: 'quinn',
+                  black: 'pat',
+                  board: 2,
+                  outcome: Outcome.draw,
+                ),
+              ],
+            ),
+          ],
+          plannedRounds: 1,
+          prizes: PrizeTable.fromJson({
+            'list': [
+              for (final (n, cents) in [(1, 6000), (2, 4000)])
+                {'id': 't$n', 'kind': 'team', 'place': n, 'cents': cents},
+            ],
+            'teams': const TeamAwards(counting: 2).toJson(),
+          }),
+        ),
+      ],
+    );
+    final rows = awardRows(e, e.sections.single);
+    expect([for (final r in rows) r.award], [r'$50', r'$50']);
+    expect({for (final r in rows) r.winner}, {'Elm', 'Oak'});
+  });
+
+  group('a tick is for that person, prize and amount', () {
+    Future<TournamentController> open(WidgetTester tester, Event e) async {
+      tester.view.physicalSize = const Size(1100, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final c = TournamentController(SqliteEventRepository(':memory:'))
+        ..create('November Scholastics');
+      addTearDown(c.dispose);
+      c.change(
+        'Load test event',
+        c.event!.copy(players: e.players, sections: e.sections),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: meowTheme(Brightness.light),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ListenableBuilder(
+                listenable: c,
+                builder: (_, _) => Column(
+                  children: [
+                    Text('Summary: ${awardsSummary(c)}'),
+                    AwardsBoard(controller: c),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return c;
+    }
+
+    Finder ticks([bool? on]) => find.byWidgetPredicate(
+      (w) =>
+          w is PlainCheckbox &&
+          '${w.key}'.contains('handed-') &&
+          (on == null || w.value == on),
+    );
+    Finder settled() => find.byWidgetPredicate(
+      (w) => w is PlainCheckbox && '${w.key}'.contains('settled-'),
+    );
+    final cash = [
+      place(1, '', dollars: 200),
+      place(2, '', dollars: 100),
+      place(3, '', dollars: 60),
+    ];
+    void correct(TournamentController c, String game, Outcome outcome) {
+      final s = c.event!.sections.single;
+      c.change(
+        'Correct a result',
+        c.event!.copy(
+          sections: [
+            s.copy(
+              rounds: [
+                for (final r in s.rounds)
+                  r.copy(
+                    games: [
+                      for (final g in r.games)
+                        g.id == game ? g.copy(outcome: outcome) : g,
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    testWidgets('a correction takes it off and says who was paid', (
+      tester,
+    ) async {
+      final c = await open(tester, scholastic(prizes: cash));
+      expect(ticks(), findsNWidgets(3));
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(ticks().at(i));
+        await tester.pump();
+      }
+      expect(ticks(true), findsNWidgets(3));
+      expect(find.textContaining('Was handed out'), findsNothing);
+
+      // Pat, not Aaron, won round 2: Aaron's share is now Pat's.
+      correct(c, 'g3', Outcome.blackWin);
+      await tester.pump();
+      expect(find.text('Pat'), findsOneWidget);
+      expect(find.text(r'Was handed out: $80 to Aaron'), findsOneWidget);
+      // Quinn and Zed keep theirs; Pat has been given nothing.
+      expect(ticks(true), findsNWidgets(2));
+      expect(ticks(false), findsOneWidget);
+      expect(find.text('Summary: 1 to settle · 1 to hand out'), findsOneWidget);
+
+      // Undoing the correction puts everything back as it was.
+      c.undo();
+      await tester.pump();
+      expect(ticks(true), findsNWidgets(3));
+      expect(find.textContaining('Was handed out'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a changed amount takes it off; Settled clears the old one '
+        'and can be taken back', (tester) async {
+      final c = await open(tester, scholastic(prizes: cash));
+      await tester.tap(ticks().first);
+      await tester.pump();
+      final s = c.event!.sections.single;
+      c.change(
+        'Raise the 1st prize',
+        c.event!.copy(
+          sections: [
+            s.copy(
+              prizes: PrizeTable.fromJson({
+                'list': [place(1, '', dollars: 250), ...cash.skip(1)],
+              }),
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      expect(ticks(true), findsNothing);
+      final was = find.text(r'Was handed out: $200 to Quinn');
+      expect(was, findsOneWidget);
+      final at = tester.getRect(was);
+      await tester.tap(settled());
+      await tester.pump();
+      // It stays in place, crossed out, until the page is left.
+      expect(tester.getRect(was), at);
+      expect(tester.widget<PlainCheckbox>(settled()).value, isTrue);
+      await tester.tap(settled());
+      await tester.pump();
+      expect(c.workspaceState.readMap('awards-handed-out'), hasLength(1));
+      await tester.tap(settled());
+      await tester.pump();
+      expect(c.workspaceState.readMap('awards-handed-out'), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('settling one of several moves none of them', (tester) async {
+      final c = await open(tester, scholastic(prizes: cash));
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(ticks().at(i));
+        await tester.pump();
+      }
+      final s = c.event!.sections.single;
+      c.change(
+        'Lower every prize',
+        c.event!.copy(
+          sections: [
+            s.copy(
+              prizes: PrizeTable.fromJson({
+                'list': [
+                  for (final (i, p) in cash.indexed)
+                    {...p, 'cents': (3 - i) * 1000},
+                ],
+              }),
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      final was = find.textContaining('Was handed out: ');
+      List<(String?, Offset)> shown() => [
+        for (var i = 0; i < was.evaluate().length; i++)
+          (tester.widget<Text>(was.at(i)).data, tester.getTopLeft(was.at(i))),
+      ];
+      final before = shown();
+      expect(before, hasLength(3));
+      await tester.tap(settled().first);
+      await tester.pump();
+      expect(shown(), before);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('removed prizes still say what was handed out', (tester) async {
+      final c = await open(tester, scholastic(prizes: cash));
+      await tester.tap(ticks().first);
+      await tester.pump();
+      final s = c.event!.sections.single;
+      c.change(
+        'Remove the prizes',
+        c.event!.copy(
+          sections: [
+            s.copy(prizes: PrizeTable.fromJson({'list': <Json>[]})),
+          ],
+        ),
+      );
+      await tester.pump();
+      expect(find.text(r'Was handed out: $200 to Quinn'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('ticks from an earlier version open as a note, not as ticks', (
+      tester,
+    ) async {
+      final c = await open(tester, scholastic(prizes: cash));
+      c.workspaceState.writeMap('awards-handed-out', {
+        'u1000|place1|quinn': true,
+        'u1000|place2+place3|': true,
+      });
+      c.change('Anything', c.event!.copy(notes: 'x'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(ticks(true), findsNothing);
+      final first = c.event!.sections.single.prizes.list;
+      expect(
+        find.text(
+          'Was handed out: ${first[0].title} to Quinn; '
+          '${first[1].title} + ${first[2].title}',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(settled());
+      await tester.pump();
+      expect(c.workspaceState.readMap('awards-handed-out'), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 
   test(
@@ -260,7 +568,7 @@ void main() {
     expect(find.textContaining('ahead of Aaron on Cumulative'), findsOneWidget);
     expect(find.text('Final'), findsOneWidget);
 
-    final zed = find.byKey(const ValueKey('handed-u1000|place2|zed'));
+    final zed = find.byKey(const ValueKey('handed-u1000|place2|zed|Trophy'));
     await tester.tap(zed);
     await tester.pump();
     // Leaving Reports and coming back keeps the ticks.
@@ -269,7 +577,7 @@ void main() {
     expect(
       tester
           .widget<PlainCheckbox>(
-            find.byKey(const ValueKey('handed-u1000|place2|zed')),
+            find.byKey(const ValueKey('handed-u1000|place2|zed|Trophy')),
           )
           .value,
       isTrue,

@@ -318,9 +318,21 @@ makes them, and each can be changed afterwards.
 In the prize table, each prize says how many entrants can win it, and warns
 when nobody can, which usually means a mistyped rating range. The **Awards**
 board names each section's biggest upset (the largest rating gap in a played
-win by the lower-rated player), for an upset prize you announced. Prizes that a
-tie pools are one line with the total and each player's share. Before the first
-result the board lists the prizes with nobody beside them.
+win by the lower-rated player), for an upset prize you announced. Each winner
+has a line with what they alone receive, also when a tie shares or pools prizes.
+Tick **Handed out** as each collects. The tick belongs to that person, prize and
+amount: if a correction changes any of them, the new line is not ticked and the
+section says what **was handed out**, so you can get it back or pay the
+difference and tick **Settled**. Before the first result the board lists the
+prizes with nobody beside them.
+
+## Side games
+
+For an extra game between two players, open the menu beside **All sections** on
+Players or Pairings (or **Sections**, where the section buttons are folded into
+one) and choose **Pair a side game…**. Pick White and Black. The first game
+makes a **Side Games** section, which has its own scores and its own place in
+the rating report and never touches the main sections.
 
 ## The scoreboard
 
