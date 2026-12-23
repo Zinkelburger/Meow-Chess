@@ -7,6 +7,23 @@ import 'theme.dart';
 /// a refused form goes nowhere.
 void keepCursor() {}
 
+/// How wide [text] is on one line, for a place that must be kept the same
+/// size whatever it comes to say.
+double textWidth(BuildContext context, String text, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 /// The compact search box above a table. Its height is locked to the control
 /// height and the clear button's slot is always reserved, so typing never
 /// changes the box's size or nudges the controls beside it.
@@ -97,7 +114,7 @@ class PaneHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+    padding: const EdgeInsets.fromLTRB(pageGutter, 8, pageGutter, 8),
     // Pinned to the top: when one pane's heading wraps (round chips on a
     // narrow pane) and the row grows, both first lines stay on one axis.
     child: Align(

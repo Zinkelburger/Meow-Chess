@@ -6,7 +6,10 @@ import 'package:flutter/services.dart';
 
 import '../domain/model.dart';
 import '../domain/pairing.dart';
+import 'pane_controls.dart' show textWidth;
 import 'player_actions.dart' show ContextMenuKeys, contextMenu;
+import 'theme.dart';
+import 'workspace_pages.dart' show PairingControl;
 
 /// What a section tab's menu asks the workspace to do.
 enum SectionMenuAction {
@@ -20,9 +23,10 @@ enum SectionMenuAction {
   delete,
 }
 
-/// The strip of section tabs under the page row: All sections, then each
-/// section with its progress, then New section (and Edit quad pairings when
-/// a quad keeps a fixed schedule). The tabs scroll sideways with the wheel.
+/// The strip of section tabs under the top bar: All sections, then each
+/// section with its progress, scrolling sideways with the wheel. What makes
+/// and sets up sections comes after them, and on Pairings the page's next
+/// step ([action]) at the end.
 ///
 /// A tab's actions open from the menu button on the chosen tab, from
 /// Shift+F10 or the Menu key on a focused tab, and from a right-click.
@@ -37,6 +41,7 @@ class SectionTabs extends StatelessWidget {
     required this.onNewSection,
     required this.onEditQuadPairings,
     this.onSetUp,
+    this.action,
     super.key,
   });
   final Event event;
@@ -62,19 +67,213 @@ class SectionTabs extends StatelessWidget {
   /// Opens Set up: every section's format and rounds in one panel.
   final VoidCallback? onSetUp;
 
+  /// The page's next step, such as Create pairings, on the page that has one.
+  /// Its place is kept whatever it says, so no tab moves as it changes.
+  final Widget? action;
+
   @override
-  Widget build(BuildContext context) {
-    final e = event, colors = Theme.of(context).colorScheme;
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scale = MediaQuery.textScalerOf(context).scale(1);
+      final width = box.maxWidth;
+      // What is left for the sections' own tabs beside All sections.
+      final room =
+          width -
+          2 * pageGutter -
+          (_reservedWidth(context, 'All sections', _wholeEvent(event), null) +
+              _tabChrome) -
+          _gap;
+      final action = this.action;
+      if (action == null) {
+        return _strip(context, _buttons(context, width / scale >= 1100));
+      }
+      // Whether any section is ever paired round by round: decided by what
+      // the sections are, not by what the action says now. Quads keep a
+      // fixed schedule, and all it can come to say for them is Finish &
+      // export, with "All rounds played" before it where the tabs can spare
+      // the room.
+      final pairs = event.sections.any((s) => !hasFixedQuadSchedule(s));
+      final menuWidth = _outlinedWidth(context, 'Sections');
+      final tabs = room - menuWidth - _gap;
+      final slot = pairs
+          ? (width * 0.36).clamp(500 * scale, 640 * scale)
+          : tabs - 300 * scale >= _roomyTabs * scale
+          ? 300 * scale
+          : PairingControl.finishWidth(context) + _gap;
+      // In a narrow window or at large text the step takes a line of its
+      // own rather than the tabs' room.
+      final ownLine = pairs && tabs - slot < 400 * scale;
+      final beside = ownLine ? 0.0 : _gap + slot;
+      final named = room - _buttonsWidth(context) - beside;
+      final sections = named >= _roomyTabs * scale
+          ? _buttons(context, true)
+          : [_menu(context)];
+      final step = [
+        if (!ownLine)
+          Container(
+            key: const ValueKey('page-action'),
+            width: slot,
+            height: PairingControl.heightIn(context, slot),
+            // Tabs cut short end at a line, not at nothing.
+            decoration: pairs
+                ? null
+                : BoxDecoration(
+                    border: Border(
+                      left: BorderSide(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                  ),
+            child: Align(alignment: Alignment.centerRight, child: action),
+          ),
+      ];
+      final strip = _strip(context, [
+        // For quads the place is empty until the last result, so it lies
+        // before the button rather than leave a hole at the edge.
+        ...pairs ? sections : step,
+        if (!ownLine) const SizedBox(width: _gap),
+        ...pairs ? step : sections,
+      ]);
+      if (!ownLine) return strip;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          strip,
+          Padding(
+            key: const ValueKey('page-action-line'),
+            padding: const EdgeInsets.fromLTRB(pageGutter, 8, pageGutter, 0),
+            child: ConstrainedBox(
+              // As tall when there is nothing to press.
+              constraints: BoxConstraints(
+                minHeight: PairingControl.heightIn(
+                  context,
+                  width - 2 * pageGutter,
+                ),
+              ),
+              child: Align(
+                alignment: Alignment.centerRight,
+                heightFactor: 1,
+                child: action,
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  /// Between the tabs, the section buttons and the page's next step.
+  static const _gap = 12.0;
+
+  /// Room enough for the sections' tabs, at the normal text size, that what
+  /// stands beside them may use its full words.
+  static const _roomyTabs = 600.0;
+
+  /// A tab's padding and its menu button.
+  static const _tabPadding = 12.0, _tabChrome = 2 * _tabPadding + 36;
+
+  /// The room an outlined button with an icon takes.
+  static double _outlinedWidth(BuildContext context, String label) =>
+      textWidth(context, label, buttonTextOf(14)).ceil() + 24 + 2 + 18 + 8;
+
+  bool get _setsUp =>
+      onSetUp != null && event.sections.any((s) => !s.sideGames);
+  bool get _hasQuads => event.sections.any(hasFixedQuadSchedule);
+
+  /// The room [_buttons] take with their words.
+  double _buttonsWidth(BuildContext context) =>
+      (_setsUp ? _outlinedWidth(context, 'Set up') + 8 : 0) +
+      _outlinedWidth(context, 'New section') +
+      (_hasQuads ? _outlinedWidth(context, 'Edit quad pairings') + 8 : 0);
+
+  /// Set up, New section and Edit quad pairings, side by side. Without
+  /// [words] only New section keeps its name, so the tabs keep their room.
+  List<Widget> _buttons(BuildContext context, bool words) {
+    Widget button(String key, IconData icon, String name, VoidCallback? run) =>
+        words
+        ? OutlinedButton.icon(
+            key: ValueKey(key),
+            onPressed: run,
+            icon: Icon(icon, size: 18),
+            label: Text(name),
+          )
+        : IconButton(
+            key: ValueKey(key),
+            tooltip: name,
+            onPressed: run,
+            icon: Icon(icon, size: 18),
+          );
+    return [
+      if (_setsUp) ...[
+        button('set-up-sections', Icons.tune, 'Set up', onSetUp),
+        const SizedBox(width: 8),
+      ],
+      OutlinedButton.icon(
+        key: const ValueKey('new-section'),
+        onPressed: onNewSection,
+        icon: const Icon(Icons.add, size: 18),
+        label: const Text('New section'),
+      ),
+      if (_hasQuads) ...[
+        const SizedBox(width: 8),
+        button(
+          'edit-quad-pairings',
+          Icons.edit_outlined,
+          'Edit quad pairings',
+          onEditQuadPairings,
+        ),
+      ],
+    ];
+  }
+
+  /// The same three behind one named button, where the page's next step
+  /// needs the room: on Pairings they are seldom wanted.
+  Widget _menu(BuildContext context) => MenuAnchor(
+    builder: (context, menu, _) => OutlinedButton.icon(
+      key: const ValueKey('sections-menu'),
+      icon: const Icon(Icons.expand_more, size: 18),
+      iconAlignment: IconAlignment.end,
+      label: const Text('Sections'),
+      onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+    ),
+    menuChildren: [
+      if (_setsUp)
+        MenuItemButton(
+          key: const ValueKey('set-up-sections'),
+          leadingIcon: const Icon(Icons.tune, size: 18),
+          onPressed: onSetUp,
+          child: const Text('Set up'),
+        ),
+      MenuItemButton(
+        key: const ValueKey('new-section'),
+        leadingIcon: const Icon(Icons.add, size: 18),
+        onPressed: onNewSection,
+        child: const Text('New section'),
+      ),
+      if (_hasQuads)
+        MenuItemButton(
+          key: const ValueKey('edit-quad-pairings'),
+          leadingIcon: const Icon(Icons.edit_outlined, size: 18),
+          onPressed: onEditQuadPairings,
+          child: const Text('Edit quad pairings'),
+        ),
+    ],
+  );
+
+  /// The tabs, then [after] at the right.
+  Widget _strip(BuildContext context, List<Widget> after) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       key: const ValueKey('section-tabs'),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: pageGutter),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         border: Border(bottom: BorderSide(color: colors.outlineVariant)),
       ),
       child: Row(
         children: [
-          _sectionLink(colors, 'All sections', null, _wholeEvent(e)),
+          _sectionLink(colors, 'All sections', null, _wholeEvent(event)),
           Expanded(
             child: Listener(
               onPointerSignal: (event) {
@@ -103,7 +302,7 @@ class SectionTabs extends StatelessWidget {
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        for (final s in e.sections)
+                        for (final s in event.sections)
                           _sectionLink(colors, s.name, s.id, progress(s)),
                       ],
                     ),
@@ -112,53 +311,8 @@ class SectionTabs extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 12),
-          if (onSetUp != null && e.sections.any((s) => !s.sideGames)) ...[
-            // In a narrow window or at large text the label gives way, so
-            // the tabs keep their room.
-            if (MediaQuery.sizeOf(context).width /
-                    MediaQuery.textScalerOf(context).scale(1) <
-                1100)
-              IconButton(
-                key: const ValueKey('set-up-sections'),
-                tooltip: 'Set up',
-                onPressed: onSetUp,
-                icon: const Icon(Icons.tune, size: 18),
-              )
-            else
-              OutlinedButton.icon(
-                key: const ValueKey('set-up-sections'),
-                onPressed: onSetUp,
-                icon: const Icon(Icons.tune, size: 18),
-                label: const Text('Set up'),
-              ),
-            const SizedBox(width: 8),
-          ],
-          OutlinedButton.icon(
-            key: const ValueKey('new-section'),
-            onPressed: onNewSection,
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('New section'),
-          ),
-          if (e.sections.any(hasFixedQuadSchedule)) ...[
-            const SizedBox(width: 8),
-            if (MediaQuery.sizeOf(context).width /
-                    MediaQuery.textScalerOf(context).scale(1) <
-                1100)
-              IconButton(
-                key: const ValueKey('edit-quad-pairings'),
-                tooltip: 'Edit quad pairings',
-                onPressed: onEditQuadPairings,
-                icon: const Icon(Icons.edit_outlined, size: 18),
-              )
-            else
-              OutlinedButton.icon(
-                key: const ValueKey('edit-quad-pairings'),
-                onPressed: onEditQuadPairings,
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Edit quad pairings'),
-              ),
-          ],
+          const SizedBox(width: _gap),
+          ...after,
         ],
       ),
     );
@@ -200,6 +354,10 @@ class SectionTabs extends StatelessWidget {
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
+  /// What a tab's words are drawn over: a button's, a little wider than the
+  /// page's.
+  static final _tabText = buttonTextOf(14);
+
   /// The widest a tab's text gets: [label] in bold (up to the cut), and
   /// [subtitle] or any progress line [section] can show later.
   double _reservedWidth(
@@ -208,23 +366,13 @@ class SectionTabs extends StatelessWidget {
     String subtitle,
     Section? section,
   ) {
-    final scaler = MediaQuery.textScalerOf(context);
-    final base = DefaultTextStyle.of(context).style;
-    double width(String text, TextStyle style) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: base.merge(style)),
-        textDirection: Directionality.of(context),
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      final w = painter.width;
-      painter.dispose();
-      return w;
-    }
-
     final name = math.min(
-      width(label, const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-      scaler.scale(_widestName),
+      textWidth(
+        context,
+        label,
+        const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+      MediaQuery.textScalerOf(context).scale(_widestName),
     );
     final lines = [subtitle];
     if (section == null) {
@@ -240,7 +388,7 @@ class SectionTabs extends StatelessWidget {
       ]);
     }
     final progress = lines
-        .map((l) => width(l, _subtitleStyle(null)))
+        .map((l) => textWidth(context, l, _tabText.merge(_subtitleStyle(null))))
         .fold(0.0, math.max);
     return math.max(name, progress);
   }
@@ -281,7 +429,7 @@ class SectionTabs extends StatelessWidget {
                   style: TextButton.styleFrom(
                     foregroundColor: colors.onSurface,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
+                      horizontal: _tabPadding,
                       vertical: 8,
                     ),
                     shape: const RoundedRectangleBorder(),

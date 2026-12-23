@@ -156,6 +156,9 @@ void main() {
     expect(tester.widget<Text>(why).data, '${q1.name} waits for 2 results.');
     await press(tester, c);
     expect(c.event!.sections.map((s) => s.rounds.length), [1, 1]);
+    // With nothing to pair it still says what the next round waits for.
+    expect(button, findsNothing);
+    expect(tester.widget<Text>(why).data, '2 sections wait for 4 results.');
 
     await tester.pumpWidget(const SizedBox());
     semantics.dispose();
@@ -281,7 +284,7 @@ void main() {
     );
   }
 
-  testWidgets('no empty line is kept under the pages when no section pairs', (
+  testWidgets('no empty line is kept under the tabs when no section pairs', (
     tester,
   ) async {
     // Quads keep a fixed schedule: no button for any tab.
@@ -291,15 +294,15 @@ void main() {
     await tester.tap(find.text('Pairings').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('page-action-line')), findsNothing);
-    final pages = tester.getRect(find.text('Pairings').first);
+    double heading() =>
+        tester.getRect(find.byKey(const ValueKey('round-line'))).top;
     final tabs = tester.getRect(find.byKey(const ValueKey('section-tabs')));
-    expect(tabs.top - pages.bottom, lessThan(24));
+    final before = heading();
+    expect(before - tabs.bottom, lessThan(24));
     await pickTab(tester, c.event!.sections.first.id);
     expect(find.byKey(const ValueKey('page-action-line')), findsNothing);
-    expect(
-      tester.getRect(find.byKey(const ValueKey('section-tabs'))).top,
-      tabs.top,
-    );
+    expect(tester.getRect(find.byKey(const ValueKey('section-tabs'))), tabs);
+    expect(heading(), before);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -322,7 +325,7 @@ void main() {
       await tester.tap(find.text('Pairings').first);
       await tester.pumpAndSettle();
       double top() =>
-          tester.getRect(find.byKey(const ValueKey('section-tabs'))).top;
+          tester.getRect(find.byKey(const ValueKey('round-line'))).top;
       expect(button, findsOneWidget);
       final all = top();
       // The quad's tab has no button, yet keeps the line.

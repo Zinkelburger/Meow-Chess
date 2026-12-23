@@ -345,8 +345,12 @@ void main() {
         ),
       );
       await mount(tester, c);
-      await tester.tap(find.byKey(const ValueKey('section-chip-extra')));
+      final extra = find.byKey(const ValueKey('section-chip-extra'));
+      await tester.ensureVisible(extra);
       await tester.pumpAndSettle();
+      await tester.tap(extra);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('section-menu-extra')), findsOneWidget);
       await tester.tap(find.text('Pairings').first);
       await tester.pumpAndSettle();
       c.undo();

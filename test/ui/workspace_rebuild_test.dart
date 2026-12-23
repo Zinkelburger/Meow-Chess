@@ -1,6 +1,6 @@
 // A change redraws the regions of the workspace that show it and leaves the
 // others alone: a typed result does not rebuild the top bar, and opening a
-// panel does not rebuild the tabs or the page row.
+// panel does not rebuild the section tabs or the page's next step.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
@@ -75,13 +75,13 @@ void main() {
     // action, the save time.
     expect(
       rebuilt,
-      containsAll([SectionTabs, WorkspacePageRow, WorkspaceStatusBar]),
+      containsAll([SectionTabs, PairingControl, WorkspaceStatusBar]),
     );
     expect(undoTip(tester), isNot(before));
     expect(undoTip(tester), contains(c.undoLabel!));
   });
 
-  testWidgets('opening a panel leaves the tabs and the page row alone', (
+  testWidgets('opening a panel leaves the tabs and the next step alone', (
     tester,
   ) async {
     await onPairings(tester);
@@ -91,7 +91,7 @@ void main() {
     );
     expect(rebuilt, contains(WorkspaceTopBar));
     expect(rebuilt, isNot(contains(SectionTabs)));
-    expect(rebuilt, isNot(contains(WorkspacePageRow)));
+    expect(rebuilt, isNot(contains(PairingControl)));
     expect(rebuilt, isNot(contains(WorkspaceStatusBar)));
     await tester.pumpAndSettle();
     expect(

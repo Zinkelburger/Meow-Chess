@@ -617,6 +617,8 @@ void main() {
     expect(find.text('Pair a side game'), findsWidgets);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sections-menu')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('new-section')));
     await tester.pumpAndSettle();
     expect(
