@@ -57,7 +57,8 @@ arrives is forfeited when the round is under way.
 - A walk-up: **Add player**, type the name, the US Chess ID (or **Find by
   name**), the rating and the section.
 - A bye request: right-click the player, **Byes…**, and tick the round in the
-  ½ pt row. The section's bye rules are shown beside the choice.
+  ½ pt row. The section's bye rules are shown beside the choice. For a round
+  paired and not started, the same place offers **Unpair and give ½-point bye**.
 - Someone in the wrong section: right-click, **Move…**. If a round is paired and
   not started, the move unpairs it first and says so.
 
@@ -85,6 +86,9 @@ nothing to create: print the sheet and start.
   opponent wins by forfeit, and **Withdraw from future rounds** appears on the
   board for the absent player.
 - **A player has to leave.** Right-click, **Withdraw after round N**.
+- **A withdrawn player is back.** Right-click, **Reinstate from round N**. While
+  the round paired without them has not started, **Unpair round N and
+  reinstate** puts them in it when you create pairings again.
 - **Something changed after pairings went up, before any result.** **Re-pair
   round** pairs the whole round again in one click: a walk-up is paired in,
   a withdrawal is left out. **Undo** puts the first pairings back.

@@ -207,6 +207,13 @@ sections it names first, and you create pairings again. **Change pairings →
 Unpair round** on Pairings takes such a round back without a move. A round with
 a result in it is never unpaired this way.
 
+In a Swiss the same goes for a bye in the round just paired (**Byes…**, then
+**Unpair and give ½-point bye**) and for a player who withdrew and is back
+(**Unpair round N and reinstate**). Each is one step that **Undo** takes back.
+**Reinstate from round N** leaves the pairings alone; the round missed is then
+listed on the card under **Rounds missed**, where it can be made a half-point
+bye.
+
 A person entered twice: before the section is paired, choose **Remove from
 event** on the extra entry. Once it is paired, record its game as a forfeit, then
 choose the real entry under **Pairing requests → Duplicate of** on the extra
@@ -437,7 +444,8 @@ with **Move to U1800** and **Keep in Open**; the section's row counts them
 **Review registration notes** follows: each entrant's note from the website
 ("Bye rd 1") with the bye grid under it. Give the bye, then **Dealt with**.
 Nothing is read out of a note for you. The list is also under **Player
-tools**.
+tools**, and beside **Create pairings** a caution counts the notes not yet
+reviewed.
 
 **Combine** makes one section of two or more. Open it from a section tab's
 menu, or from **Combine…** on a section marked for merging in Set up. With two
@@ -478,7 +486,9 @@ in a player's card makes that the entered rating and keeps the US Chess one to
 switch back to.
 
 The choice is open until the section is paired. After that the pairing rating
-stays, and the column is no longer shown.
+stays, and the column is no longer shown. A Swiss player who has not been
+paired yet, such as a late entry, can still have a mistyped rating put right
+on their card.
 
 ## Rating estimates
 

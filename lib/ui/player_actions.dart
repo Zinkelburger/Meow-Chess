@@ -5,6 +5,7 @@ import '../application/failures.dart';
 import '../application/tournament_controller.dart';
 import '../domain/eligibility.dart';
 import '../domain/model.dart';
+import '../domain/pairing.dart' show unplayedRounds;
 import '../domain/section_placement.dart';
 import 'pane_controls.dart';
 import 'dialogs.dart';
@@ -18,7 +19,11 @@ import 'workspace_status.dart' show showUndoNotice;
 /// What a player's status button does. Before their section is paired a
 /// player is removed from the event; once it is paired they withdraw.
 /// Unpairing the section brings Remove back.
-enum StatusAction { remove, withdraw, reinstate }
+///
+/// Reinstated after the round was paired, a player waits for the next one;
+/// while nobody has started it, [unpairReinstate] takes it back so that it
+/// is paired again with them in it.
+enum StatusAction { remove, withdraw, reinstate, unpairReinstate }
 
 /// Shows a finished change with Undo, where the host has a place for it.
 typedef ActionDone = void Function(String title, String message);
@@ -35,8 +40,49 @@ List<StatusAction> statusActions(Event e, Iterable<String> ids) {
     else if (!withdrawn)
       StatusAction.withdraw,
     if (withdrawn) StatusAction.reinstate,
+    if (withdrawn &&
+        all.length == 1 &&
+        _leftOut(e, all.single) &&
+        unstartedRound(e, all.single) != null)
+      StatusAction.unpairReinstate,
   ];
 }
+
+/// Whether the latest round of [id]'s section was paired without them
+/// because they had withdrawn.
+bool _leftOut(Event e, String id) =>
+    e
+        .sectionOf(id)
+        ?.rounds
+        .lastOrNull
+        ?.byes
+        .any((b) => b.player == id && b.reason == 'Withdrawn') ??
+    false;
+
+/// The round [id] plays from once reinstated, when the latest one was paired
+/// without them; null when there is none to say.
+int? _playsFrom(Event e, String id) {
+  final s = e.sectionOf(id);
+  return s != null && _leftOut(e, id) && s.rounds.length < s.plannedRounds
+      ? s.rounds.length + 1
+      : null;
+}
+
+/// The latest round of [id]'s section, a Swiss, when it is paired and nobody
+/// has started it, so it can be unpaired and paired again.
+int? unstartedRound(Event e, String id) {
+  final s = e.sectionOf(id);
+  return s != null && _pairsByRound(s) && unplayedRounds(s) > 0
+      ? s.rounds.length
+      : null;
+}
+
+bool _pairsByRound(Section s) => s.format == Format.swiss && !s.sideGames;
+
+/// Whether [action] brings a player back. Which round they are in then is
+/// not on the row they were in, so it is said.
+bool reinstates(StatusAction action) =>
+    action == StatusAction.reinstate || action == StatusAction.unpairReinstate;
 
 String statusLabel(Event e, StatusAction action, List<String> ids) {
   final one = ids.length == 1;
@@ -48,7 +94,14 @@ String statusLabel(Event e, StatusAction action, List<String> ids) {
           ? ['Withdraw', ?withdrawAfter(e, ids.single)].join(' ')
           : 'Withdraw ${ids.length} players',
     StatusAction.reinstate =>
-      one ? 'Reinstate' : 'Reinstate ${ids.length} players',
+      !one
+          ? 'Reinstate ${ids.length} players'
+          : switch (_playsFrom(e, ids.single)) {
+              final round? => 'Reinstate from round $round',
+              null => 'Reinstate',
+            },
+    StatusAction.unpairReinstate =>
+      'Unpair round ${unstartedRound(e, ids.single)} and reinstate',
   };
 }
 
@@ -83,8 +136,17 @@ String statusLabel(Event e, StatusAction action, List<String> ids) {
         title: one ? 'Player reinstated' : 'Players reinstated',
         message: [
           'Reinstated $who.',
+          if (one)
+            if (_playsFrom(e, ids.single) case final round?)
+              'They play from round $round.',
           ?pairingsResetNote(e, c.event!),
         ].join(' '),
+      );
+    case StatusAction.unpairReinstate:
+      c.unpairAndReinstate(ids.single);
+      return (
+        title: 'Player reinstated',
+        message: ['Reinstated $who.', ?unpairedNote(e, c.event!)].join(' '),
       );
   }
 }
@@ -218,6 +280,14 @@ List<int> openRounds(Event e, Player p) {
   return [for (var r = (s?.rounds.length ?? 0) + 1; r <= planned; r++) r];
 }
 
+/// Whether [p]'s card has a Byes group: always in a Swiss, where it says so
+/// once no bye can be given any more.
+bool showsByes(Event e, Player p) {
+  final s = e.sectionOf(p.id);
+  return !p.withdrawn &&
+      (openRounds(e, p).isNotEmpty || (s != null && _pairsByRound(s)));
+}
+
 /// Opens a row's context menu from the keyboard (Menu key or Shift+F10),
 /// anchored under the row, so the menu is not mouse-only.
 class ContextMenuKeys extends StatelessWidget {
@@ -299,8 +369,7 @@ Future<void> showPlayerMenu(
       ? group.toList()
       : [playerId];
   final many = ids.length > 1;
-  final byes =
-      !many && onByes != null && !p.withdrawn && openRounds(e, p).isNotEmpty;
+  final byes = !many && onByes != null && showsByes(e, p);
   final destinations = [
     for (final s in e.sections)
       if (!ids.every(s.players.contains)) s,
@@ -347,7 +416,8 @@ Future<void> showPlayerMenu(
         return;
       }
       try {
-        applyStatus(c, a, ids);
+        final done = applyStatus(c, a, ids);
+        if (reinstates(a)) showUndoNotice(context, c, done.message);
       } catch (error) {
         showFailure(context, error);
       }

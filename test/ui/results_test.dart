@@ -40,10 +40,7 @@ void main() {
     expect(c.event!.players.length, before + 1);
     expect(c.event!.players.last.rating, 0);
     // The form clears for the next player.
-    expect(
-      find.text('Added New One. Enter the next player, or close.'),
-      findsOneWidget,
-    );
+    expect(find.text('Added New One'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('player-tools')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paste'));

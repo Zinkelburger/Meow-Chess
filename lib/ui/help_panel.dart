@@ -84,7 +84,7 @@ const helpArticles = [
       ),
       (
         'Requested byes and withdrawals',
-        'Right-click a player and choose Byes…, or open the player. Under Byes, choose the round in the ½ pt, 0 pt or 1 pt row; choose it again to clear. A player leaving after a later round can take zero-point byes for the rounds they will miss. Withdraw, at the top of the player’s card, takes effect from the next unpaired round; Reinstate brings them back.',
+        'Right-click a player and choose Byes…, or open the player. Under Byes, choose the round in the ½ pt, 0 pt or 1 pt row; choose it again to clear. A player leaving after a later round can take zero-point byes for the rounds they will miss. Withdraw, at the top of the player’s card, takes effect from the next unpaired round; Reinstate brings them back. In a Swiss, while the round just paired has not started, the card also offers to unpair it and give the bye, or to unpair it and reinstate the player; create pairings again afterwards.',
       ),
     ],
   ),

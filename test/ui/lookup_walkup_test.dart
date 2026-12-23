@@ -83,12 +83,7 @@ void main() {
     final kid = c.event!.players.last;
     expect(kid.name, 'Late Kid');
     expect(c.event!.sectionOf(kid.id)?.id, q2.id);
-    expect(
-      find.text(
-        'Added Late Kid to ${q2.name}. Enter the next player, or close.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Added Late Kid to ${q2.name}'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

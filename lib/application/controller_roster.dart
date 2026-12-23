@@ -285,25 +285,7 @@ mixin _RosterCommands on _CommandContext {
       _setMissedRoundBye(s, playerId, round, points);
       return;
     }
-    final player = e.player(playerId);
-    final byes = {...player.byes};
-    final declared = {...player.irrevocableByes};
-    if (irrevocable == true) declared.add(round);
-    if (irrevocable == false) declared.remove(round);
-    if (points == null) {
-      byes.remove(round);
-    } else {
-      if (points == 1 && s != null) {
-        final problem = s.byeRules.halfByeProblem(
-          player,
-          round,
-          declared: declared.contains(round),
-        );
-        if (problem != null) throw TournamentException(problem);
-      }
-      byes[round] = points;
-    }
-    savePlayer(player.copy(byes: byes, irrevocableByes: declared));
+    savePlayer(_withBye(s, e.player(playerId), round, points, irrevocable));
   }
 
   /// The bye of a player who sat out posted [round] of [s] (a late entrant,
@@ -489,4 +471,33 @@ mixin _RosterCommands on _CommandContext {
       ),
     );
   }
+}
+
+/// [player] of [s] with the bye for the unpaired [round] set as
+/// [_RosterCommands._setBye] says; throws when the section's rules refuse it.
+Player _withBye(
+  Section? s,
+  Player player,
+  int round,
+  int? points,
+  bool? irrevocable,
+) {
+  final byes = {...player.byes};
+  final declared = {...player.irrevocableByes};
+  if (irrevocable == true) declared.add(round);
+  if (irrevocable == false) declared.remove(round);
+  if (points == null) {
+    byes.remove(round);
+  } else {
+    if (points == 1 && s != null) {
+      final problem = s.byeRules.halfByeProblem(
+        player,
+        round,
+        declared: declared.contains(round),
+      );
+      if (problem != null) throw TournamentException(problem);
+    }
+    byes[round] = points;
+  }
+  return player.copy(byes: byes, irrevocableByes: declared);
 }

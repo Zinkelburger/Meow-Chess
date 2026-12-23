@@ -269,12 +269,20 @@ void main() {
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(text: '12345678'),
     );
-    // The inline identity tools remain reachable by keyboard before Rating.
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Find by name.
+    // Straight to Rating, so digits typed next are never lost; the inline
+    // identity tools come after it and lead back to it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Check ID.
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab); // Rating.
+    expectFocused('panel-rating');
+    for (final tool in ['Find by name', 'Check ID']) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(Focus.of(tester.element(find.text(tool))).hasFocus, isTrue);
+    }
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
     expectFocused('panel-rating');
     tester.testTextInput.updateEditingValue(

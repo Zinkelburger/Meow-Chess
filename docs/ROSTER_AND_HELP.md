@@ -70,7 +70,10 @@ on the entered rating, and confirms the count with Undo. Players with no
 supplement on file show a dash. A website update refreshes the entered rating
 on file without replacing a supplement in use; a typed rating becomes the
 entered rating and keeps the supplement on file unless the ID changed. Once a
-section is paired its players cannot switch and the column is hidden.
+section is paired its players cannot switch and the column is hidden. In a
+Swiss that is not FIDE rated, a player with no game in any posted round, such as
+a late entry, can still have the rating corrected on their card; pairing
+numbers stay as round 1 fixed them.
 
 **Players → Refresh from USCF** fetches each member profile along with the rating
 supplement, so membership expiry is saved for everyone found, unrated players included.
@@ -91,8 +94,11 @@ checklist name expired memberships and those nobody has checked; neither stops
 a round or a report.
 
 An imported **Byes** column that plainly names rounds (`R3`, `3, 5`) gives
-half-point byes in them. Anything else, a lone `3` included, is kept as a note
-that starts "Byes:" for the director to read.
+half-point byes in them. Anything else is kept as a note that starts "Byes:"
+for the director to read. A lone `3` is such a note, since it may mean three
+byes, unless the column is headed **Bye round** or **Bye rounds**: then it is
+round 3. Until the notes are dealt with, "4 registration notes not reviewed"
+stands beside **Create pairings**; it never holds the pairings back.
 
 USCF refreshes and single-player rating lookups automatically save membership
 observations separately from pairing ratings, whether or not rating changes are
