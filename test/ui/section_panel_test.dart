@@ -209,6 +209,7 @@ void main() {
     expect(find.byType(FilledButton), findsNothing);
     expect(find.text('Each change saves at once.'), findsOneWidget);
     expect(find.text('Prizes · ${q1.name}'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('add-prize')));
     await tester.tap(find.byKey(const ValueKey('add-prize')));
     await tester.pumpAndSettle();
     final id = c.event!.sections.first.prizes.list.single.id;
