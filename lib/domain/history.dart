@@ -192,6 +192,10 @@ String _list(Iterable<String> names) {
 
 String _format(Format f) => f.label;
 
+/// A section in a sentence: "the Open", but "U2000".
+String _placeName(Section s) =>
+    s.name.toLowerCase() == 'open' ? 'the ${s.name}' : s.name;
+
 /// Knockout bracket changes: the seeding set, and the director's decisions
 /// on drawn matches ("X advances over Y: reason").
 List<String> _bracketChanges(
@@ -556,6 +560,9 @@ List<String> describeChanges(
       'Removed ${removed.length == 1 ? '' : '${removed.length} players: '}${_list(removed.map((p) => p.name))}',
     );
   }
+  // What the director did to the sections is said here, before what followed
+  // from it: byes and pairings that went, and boards that shifted.
+  final lead = out.length, done = <String>[], boards = <String>[];
   for (final p in after.players) {
     final o = oldPlayers[p.id];
     if (o == null) continue;
@@ -647,6 +654,7 @@ List<String> describeChanges(
 
   final oldSections = {for (final s in before.sections) s.id: s};
   final newIds = after.sections.map((s) => s.id).toSet();
+  final combined = <(String, String)>{};
   // A section that is gone, or left with only its games.
   for (final s in before.sections.where(
     (s) =>
@@ -666,19 +674,50 @@ List<String> describeChanges(
               )
               .firstOrNull;
     if (into != null) {
-      out.add('Combined ${s.name} into ${into.name}');
+      done.add('Combined ${s.name} into ${into.name}');
+      combined.add((s.id, into.id));
     } else if (!newIds.contains(s.id)) {
       out.add('Removed section ${s.name}');
     }
   }
   for (final s in after.sections) {
-    final o = oldSections[s.id];
-    if (o == null) {
-      out.add(
-        'Created section ${s.name} (${counted(s.players.length, 'player')})',
-      );
-      continue;
+    if (oldSections.containsKey(s.id)) continue;
+    done.add(
+      'Created section ${s.name}'
+      '${s.players.isEmpty ? '' : ' with ${counted(s.players.length, 'player')}'}',
+    );
+  }
+  // Who changed section, said once as a move and not as players lost here
+  // and found there.
+  final wasIn = {
+    for (final s in before.sections)
+      for (final id in s.players) id: s,
+  };
+  final nowIn = {for (final s in after.sections) ...s.players};
+  final moved = <String>{};
+  for (final s in after.sections) {
+    final from = <String, List<String>>{};
+    for (final id in s.players) {
+      final o = wasIn[id];
+      if (o == null || o.id == s.id || combined.contains((o.id, s.id))) {
+        continue;
+      }
+      (from[_placeName(o)] ??= []).add(name(id));
+      moved.add(id);
     }
+    for (final MapEntry(key: old, value: names) in from.entries) {
+      done.add(
+        names.length == 1
+            ? 'Moved ${names.single} from $old to ${_placeName(s)}'
+            : 'Moved ${names.length} players from $old to ${_placeName(s)}: '
+                  '${_list(names)}',
+      );
+    }
+  }
+  out.insertAll(lead, done);
+  for (final s in after.sections) {
+    final o = oldSections[s.id];
+    if (o == null) continue;
     final label = s.name;
     final settings = [
       if (o.name != s.name) 'renamed from ${o.name}',
@@ -690,8 +729,6 @@ List<String> describeChanges(
         'number of rounds not set'
       else if (o.plannedRounds != s.plannedRounds && s.format != Format.ladder)
         'rounds ${value(o.plannedRounds, s.plannedRounds)}',
-      if (o.boardStart != s.boardStart)
-        'first board ${value(o.boardStart, s.boardStart)}',
       if (o.ratingCeiling != s.ratingCeiling)
         'rating ceiling ${value(o.ratingCeiling, s.ratingCeiling)}',
       if (o.ratingFloor != s.ratingFloor)
@@ -766,10 +803,17 @@ List<String> describeChanges(
         'other settings changed',
     ];
     if (settings.isNotEmpty) out.add('$label: ${settings.join(', ')}');
+    if (o.boardStart != s.boardStart) {
+      boards.add('$label: first board ${value(o.boardStart, s.boardStart)}');
+    }
     final joined = s.players.where((id) => !o.players.contains(id));
     final left = o.players.where((id) => !s.players.contains(id));
-    if (joined.isNotEmpty) out.add('$label: added ${_list(joined.map(name))}');
-    if (left.isNotEmpty) out.add('$label: removed ${_list(left.map(name))}');
+    final entered = joined.where((id) => !moved.contains(id));
+    final gone = left.where((id) => !nowIn.contains(id));
+    if (entered.isNotEmpty) {
+      out.add('$label: added ${_list(entered.map(name))}');
+    }
+    if (gone.isNotEmpty) out.add('$label: removed ${_list(gone.map(name))}');
     // Round 1 numbers the section by rating as it is posted; taking it back
     // undoes that, and neither is a change of its own.
     final numbering = o.rounds.isEmpty != s.rounds.isEmpty;
@@ -932,6 +976,7 @@ List<String> describeChanges(
           after.sections.map((s) => s.id).join('|')) {
     out.add('Section order changed');
   }
+  out.addAll(boards);
   // Values that normally follow a change listed above, such as a round's
   // explanations, still say something when they are all that differs. Where
   // backups go is not part of the tournament, and no history move changes it.
