@@ -251,6 +251,11 @@ int unplayedRounds(Section section) {
   return n;
 }
 
+/// Whether nothing has been played in [section]: no round is paired, or
+/// only rounds nobody has started ([unplayedRounds]).
+bool notStarted(Section section) =>
+    unplayedRounds(section) == section.rounds.length;
+
 /// Why [section] has too few players to pair as it is set up, in the
 /// director's words, or null when it has enough: a single player; a Swiss
 /// with more rounds than its players can play without two of them meeting

@@ -3,13 +3,15 @@ import 'package:flutter/material.dart';
 import '../application/failures.dart';
 import '../application/tournament_controller.dart';
 import '../domain/model.dart';
-import '../domain/pairing.dart' show planQuads;
+import '../domain/pairing.dart' show notStarted, planQuads;
 import '../domain/section_rules.dart' show roundRobinRounds;
 import 'drafts.dart';
+import 'player_actions.dart' show unpairedNote;
 import 'player_format.dart';
 import 'section_panel.dart';
 import 'side_panel.dart';
 import 'theme.dart';
+import 'workspace_status.dart' show showUndoNotice;
 
 /// Who a new section takes from the roster.
 enum NewSectionPool { ticked, unassigned, everyone, none }
@@ -18,7 +20,9 @@ typedef _Group = ({String name, Format format, List<Player> players});
 
 /// The roster sorted by who can go in a new section, read in one pass.
 class _Pools {
-  _Pools(Event e, Set<String> tickedIds) {
+  /// With [unpair], ticked players may leave a section whose pairings nobody
+  /// has started.
+  _Pools(Event e, Set<String> tickedIds, {required bool unpair}) {
     for (final s in e.sections) {
       for (final id in s.players) {
         sectionOf[id] = s;
@@ -29,7 +33,12 @@ class _Pools {
       if (p.withdrawn) {
         if (chosen) withdrawnTicked++;
       } else if (from != null && from.rounds.isNotEmpty) {
-        if (chosen) pairedTicked++;
+        if (chosen && unpair && notStarted(from)) {
+          ticked.add(p);
+          unpairs.add(from.name);
+        } else if (chosen) {
+          startedTicked++;
+        }
       } else {
         everyone.add(p);
         if (from == null) unassigned.add(p);
@@ -41,8 +50,12 @@ class _Pools {
   final sectionOf = <String, Section>{};
   final ticked = <Player>[], unassigned = <Player>[], everyone = <Player>[];
 
-  /// Ticked players who cannot move: withdrawn, or in a paired section.
-  int withdrawnTicked = 0, pairedTicked = 0;
+  /// Ticked players who cannot move: withdrawn, or in a section that has
+  /// started.
+  int withdrawnTicked = 0, startedTicked = 0;
+
+  /// Sections whose pairings go when the ticked players leave.
+  final unpairs = <String>{};
 
   List<Player> of(NewSectionPool? pool) => switch (pool) {
     NewSectionPool.ticked => ticked,
@@ -79,6 +92,10 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
   late final FormDraft draft;
   final problems = <String, String>{};
   NewSectionPool? pool;
+
+  /// Who goes in as the panel opened: listed first, so the choice made is in
+  /// view, and staying there whatever is chosen after.
+  late final NewSectionPool? first;
   String? error;
   TournamentController get c => widget.controller;
 
@@ -99,16 +116,31 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
         }
       }
     }
-    // Ticked players are the obvious intent; otherwise whoever is left
-    // out; otherwise an empty section.
-    pool = widget.ticked.isNotEmpty
-        ? NewSectionPool.ticked
-        : pools.unassigned.isNotEmpty
-        ? NewSectionPool.unassigned
-        : needsPlayers
-        ? null
-        : NewSectionPool.none;
+    first = pool = usualPool;
   }
+
+  /// Whether the director chose who goes in; until then it follows the
+  /// format.
+  bool picked = false;
+
+  /// Who most likely goes in: ticked players are the obvious intent;
+  /// otherwise whoever is left out, or everyone when those are too few for a
+  /// quad; otherwise an empty section.
+  NewSectionPool? get usualPool {
+    if (widget.ticked.isNotEmpty) return NewSectionPool.ticked;
+    final loose = pools.unassigned.length, all = pools.everyone.length;
+    if (needsPlayers && all > loose) {
+      final enough = format == Format.quad && !holland ? 4 : 1;
+      if (loose < enough && all >= enough) return NewSectionPool.everyone;
+    }
+    if (loose > 0) return NewSectionPool.unassigned;
+    return needsPlayers ? null : NewSectionPool.none;
+  }
+
+  void pick(NewSectionPool value) => setState(() {
+    pool = value;
+    picked = true;
+  });
 
   /// Quads and Holland prelims are made from players, never empty.
   bool get needsPlayers => format == Format.quad || holland;
@@ -119,12 +151,10 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
     // Ticking the first row while the panel is open means "these players".
     if (old.ticked.isEmpty && widget.ticked.isNotEmpty) {
       pool = NewSectionPool.ticked;
+      picked = false;
     } else if (widget.ticked.isEmpty && pool == NewSectionPool.ticked) {
-      pool = pools.unassigned.isNotEmpty
-          ? NewSectionPool.unassigned
-          : needsPlayers
-          ? null
-          : NewSectionPool.none;
+      pool = usualPool;
+      picked = false;
     }
   }
 
@@ -161,7 +191,8 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
 
   Event get e => c.event!;
 
-  _Pools get pools => _Pools(e, widget.ticked);
+  // Holland prelims are made before anything is paired.
+  _Pools get pools => _Pools(e, widget.ticked, unpair: !holland);
 
   /// The groups this would create: name, format and players in order.
   /// Sections in [emptied] give up their names.
@@ -198,15 +229,34 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
     );
   }
 
+  /// [choices] with the one the panel opened on at the top.
+  List<Widget> chosenFirst(Map<NewSectionPool, Widget> choices) => [
+    ?choices[first],
+    for (final MapEntry(:key, :value) in choices.entries)
+      if (key != first) value,
+  ];
+
   void changed() => setState(() {
     error = null;
     problems.clear();
   });
 
+  /// Enter in a field: with the rounds still to type, on to them. Create is
+  /// what checks the form.
+  void submit() {
+    if (hasRoundsField(format) &&
+        !holland &&
+        text['rounds']!.text.trim().isEmpty) {
+      return revealSectionField(c, 'new-section-', 'rounds');
+    }
+    create();
+  }
+
   void create() {
+    final pools = this.pools, before = e;
     final ids = [for (final p in pools.of(pool)) p.id];
     try {
-      if (pool == null) {
+      if (pool == null || nobodyTicked(pools)) {
         throw const TournamentException('Choose who goes in the section.');
       }
       final v = draft.values;
@@ -248,6 +298,8 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
         sideGames: n.format != Format.quad && n.sideGames,
         boardStart: n.board,
         timeControl: n.timeControl,
+        // Only what the choice of players says goes with it.
+        unpair: pool == NewSectionPool.ticked,
         // Everything beyond what createSections takes: the announced rules
         // and the format's own fields. A problem there makes no section.
         configure: (event, s) => applySectionValues(event, s, {
@@ -261,6 +313,9 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
         }),
       );
       draft.reset(sectionValues(null));
+      if (unpairedNote(before, e) case final note?) {
+        showUndoNotice(context, c, note);
+      }
       widget.onCreated(created);
     } on SectionFieldProblem catch (e) {
       setState(() {
@@ -278,6 +333,11 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
     }
   }
 
+  /// Players are ticked and chosen, and none of them can go in: an empty
+  /// section is not what was asked for.
+  bool nobodyTicked(_Pools pools) =>
+      pool == NewSectionPool.ticked && pools.ticked.isEmpty;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -293,18 +353,37 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
       for (final s in e.sections)
         if (emptiedIds.contains(s.id)) s.name,
     ];
-    final cannotMove = [
-      if (pools.pairedTicked > 0)
-        '${pools.pairedTicked} in paired sections stay where they are',
+    final unpairs = pools.unpairs.difference(emptied.toSet());
+    final tickedDetail = [
+      if (unpairs.isNotEmpty)
+        'Unpairs ${nameList([...unpairs])}: create pairings again after',
+      if (pools.startedTicked > 0)
+        '${pools.startedTicked} in sections that have started '
+            '${pools.startedTicked == 1 ? 'stays' : 'stay'} there',
       if (pools.withdrawnTicked > 0)
         '${pools.withdrawnTicked} withdrawn ${pools.withdrawnTicked == 1 ? 'is' : 'are'} left out',
     ].join(' · ');
+    // Why nothing can be created yet, beside the grey button.
+    final waits = pool == null
+        ? 'Choose who goes in the section'
+        : nobodyTicked(pools)
+        ? 'None of the ticked players can go in'
+        : quads && groups == null
+        ? 'Quads need at least four players'
+        : holland && (groups?.isEmpty ?? true)
+        ? 'Enter the number of prelim groups'
+        : null;
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(top: 20, bottom: 8),
       child: Text(text, style: Theme.of(context).textTheme.titleMedium),
     );
     final count = entrants.length;
-    final createLabel = holland
+    final createLabel =
+        waits == null &&
+            pool == NewSectionPool.ticked &&
+            pools.unpairs.isNotEmpty
+        ? 'Unpair and create'
+        : holland
         ? groups == null || groups.isEmpty
               ? 'Create prelims'
               : 'Create ${groups.length} ${groups.length == 1 ? 'prelim' : 'prelims'}'
@@ -312,6 +391,8 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
         ? groups == null || groups.isEmpty
               ? 'Create quads'
               : 'Create ${groups.length} ${groups.length == 1 ? 'section' : 'sections'}'
+        : nobodyTicked(pools)
+        ? 'Create section'
         : count == 0
         ? 'Create empty section'
         : 'Create with $count ${count == 1 ? 'player' : 'players'}';
@@ -328,7 +409,13 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
       onClose: widget.onClose,
       footer: [
         // Down here beside Create, so typing never pushes the form down.
-        DraftStatus(draft: draft, pending: 'Section not created yet'),
+        if (waits == null || draft.dirty)
+          DraftStatus(draft: draft, pending: waits ?? 'Section not created yet')
+        else
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(waits),
+          ),
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -344,10 +431,7 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
           children: [
             FilledButton(
               key: const ValueKey('create-section'),
-              onPressed:
-                  pool == null || (needsPlayers && (groups?.isEmpty ?? true))
-                  ? null
-                  : create,
+              onPressed: waits == null ? create : null,
               child: Text(createLabel),
             ),
             TextButton(
@@ -380,68 +464,61 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
               ),
               const SizedBox(height: 8),
               _ChoiceGroup(
-                children: [
-                  _Choice(
+                children: chosenFirst({
+                  NewSectionPool.ticked: _Choice(
                     key: const ValueKey('pool-ticked'),
                     label: 'Ticked players',
                     count: pools.ticked.length,
                     detail: widget.ticked.isEmpty
                         ? 'Tick players in the table to choose them'
-                        : cannotMove.isEmpty
+                        : tickedDetail.isEmpty
                         ? null
-                        : cannotMove,
+                        : tickedDetail,
                     selected: pool == NewSectionPool.ticked,
                     onTap: widget.ticked.isEmpty
                         ? null
-                        : () => setState(() => pool = NewSectionPool.ticked),
+                        : () => pick(NewSectionPool.ticked),
                   ),
-                  _Choice(
+                  NewSectionPool.unassigned: _Choice(
                     key: const ValueKey('pool-unassigned'),
                     label: 'Everyone not in a section',
                     count: pools.unassigned.length,
                     selected: pool == NewSectionPool.unassigned,
                     onTap: pools.unassigned.isEmpty
                         ? null
-                        : () =>
-                              setState(() => pool = NewSectionPool.unassigned),
+                        : () => pick(NewSectionPool.unassigned),
                   ),
                   if (pools.everyone.length > pools.unassigned.length)
-                    _Choice(
+                    NewSectionPool.everyone: _Choice(
                       key: const ValueKey('pool-everyone'),
                       label: 'Everyone not yet paired',
                       count: pools.everyone.length,
                       detail: 'Takes players out of their current sections',
                       selected: pool == NewSectionPool.everyone,
-                      onTap: () =>
-                          setState(() => pool = NewSectionPool.everyone),
+                      onTap: () => pick(NewSectionPool.everyone),
                     ),
                   if (!needsPlayers)
-                    _Choice(
+                    NewSectionPool.none: _Choice(
                       key: const ValueKey('pool-none'),
                       label: 'No one yet',
                       detail: 'Starts empty; add or move players later',
                       selected: pool == NewSectionPool.none,
-                      onTap: () => setState(() => pool = NewSectionPool.none),
+                      onTap: () => pick(NewSectionPool.none),
                     ),
-                ],
+                }),
               ),
             ],
           ),
           allowHolland: true,
           onChanged: () {
-            // Quads and prelims need players; fall back to the likeliest group.
-            if (needsPlayers && (pool == null || pool == NewSectionPool.none)) {
-              pool = pools.ticked.isNotEmpty
-                  ? NewSectionPool.ticked
-                  : pools.unassigned.isNotEmpty
-                  ? NewSectionPool.unassigned
-                  : pools.everyone.isNotEmpty
-                  ? NewSectionPool.everyone
-                  : null;
+            // Quads and prelims need players, so No one yet cannot stay.
+            if (!picked || needsPlayers && pool == NewSectionPool.none) {
+              pool = usualPool;
+              picked = false;
             }
             changed();
           },
-          onSubmit: create,
+          onSubmit: submit,
         ),
         heading(
           groups == null
@@ -639,7 +716,7 @@ class _ChoiceState extends State<_Choice> {
       button: true,
       label: [
         widget.label,
-        if (widget.count != null) '${widget.count} players',
+        if (widget.count case final n?) counted(n, 'player'),
         ?widget.detail,
       ].join(', '),
       onTap: widget.onTap,

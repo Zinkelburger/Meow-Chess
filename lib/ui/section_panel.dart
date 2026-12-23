@@ -753,9 +753,8 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
         child: Text(
           problem,
           key: k('$key-problem'),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.error,
-          ),
+          // As tall as the note under the rounds, whose place it takes.
+          style: TextStyle(fontSize: 12, color: theme.colorScheme.error),
         ),
       ),
     );
@@ -1086,15 +1085,19 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
           ?problemLine('rounds'),
           ?problemLine('timeControl'),
         ],
-        // Always a line here, so typing a time control moves nothing.
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            note,
-            key: k('time-control-note'),
-            style: muted.copyWith(fontSize: 12),
+        // Always a line here, so typing a time control moves nothing, and
+        // neither does a problem, which stands in its place.
+        if (!paired ||
+            widget.problems['rounds'] == null &&
+                widget.problems['timeControl'] == null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              note,
+              key: k('time-control-note'),
+              style: muted.copyWith(fontSize: 12),
+            ),
           ),
-        ),
         // Only an event of several days has a day for a section to differ
         // by; a new section starts with the event's.
         if (widget.current case final s?

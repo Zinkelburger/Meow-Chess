@@ -301,7 +301,17 @@ void revealKey(Key key) {
 
     WidgetsBinding.instance.rootElement?.visitChildren(visit);
     if (found case final target?) {
-      Scrollable.ensureVisible(target, alignment: 0.3);
+      // What is in view already stays where it is.
+      final box = target.findRenderObject();
+      final view = Scrollable.maybeOf(target)?.context.findRenderObject();
+      final top = box is RenderBox && view is RenderBox
+          ? box.localToGlobal(Offset.zero, ancestor: view).dy
+          : -1.0;
+      if (top < 0 ||
+          top + (box! as RenderBox).size.height >
+              (view! as RenderBox).size.height) {
+        Scrollable.ensureVisible(target, alignment: 0.3);
+      }
       void focus(Element e) {
         if (e.widget case EditableText(:final focusNode)) {
           focusNode.requestFocus();
@@ -313,6 +323,8 @@ void revealKey(Key key) {
       focus(target as Element);
     }
   });
+  // Nothing else may have asked for the frame this waits for.
+  WidgetsBinding.instance.scheduleFrame();
 }
 
 /// A short form in the side panel. Save applies at once and closes; a
