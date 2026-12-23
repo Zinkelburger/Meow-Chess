@@ -594,12 +594,8 @@ class _PlayersViewState extends State<PlayersView> {
   void answerNewSection() {
     if (!widget.newSectionRequested || !mounted) return;
     widget.onNewSectionShown?.call();
-    // A form hidden behind History or another tool is shown, not closed.
-    final dock = Dock.maybeOf(context);
-    final shown =
-        side == PlayersSide.newSection &&
-        (dock == null || dock.id == panelOwner);
-    showSide(shown ? restingSide : PlayersSide.newSection);
+    // Always shown, never closed: after an import it is open already.
+    showSide(PlayersSide.newSection);
   }
 
   void sectionsCreated(List<String> ids) {

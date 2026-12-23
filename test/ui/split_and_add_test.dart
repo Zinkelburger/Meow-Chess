@@ -43,6 +43,22 @@ void main() {
       tester.widget<FilledButton>(k('create-section')).enabled;
 
   group('new section', () {
+    // After an import the form is open already; pressing the button then must
+    // not put it away.
+    testWidgets('the button shows the form and never closes it', (
+      tester,
+    ) async {
+      final c = fixture(format: Format.swiss);
+      addTearDown(c.dispose);
+      await open(tester, c);
+      await press(tester, k('new-section'));
+      await tester.enterText(k('new-section-name'), 'Novice');
+      await tester.pump();
+      await press(tester, k('new-section'));
+      expect(k('new-section-panel'), findsOneWidget);
+      expect(find.text('Novice'), findsOneWidget);
+    });
+
     testWidgets('ticked players leave a paired round that has not started', (
       tester,
     ) async {

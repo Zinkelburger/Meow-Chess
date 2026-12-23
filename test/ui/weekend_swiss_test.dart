@@ -194,12 +194,12 @@ void main() {
       ),
     );
     final state = postState(c.event!, null);
-    expect(state.caution, '2 registration notes not reviewed.');
+    expect(state.caution?.text, '2 registration notes not reviewed.');
     // Said, never a reason to hold the pairings back.
     expect(state.label, isNotNull);
     c.markNoteHandled('p0');
     expect(
-      postState(c.event!, open(c)).caution,
+      postState(c.event!, open(c)).caution?.text,
       '1 registration note not reviewed.',
     );
     c.markNoteHandled('p1');
