@@ -5,7 +5,10 @@ import '../application/tournament_controller.dart';
 import '../domain/event_check.dart';
 import '../domain/model.dart';
 import '../domain/pairing_quality.dart';
+import 'awards_view.dart' show anyHandedOut;
 import 'controller_listener.dart';
+import 'panels.dart' show Dock;
+import 'saved_files.dart';
 import 'select.dart';
 import 'side_panel.dart';
 
@@ -48,12 +51,33 @@ class _CheckPanelState extends State<CheckPanel>
 
   @override
   Widget build(BuildContext context) {
-    final e = widget.controller.event!;
+    final c = widget.controller, e = c.event!;
     final colors = Theme.of(context).colorScheme;
     final muted = TextStyle(color: colors.onSurfaceVariant, fontSize: 13);
     // Undo can remove the section being checked.
     final scope = e.sections.any((s) => s.id == sectionId) ? sectionId : null;
-    final check = checkEvent(e, sectionId: scope);
+    final made = checkEvent(e, sectionId: scope);
+    // What was handed out and saved is known to the event file, not to the
+    // event, so it is checked here.
+    final done = [
+      if (anyHandedOut(c)) 'handed-out awards',
+      if ([
+        usChessFiles,
+        fideFiles,
+      ].any((report) => savedFiles(c, report) != null))
+        'saved rating files',
+    ];
+    final onExport = CheckLine(
+      'Handed-out awards and saved files still right',
+      examined: done.join(' and '),
+      skipped: done.isEmpty ? 'nothing is handed out or saved yet' : null,
+      findings: [
+        if (exportFollowUps(c, sectionId: scope) case final left
+            when left.isNotEmpty)
+          CheckFinding(CheckLevel.look, '${left.join(' ')} See Export.'),
+      ],
+    );
+    final check = EventCheck(made.scope, [...made.checks, onExport]);
     final found = check.findings;
     final quality = [
       for (final s in e.sections)
@@ -109,7 +133,13 @@ class _CheckPanelState extends State<CheckPanel>
         ),
         for (final f in found) ...[
           const Divider(height: 24),
-          _finding(context, e, f, scope),
+          _finding(
+            context,
+            e,
+            f,
+            scope,
+            toExport: onExport.findings.contains(f),
+          ),
         ],
         const Divider(height: 32),
         Text('Checked', style: Theme.of(context).textTheme.titleSmall),
@@ -184,10 +214,12 @@ class _CheckPanelState extends State<CheckPanel>
     BuildContext context,
     Event e,
     CheckFinding f,
-    String? scope,
-  ) {
+    String? scope, {
+    bool toExport = false,
+  }) {
     final colors = Theme.of(context).colorScheme;
     final open = widget.onOpen;
+    final export = toExport ? Dock.maybeOf(context)?.onExport : null;
     final where = [
       if (f.sectionId != scope)
         e.sections
@@ -218,6 +250,15 @@ class _CheckPanelState extends State<CheckPanel>
             child: TextButton(
               onPressed: () => open(f.sectionId, f.round, scope),
               child: Text('Show $where'),
+            ),
+          ),
+        if (export != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('check-to-export'),
+              onPressed: export,
+              child: const Text('Go to Export'),
             ),
           ),
       ],

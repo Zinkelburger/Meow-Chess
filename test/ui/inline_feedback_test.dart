@@ -95,7 +95,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Includes the current event revision.'),
+      find.textContaining('They match the event as it is now.'),
       findsOneWidget,
     );
     expect(find.textContaining('/tmp/Club reports/october'), findsOneWidget);
@@ -106,7 +106,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('Includes the current event revision.'),
+      find.textContaining('They match the event as it is now.'),
       findsNothing,
     );
     expect(find.byType(SnackBar), findsNothing);

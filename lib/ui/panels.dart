@@ -55,6 +55,14 @@ class DockController extends ChangeNotifier {
   final TournamentController? tournament;
   FocusNode? _returnFocus;
 
+  /// Goes to Export, for a panel that says something there needs doing.
+  /// Null outside a workspace.
+  VoidCallback? onExport;
+
+  /// Redraws a panel whose words depend on what was just ticked or saved on
+  /// Export, which are no change to the event.
+  void refresh() => notifyListeners();
+
   /// The direct print in flight or just sent, or null: one at a time, shown
   /// in the workspace's status line.
   final printStatus = ValueNotifier<PrintStatus?>(null);
@@ -1030,6 +1038,21 @@ class _PrintPanelState extends State<PrintPanel> {
   /// Set when the last print went out on other paper than the preview.
   String? paperNote;
   int? get currentRevision => widget.controller?.event?.revision;
+
+  /// The event as it is now, for a sheet of [kind]. Standings and prizes
+  /// count a quad's rounds decided by withdrawals, which are never posted.
+  Event current(ReportKind kind) {
+    final c = widget.controller;
+    if (c?.event == null) return snapshot;
+    return switch (kind) {
+      ReportKind.standings ||
+      ReportKind.crosstable ||
+      ReportKind.wallChart ||
+      ReportKind.prizes => c!.pairingEvent,
+      _ => c!.event!,
+    };
+  }
+
   bool get stale => preview.isStale(currentRevision);
 
   // A preview replaced before it was shown is never listened to; its error
@@ -1259,7 +1282,7 @@ class _PrintPanelState extends State<PrintPanel> {
   }
 
   void refresh() => setState(() {
-    preview = createPreview(widget.controller?.event ?? snapshot);
+    preview = createPreview(current(widget.kind));
   });
 
   /// Standings as a spreadsheet or the plain-text crosstable, from the same
@@ -1420,11 +1443,16 @@ class _PrintPanelState extends State<PrintPanel> {
       if ((pairingSheet || slips) && hasFixedSchedule(s) && !s.sideGames) {
         return 'All rounds';
       }
-      final number =
+      var number =
           widget.roundNumbers?[s.id] ??
           widget.roundNumber ??
           s.rounds.lastOrNull?.number ??
           0;
+      if (ranking && hasFixedQuadSchedule(s)) {
+        // A quad's coming rounds are listed before anyone plays them.
+        final begun = s.rounds.where((r) => r.complete || r.hasPlay);
+        number = math.min(number, begun.lastOrNull?.number ?? 0);
+      }
       return number == 0 ? 'Before round 1' : 'Round $number';
     }
 
@@ -1725,7 +1753,7 @@ class _PrintPanelState extends State<PrintPanel> {
             if (kind == widget.kind) return;
             showPrint(
               context,
-              widget.controller?.event ?? snapshot,
+              current(kind),
               sectionId: widget.sectionId,
               // The rankings say which round they are after themselves.
               roundNumber:

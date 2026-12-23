@@ -5,8 +5,10 @@ import '../application/failures.dart';
 import '../application/tournament_controller.dart';
 import '../domain/model.dart';
 import '../domain/result_correction.dart';
+import 'membership_style.dart' show attentionColor;
 import 'panels.dart';
 import 'result_keys.dart';
+import 'saved_files.dart';
 import 'side_panel.dart';
 import 'theme.dart';
 
@@ -699,6 +701,24 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
                 'Round ${s.reopened} onward is unpaired. Pair it again with Create pairings.',
                 style: muted,
               ),
+            ],
+            if (exportFollowUps(c) case final left when left.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _Notice(
+                key: const ValueKey('correction-export'),
+                icon: Icons.error_outline,
+                text: left.join(' '),
+                color: attentionColor(colors),
+              ),
+              if (Dock.maybeOf(context)?.onExport case final open?)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    key: const ValueKey('correction-to-export'),
+                    onPressed: open,
+                    child: const Text('Go to Export'),
+                  ),
+                ),
             ],
             const SizedBox(height: 8),
             Text(
