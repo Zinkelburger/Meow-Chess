@@ -80,7 +80,7 @@ void main() {
               saving: saving,
               saved: saved,
               backup: 'Download a copy',
-              summary: '8 players',
+              path: '/events/club.meow',
               onBackups: () {},
               workspaceStateFailed: false,
               onRetryWorkspaceState: () {},

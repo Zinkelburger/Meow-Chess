@@ -275,7 +275,7 @@ While an event is open the app looks, before every save, every ten seconds and
 when its window is returned to, whether the file is still the one at that name
 (device and inode on Linux and macOS; Windows does not let an open file be
 moved). If it was moved, renamed, deleted or replaced, or its drive has gone,
-the status bar stops saying "Event saved", a banner says what happened, and
+the status bar says "Not saved" and what happened, and
 **Save a copy…** writes the event elsewhere and carries on there. When the
 original can no longer be read the copy holds the event as last saved, without
 its earlier history, and says so.

@@ -50,6 +50,18 @@ From a review in which mock directors ran whole events and tried to break them.
     out of the rating report.
   - Boards stay numbered from 1 when a section grows, and Swiss pairing
     numbers follow rating until round 1 is posted.
+  - **Combine sections** is one step with its button always in view, and one
+    **Undo** takes back both the merge and the new pairings. It says at once
+    what stands in the way and which prizes are not carried over. The caution
+    about a small section opens it with that section ticked.
+  - After sections are combined between rounds, the crosstable and wall chart
+    show everyone's earlier games, and the emptied section leaves the tabs.
+  - **New section** can take ticked players out of a round that is paired but
+    not started.
+  - Adding someone who is already in the event says so, and in which section.
+    Deleting a section says how many players it leaves in none.
+  - Moving ticked players names those rated too low for the section. A reason is
+    asked for only after rounds have been played.
   - Walk-ups in no section, over the rating limit or fifth in a quad are
     pointed out. An imported Byes column that names rounds ("R3" or "3, 5")
     gives half-point byes, and the import says who has them.
@@ -77,7 +89,8 @@ From a review in which mock directors ran whole events and tried to break them.
 - **Nothing typed is lost.** Leaving **Event details**, **Set up**, the report
   details or a team by Esc or any other way saves what was typed, with
   **Undo**. A field that is wrong keeps the panel open and is brought into
-  view.
+  view. Closing the window or opening another event does the same, and a player
+  card and a half-typed ruling are kept too.
 
 - **The event file.**
   - Files saved by this version are refused by 1.6 and earlier with a message
@@ -89,6 +102,11 @@ From a review in which mock directors ran whole events and tried to break them.
     sound but doesn't match its own history opens and says where to look.
   - A file written over by another program while open, as by a sync client, is
     noticed: nothing more is saved into it and the event is kept in a copy.
+  - A failed backup or a file that has moved is said in the status bar, with
+    what to do about it, so nothing on the page moves. A backup still owed when
+    an event closes is made when it opens again. A duplicated event is backed up
+    where its original is.
+  - A ladder no longer stops at its planned rounds.
   - A recovery file left by another copy of the event is set aside instead of
     being mixed into it.
   - Results are copied to the backup folder about once a minute as they are
@@ -157,6 +175,16 @@ From a review in which mock directors ran whole events and tried to break them.
 - **Export and printing.**
   - The rating report waits for every quad's games, and **Check event** names
     quads that are behind.
+  - Each winner has a line and a **Handed out** tick of their own. If a
+    correction changes who won or how much, the tick comes off and the section
+    says what was handed out until it is settled.
+  - A cut prize fund reads "paying 8/12" instead of a rounded percentage.
+  - Expired or unchecked memberships are listed under **Before you upload**,
+    each with a link to the expiration date. City, state and ZIP are entered in
+    **Event details** only.
+  - **Check event** names players without a US Chess ID.
+  - **Pair a side game** is in the menu of All sections before there is a
+    side-games section.
   - The awards sheet prints only sections with prizes, and Awards says why games
     against someone who left early do not count.
   - A deleted section's SwissSys files leave the event folder.

@@ -1327,8 +1327,7 @@ class WorkspaceState extends State<Workspace> {
           ? 'Backups on'
           : 'Backup $backedUp',
       notice: NoticeSlot(controller: c, onUndo: undo),
-      summary:
-          '${e.players.length} ${e.players.length == 1 ? 'player' : 'players'} · ${e.sections.length} ${e.sections.length == 1 ? 'section' : 'sections'} · ${widget.path}',
+      path: widget.path,
       onBackups: showBackups,
       workspaceStateFailed: stateFailed.value,
       onRetryWorkspaceState: c.workspaceState.retry,

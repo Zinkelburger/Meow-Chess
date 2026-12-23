@@ -324,7 +324,7 @@ class WorkspaceStatusBar extends StatelessWidget {
   const WorkspaceStatusBar({
     required this.savedAt,
     required this.backup,
-    required this.summary,
+    required this.path,
     required this.onBackups,
     required this.workspaceStateFailed,
     required this.onRetryWorkspaceState,
@@ -369,12 +369,12 @@ class WorkspaceStatusBar extends StatelessWidget {
   /// The backup button's label.
   final String backup;
 
-  /// Players, sections and the file's path.
-  final String summary;
+  /// Where the event file is.
+  final String path;
   final VoidCallback onBackups;
 
   /// Says what just changed, at the right: [NoticeSlot]. It takes its room
-  /// from [summary], never from what is safe or from a button.
+  /// from [path], never from what is safe or from a button.
   final Widget notice;
 
   /// Whether a draft or workspace setting could not be written.
@@ -428,7 +428,7 @@ class WorkspaceStatusBar extends StatelessWidget {
 
   static const _unsaved = 'Draft or workspace state not saved';
 
-  /// The room a notice leaves: for everything but [summary].
+  /// The room a notice leaves: for everything but [path].
   double _kept(BuildContext context, TextStyle style) {
     double words(String text) => textWidth(context, text, style);
     double button(String text) =>
@@ -526,8 +526,8 @@ class WorkspaceStatusBar extends StatelessWidget {
     ),
   );
 
-  /// What is safe, then what is not, then what just happened, then the event
-  /// in brief. A warning's words get the [room] the rest leaves.
+  /// What is safe, then what is not, then what just happened, then where the
+  /// file is. A warning's words get the [room] the rest leaves.
   Widget _facts(
     BuildContext context,
     ColorScheme colors,
@@ -594,7 +594,7 @@ class WorkspaceStatusBar extends StatelessWidget {
           child: Text(backup),
         ),
         // What comes and goes sits after Event saved and Backup, so
-        // they never shift sideways; only the summary at the end moves.
+        // they never shift sideways; only the path at the end moves.
         if (warning case final w?) ...[
           ExcludeSemantics(child: Text(_between, style: style)),
           _warning(
@@ -662,7 +662,7 @@ class WorkspaceStatusBar extends StatelessWidget {
           ),
         ],
         ExcludeSemantics(child: Text(_between, style: style)),
-        Text(summary, overflow: TextOverflow.ellipsis, style: style),
+        Text(path, overflow: TextOverflow.ellipsis, style: style),
       ],
     ),
   );

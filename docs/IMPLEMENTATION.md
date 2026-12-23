@@ -71,7 +71,7 @@ Under 500; trophies for 1st and 2nd, a medal for 3rd).
   flagged in the import preview, URL refresh, Players table, player card, Move
   and Add player, and counted beside Create pairings before round 1 without
   blocking it. The player card allows one in with a recorded reason (K03).
-- **Awards.** Reports opens with Awards once play starts: each section's prizes
+- **Awards.** Export lists the awards once play starts: each section's prizes
   in announced order, the winner, the award (free text: Trophy, Medal, …), the
   score, the tie-break that decided a tie (or "decide by lot"), provisional
   status while results are missing, and a per-award Handed out tick kept in the
