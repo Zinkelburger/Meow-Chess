@@ -7,6 +7,7 @@ import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/ui/fide_mode.dart';
 import 'package:meow_chess/ui/new_section_panel.dart';
+import 'package:meow_chess/ui/prize_panel.dart';
 import 'package:meow_chess/ui/section_panel.dart';
 import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/ui/workspace.dart';
@@ -206,7 +207,13 @@ void main() {
     // Nothing here offers to save or to throw away.
     expect(find.text('Save'), findsNothing);
     expect(find.text('Discard draft'), findsNothing);
-    expect(find.byType(FilledButton), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(PrizeTablePanel),
+        matching: find.byType(FilledButton),
+      ),
+      findsNothing,
+    );
     expect(find.text('Each change saves at once.'), findsOneWidget);
     expect(find.text('Prizes · ${q1.name}'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('add-prize')));

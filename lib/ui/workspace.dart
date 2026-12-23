@@ -556,6 +556,15 @@ class WorkspaceState extends State<Workspace> {
     }
   }
 
+  /// Goes to the boards of section [id] (null for all) the next round waits
+  /// for, on Pairings.
+  void showMissing(String? id) {
+    void show() => resultsKeys[id ?? 'all']?.currentState?.showMissing();
+    if (view == TaskView.results) return show();
+    if (!go(TaskView.results)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => show());
+  }
+
   /// Notes on the pairings just created, kept until the TD dismisses them.
   List<String> postNotes = const [];
 
@@ -902,7 +911,14 @@ class WorkspaceState extends State<Workspace> {
                               onEditQuadPairings: editQuadPairings,
                               onSetUp: setUp,
                               onPairSideGame: pairSideGame,
-                              action: view != TaskView.results
+                              tabsFirst: view == TaskView.players,
+                              action:
+                                  view == TaskView.players &&
+                                      !firstRoundReady(
+                                        e,
+                                        c.pairingEvent,
+                                        section,
+                                      )
                                   ? null
                                   : PairingControl(
                                       event: e,
@@ -914,9 +930,7 @@ class WorkspaceState extends State<Workspace> {
                                       onFinish: finish,
                                       onSetUp: setUp,
                                       onShowMissing: () =>
-                                          resultsKeys[section?.id ?? 'all']
-                                              ?.currentState
-                                              ?.showMissing(),
+                                          showMissing(section?.id),
                                       onCombine: combine,
                                     ),
                             ),

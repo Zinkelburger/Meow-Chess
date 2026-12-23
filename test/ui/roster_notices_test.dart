@@ -224,8 +224,13 @@ void main() {
     expect(find.text('US Chess expires'), findsOneWidget);
     expect(find.text('Refresh from US Chess'), findsOneWidget);
     expect(find.textContaining('USCF'), findsNothing);
-    expect(find.byTooltip('Print player list'), findsNothing);
-    expect(find.text('Print player list'), findsOneWidget);
+    expect(find.text('Print player list'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('player-tools')));
+    await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(MenuItemButton, 'Print player list'),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 }

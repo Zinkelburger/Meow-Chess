@@ -140,7 +140,7 @@ void main() {
         buttons: kSecondaryMouseButton,
       );
       await tester.pump();
-      expect(find.text('Print player list'), findsNWidgets(2));
+      expect(find.text('Print player list'), findsOneWidget);
       expect(find.text('Move player…'), findsNothing);
       expect(find.text('Withdraw / reinstate player…'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);

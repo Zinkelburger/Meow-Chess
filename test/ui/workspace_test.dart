@@ -353,7 +353,13 @@ void main() {
     await mount(tester, c);
     // Sections come from the one New section action beside the tabs.
     expect(find.text('Create sections…'), findsNothing);
-    expect(find.byKey(const ValueKey('print-standings')), findsNothing);
+    // There is no section to print yet.
+    await tester.tap(find.byKey(const ValueKey('player-tools')));
+    await tester.pumpAndSettle();
+    expect(find.text('Import file…'), findsOneWidget);
+    expect(find.text('Print player list'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('player-tools')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('new-section')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quads'));

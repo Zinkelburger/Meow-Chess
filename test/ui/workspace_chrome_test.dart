@@ -344,6 +344,180 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  group('Create pairings on Players', () {
+    testWidgets('comes when round 1 can be paired and moves nothing', (
+      tester,
+    ) async {
+      final c = swiss(['Open', 'U1800', 'U1500']);
+      addTearDown(c.dispose);
+      await mountWorkspace(tester, c, size: const Size(1366, 768));
+      Map<String, Rect> places() => {
+        for (final key in [
+          'section-tabs',
+          'section-chip-all',
+          for (var n = 0; n < 3; n++) 'section-chip-s$n',
+          'set-up-sections',
+          'new-section',
+          'player-search',
+          'player-column-header',
+        ])
+          key: at(tester, key),
+      };
+      final before = places();
+      final button = at(tester, 'pair-next-round');
+      expect(button.right, at(tester, 'set-up-sections').left - 12);
+      expect(button.left, greaterThan(at(tester, 'section-chip-s2').right));
+      // A section without its rounds cannot be paired, and nothing is said
+      // of it here: Set up is beside it.
+      final ready = c.event!;
+      c.change(
+        'Rounds not set',
+        ready.copy(
+          sections: [for (final s in ready.sections) s.copy(roundsUnset: true)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(k('pair-next-round'), findsNothing);
+      expect(places(), before);
+      c.undo();
+      await tester.pumpAndSettle();
+      expect(at(tester, 'pair-next-round'), button);
+      expect(places(), before);
+      // The form's own button is the one blue button of its panel.
+      await tester.tap(k('new-section'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: k('new-section-panel'),
+          matching: find.byType(FilledButton),
+        ),
+        findsOneWidget,
+      );
+      expect(places(), before);
+      // Paired, the next round is Pairings' business.
+      c.post((await tester.runAsync(() => c.propose()))!);
+      await tester.pumpAndSettle();
+      expect(k('pair-next-round'), findsNothing);
+      expect(places(), before);
+      for (final g in c.event!.games.toList()) {
+        c.recordResult(g.id, Outcome.draw);
+      }
+      await tester.pumpAndSettle();
+      expect(k('pair-next-round'), findsNothing);
+      expect(places(), before);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('pairs the section shown and goes to Pairings', (tester) async {
+      final c = swiss(['Open', 'U1800']);
+      addTearDown(c.dispose);
+      await mountWorkspace(tester, c, size: const Size(1366, 768));
+      await pickTab(tester, 's1');
+      await tester.tap(k('pair-next-round'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pumpAndSettle();
+      final [open, under] = c.event!.sections;
+      expect((open.rounds.length, under.rounds.length), (0, 1));
+      expect(k('game-${under.rounds.single.games.first.id}'), findsOneWidget);
+      expect(k('player-tools'), findsNothing);
+      // Back on Players the other section is still to be paired, and what
+      // the first waits for leads to its boards.
+      await page(tester, 'page-players');
+      expect(k('pair-next-round'), findsNothing);
+      await pickTab(tester, 'all');
+      expect(k('pair-next-round'), findsOneWidget);
+      await tester.tap(k('show-missing'));
+      await tester.pumpAndSettle();
+      expect(k('player-tools'), findsNothing);
+      expect(k('game-${under.rounds.single.games.first.id}'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('gives way to the tabs where they need the room', (
+      tester,
+    ) async {
+      final c = swiss(['Open', 'U1800', 'U1500', 'U1200']);
+      addTearDown(c.dispose);
+      await mountWorkspace(tester, c, size: const Size(1366, 768));
+      expect(k('pair-next-round'), findsNothing);
+      expect(
+        at(tester, 'section-chip-s3').right,
+        lessThan(at(tester, 'set-up-sections').left),
+      );
+      await page(tester, 'page-results');
+      expect(k('pair-next-round'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('one section on Players has its tick box in the column heads', (
+    tester,
+  ) async {
+    final c = swiss(['Open', 'U1800']);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    Finder all(String name) => find.byWidgetPredicate(
+      (w) =>
+          w is PlainCheckbox &&
+          w.label == 'Select all visible players in $name',
+    );
+    final heads = at(tester, 'player-column-header');
+    expect(all('Open'), findsOneWidget);
+    expect(all('U1800'), findsOneWidget);
+    expect(
+      find.descendant(of: k('player-column-header'), matching: all('Open')),
+      findsNothing,
+    );
+    await pickTab(tester, 's0');
+    expect(at(tester, 'player-column-header'), heads);
+    // The players start right under the heads.
+    expect(at(tester, 'player-p0').top, heads.bottom);
+    final box = find.descendant(
+      of: k('player-column-header'),
+      matching: all('Open'),
+    );
+    expect(
+      tester.getRect(box).left,
+      tester
+          .getRect(
+            find.descendant(
+              of: k('player-p0'),
+              matching: find.byType(PlainCheckbox),
+            ),
+          )
+          .left,
+    );
+    await tester.tap(box);
+    await tester.pumpAndSettle();
+    expect(find.text('6 players selected'), findsOneWidget);
+    expect(at(tester, 'player-p0').top, heads.bottom);
+    await tester.tap(box);
+    await tester.pumpAndSettle();
+    expect(find.text('6 players selected'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an empty event starts at one place in one style on both pages', (
+    tester,
+  ) async {
+    final c = TournamentController(SqliteEventRepository(':memory:'))
+      ..create('Club Open');
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    (Offset, TextStyle?) title(String words) => (
+      tester.getTopLeft(find.text(words)),
+      tester.widget<Text>(find.text(words)).style,
+    );
+    final players = title('Add your players');
+    await page(tester, 'page-results');
+    expect(title('No players yet'), players);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('quads keep a place for Finish & export from the start', (
     tester,
   ) async {

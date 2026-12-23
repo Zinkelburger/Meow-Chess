@@ -161,6 +161,22 @@ enum PairingOffer {
   return (offer: PairingOffer.pairings, state: state);
 }
 
+/// Whether round 1 of [section] (of any section, when null) can be paired:
+/// the step that follows making a section, so Players offers it too.
+bool firstRoundReady(Event event, Event pairingEvent, Section? section) =>
+    pairingOffer(event, pairingEvent, section).state?.label != null &&
+    [
+      ...section == null ? event.sections : [section],
+    ].any(
+      (s) =>
+          s.rounds.isEmpty &&
+          s.players.isNotEmpty &&
+          !s.roundsUnset &&
+          !s.sideGames &&
+          s.format != Format.ladder &&
+          !hasFixedQuadSchedule(s),
+    );
+
 /// The Create pairings button, labelled with what it will pair: the chosen
 /// section's next round, or every ready section's with All sections chosen.
 /// When nothing can be paired it says why, and once every round is played

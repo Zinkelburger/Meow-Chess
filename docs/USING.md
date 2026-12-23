@@ -97,6 +97,8 @@ A wide Pairings page shows each player's rating beside the name.
 pairs that section only ("Create pairings · Open · Round 2"); with **All
 sections** selected it pairs every ready section with one click. Sections
 waiting for results are left alone. There is no separate start-round step.
+While round 1 is still to be paired the button is on **Players** too, where the
+section tabs leave it room, and it takes you to **Pairings**.
 
 The **Change pairings** menu on the Pairings toolbar holds every way to
 change a round once it is paired. Until a round has its first result,
@@ -231,9 +233,9 @@ The quad setup preview only displays the rating groups.
 
 ## Printing
 
-**Print player list** (Players view, or right-click a section tab) prints each
-section's players by pairing number with rating and US Chess ID; it never
-depends on pairings.
+**Print player list** (**Player tools** on Players, or right-click a section
+tab) prints each section's players by pairing number with rating and US Chess
+ID; it never depends on pairings.
 
 **Print wall chart** (right-click a section tab, or choose Wall chart in any
 Standings print) prints the chart to post on the wall (rule 28O): players in
@@ -402,10 +404,11 @@ remove, above the button that does it. See
 ## Importing players
 
 **Import file…** opens the file in an import window before adding players. The
-separator is detected; as in a spreadsheet's text import you can tick Comma,
-Tab, Semicolon or Space, type any other separator characters, choose the quote
-character, merge repeated separators and say whether the first row holds column
-names. Every row is shown in a grid with a field picker above each column
+separator is detected and named ("Separated by tab"), and you can say whether the
+first row holds column names. **Change** opens the rest, as in a spreadsheet's
+text import: tick Comma, Tab, Semicolon or Space, type any other separator
+characters, choose the quote character or merge repeated separators. Every row
+is shown in a grid with a field picker above each column
 (Name, First/Last name, Rating, US Chess ID, State, Team, Club, Section,
 Registration note, or Don't import), and a status for each row: new, already in
 the event, or the problem to fix. Invalid rows must be fixed or explicitly left

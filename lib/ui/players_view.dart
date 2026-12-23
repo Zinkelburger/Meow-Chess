@@ -1103,13 +1103,16 @@ class _PlayersViewState extends State<PlayersView> {
     entryCell = widget.standingsOnly
         ? entryCellFor(order, _cellsShown(), activeResult)
         : null;
+    int picked(List<Player> players) =>
+        players.where((p) => selected.contains(p.id)).length;
     final items = <Widget>[
       for (final (s, players) in layout.groups) ...[
-        if (!widget.standingsOnly || widget.sectionId == null)
+        // One section by itself is named by its tab.
+        if (widget.sectionId == null)
           _GroupHeader(
             section: s,
             players: players,
-            picked: players.where((p) => selected.contains(p.id)).length,
+            picked: picked(players),
             checkbox: columns.checkbox,
             standingsOnly: widget.standingsOnly,
             onTick: tick,
@@ -1117,6 +1120,7 @@ class _PlayersViewState extends State<PlayersView> {
         if (players.isEmpty)
           _EmptyGroup(
             standingsOnly: widget.standingsOnly,
+            alone: widget.sectionId != null,
             movedOut: s != null && movedOut(s),
           ),
         // A knockout places by its bracket, not by points. The bracket and
@@ -1136,10 +1140,7 @@ class _PlayersViewState extends State<PlayersView> {
                 event: e,
                 section: s,
                 players: players.sublist(i),
-                picked: players
-                    .skip(i)
-                    .where((p) => selected.contains(p.id))
-                    .length,
+                picked: picked(players.sublist(i)),
                 checkbox: columns.checkbox,
                 onTick: tick,
               ),
@@ -1176,6 +1177,17 @@ class _PlayersViewState extends State<PlayersView> {
         columns: _ColumnHeader(
           columns: columns,
           draft: refreshDraft,
+          tickAll: switch (layout.groups) {
+            [(final s, final players)]
+                when !widget.standingsOnly && widget.sectionId != null =>
+              _TickAll(
+                label: _TickAll.labelFor(s),
+                players: players,
+                picked: picked(players),
+                onTick: tick,
+              ),
+            _ => null,
+          },
           choices: [for (final id in openChoices) ratingChoices[id]!],
           onChooseAll: (supplement) =>
               chooseRatings(openChoices, supplement, notice: true),
@@ -1254,6 +1266,9 @@ class _PlayersViewState extends State<PlayersView> {
           onNotes: widget.onNotes,
           onImport: importFile,
           onPaste: () => showSide(PlayersSide.paste),
+          onPrint: e.sections.isNotEmpty
+              ? () => printList(event: e, ranked: false)
+              : null,
           showRatingPreview: showRatingPreview,
           onShowRatingPreview: (value) =>
               setState(() => showRatingPreview = value ?? false),
@@ -1267,15 +1282,6 @@ class _PlayersViewState extends State<PlayersView> {
             : () => showSide(PlayersSide.ratingReview),
         refreshable: widget.onRefreshRatings != null,
         title: '${layout.shown} ${layout.shown == 1 ? 'player' : 'players'}',
-        onPrint: e.sections.isNotEmpty
-            ? (context) => showPrint(
-                context,
-                e,
-                sectionId: widget.sectionId,
-                kind: ranked ? ReportKind.standings : ReportKind.sections,
-              )
-            : null,
-        ranked: ranked,
         table: table,
       ),
     );

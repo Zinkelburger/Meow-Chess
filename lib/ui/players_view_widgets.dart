@@ -82,16 +82,20 @@ class _Welcome extends StatelessWidget {
     return Align(
       alignment: Alignment.topLeft,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
+        // Where Pairings says the same of an empty event.
+        padding: const EdgeInsets.fromLTRB(pageGutter, 16, pageGutter, 16),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: _columnWidth(context, 520)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Add your players',
-                style: Theme.of(context).textTheme.headlineSmall,
+              Semantics(
+                header: true,
+                child: Text(
+                  'Add your players',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
               ),
               const SizedBox(height: 16),
               for (final row in rows) ...[const Divider(height: 1), row],
@@ -433,7 +437,7 @@ class _DonePanel extends StatelessWidget {
 }
 
 /// The players page above the table: search, adding players, ratings and
-/// the other player tools, then the count and Print.
+/// the other player tools, then the count.
 class _RosterPage extends StatelessWidget {
   const _RosterPage({
     required this.controller,
@@ -446,8 +450,6 @@ class _RosterPage extends StatelessWidget {
     required this.onRefreshRatings,
     required this.refreshable,
     required this.title,
-    required this.onPrint,
-    required this.ranked,
     required this.table,
   });
   final TournamentController controller;
@@ -463,10 +465,6 @@ class _RosterPage extends StatelessWidget {
   /// The workspace can refresh ratings from US Chess.
   final bool refreshable;
   final String title;
-
-  /// Null when there is no section to print.
-  final void Function(BuildContext context)? onPrint;
-  final bool ranked;
   final Widget table;
 
   @override
@@ -553,32 +551,11 @@ class _RosterPage extends StatelessWidget {
                       pageGutter,
                       8,
                     ),
-                    child: Wrap(
-                      spacing: 16,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        // Even-width digits, so the count changing as
-                        // players are found or added does not nudge Print.
-                        Text(
-                          title,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                        ),
-                        if (onPrint case final printList?)
-                          OutlinedButton.icon(
-                            key: const ValueKey('print-standings'),
-                            onPressed: () => printList(context),
-                            icon: const Icon(Icons.print_outlined, size: 18),
-                            label: Text(
-                              ranked ? 'Print standings' : 'Print player list',
-                            ),
-                          ),
-                      ],
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                   Flexible(child: table),
@@ -593,8 +570,8 @@ class _RosterPage extends StatelessWidget {
   );
 }
 
-/// The Player tools menu: other ways to add players, FIDE ratings, and the
-/// optional columns.
+/// The Player tools menu: other ways to add players, FIDE ratings, printing
+/// the list, and the optional columns.
 class _PlayerTools extends StatelessWidget {
   const _PlayerTools({
     required this.controller,
@@ -602,6 +579,7 @@ class _PlayerTools extends StatelessWidget {
     required this.onNotes,
     required this.onImport,
     required this.onPaste,
+    required this.onPrint,
     required this.showRatingPreview,
     required this.onShowRatingPreview,
     required this.showIds,
@@ -610,6 +588,9 @@ class _PlayerTools extends StatelessWidget {
   final TournamentController controller;
   final VoidCallback? onRefreshRoster, onNotes;
   final VoidCallback onImport, onPaste;
+
+  /// Null when there is no section to print.
+  final VoidCallback? onPrint;
   final bool showRatingPreview, showIds;
   final ValueChanged<bool?> onShowRatingPreview, onShowIds;
 
@@ -661,6 +642,13 @@ class _PlayerTools extends StatelessWidget {
           leadingIcon: const Icon(Icons.public, size: 18),
           onPressed: () => showFideList(context, controller),
           child: const Text('FIDE ratings…'),
+        ),
+      if (onPrint != null)
+        MenuItemButton(
+          key: const ValueKey('print-standings'),
+          leadingIcon: const Icon(Icons.print_outlined, size: 18),
+          onPressed: onPrint,
+          child: const Text('Print player list'),
         ),
       const Divider(),
       CheckboxMenuButton(
@@ -1036,10 +1024,15 @@ class _ColumnHeader extends StatelessWidget {
   const _ColumnHeader({
     required this.columns,
     required this.draft,
+    this.tickAll,
     this.choices = const [],
     this.onChooseAll,
   });
   final ShownColumns columns;
+
+  /// The box that ticks everyone listed, where one section is shown and has
+  /// no heading of its own.
+  final Widget? tickAll;
 
   /// The open rating review, whose columns show when [columns] has them.
   final RatingRefresh? draft;
@@ -1074,7 +1067,16 @@ class _ColumnHeader extends StatelessWidget {
         child: Row(
           children: [
             if (columns.checkbox)
-              SizedBox(width: _columnWidth(context, RosterColumns.check)),
+              SizedBox(
+                width: _columnWidth(context, RosterColumns.check),
+                child: tickAll == null
+                    ? null
+                    : Align(
+                        alignment: Alignment.centerLeft,
+                        heightFactor: 1,
+                        child: _HeadingBox(tickAll!),
+                      ),
+              ),
             // Once play starts Rank is the place, whatever order the rows
             // are listed in; # stays the pairing number.
             if (columns.scores) cell(RosterColumns.rank, 'Rank'),
@@ -1116,6 +1118,52 @@ class _ColumnHeader extends StatelessWidget {
   }
 }
 
+/// A full-size tick box that leaves the column heads their height.
+class _HeadingBox extends StatelessWidget {
+  const _HeadingBox(this.box);
+  final Widget box;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 24,
+    height: 16,
+    child: OverflowBox(minHeight: 24, maxHeight: 24, child: box),
+  );
+}
+
+/// The box that ticks every one of [players], or unticks them when all are.
+class _TickAll extends StatelessWidget {
+  const _TickAll({
+    required this.label,
+    required this.players,
+    required this.picked,
+    required this.onTick,
+  });
+  final String label;
+  final List<Player> players;
+
+  /// How many of [players] are ticked.
+  final int picked;
+  final void Function(Iterable<String> ids, bool value) onTick;
+
+  static String labelFor(Section? s) =>
+      'Select all visible players in ${s?.name ?? 'unassigned players'}';
+
+  @override
+  Widget build(BuildContext context) => PlainCheckbox(
+    label: label,
+    tristate: true,
+    value: picked == 0
+        ? false
+        : picked == players.length
+        ? true
+        : null,
+    onChanged: players.isEmpty
+        ? null
+        : (_) => onTick(players.map((p) => p.id), picked != players.length),
+  );
+}
+
 /// A section's name over its players, with a box that ticks them all.
 class _GroupHeader extends StatelessWidget {
   const _GroupHeader({
@@ -1140,7 +1188,6 @@ class _GroupHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final s = section;
-    final ids = players.map((p) => p.id).toSet();
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
@@ -1156,18 +1203,11 @@ class _GroupHeader extends StatelessWidget {
               width: _columnWidth(context, RosterColumns.check),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: PlainCheckbox(
-                  label:
-                      'Select all visible players in ${s?.name ?? 'unassigned players'}',
-                  tristate: true,
-                  value: ids.isEmpty || picked == 0
-                      ? false
-                      : picked == ids.length
-                      ? true
-                      : null,
-                  onChanged: ids.isEmpty
-                      ? null
-                      : (_) => onTick(ids, picked != ids.length),
+                child: _TickAll(
+                  label: _TickAll.labelFor(s),
+                  players: players,
+                  picked: picked,
+                  onTick: onTick,
                 ),
               ),
             ),
@@ -1226,7 +1266,6 @@ class _OutsideRangeBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final ids = players.map((p) => p.id).toSet();
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       decoration: BoxDecoration(
@@ -1243,17 +1282,13 @@ class _OutsideRangeBar extends StatelessWidget {
               width: _columnWidth(context, RosterColumns.check),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: PlainCheckbox(
+                child: _TickAll(
                   label:
                       'Select the players outside the rating range of '
                       '${section.name}',
-                  tristate: true,
-                  value: picked == 0
-                      ? false
-                      : picked == ids.length
-                      ? true
-                      : null,
-                  onChanged: (_) => onTick(ids, picked != ids.length),
+                  players: players,
+                  picked: picked,
+                  onTick: onTick,
                 ),
               ),
             ),
@@ -1265,7 +1300,7 @@ class _OutsideRangeBar extends StatelessWidget {
                 style: const TextStyle(fontSize: 13),
                 children: [
                   TextSpan(
-                    text: 'Outside the rating range (${ids.length})',
+                    text: 'Outside the rating range (${players.length})',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   TextSpan(
@@ -1322,8 +1357,15 @@ class _AttentionMarkState extends State<_AttentionMark> {
 
 /// A section with nobody listed in it.
 class _EmptyGroup extends StatelessWidget {
-  const _EmptyGroup({required this.standingsOnly, required this.movedOut});
+  const _EmptyGroup({
+    required this.standingsOnly,
+    required this.alone,
+    required this.movedOut,
+  });
   final bool standingsOnly;
+
+  /// It is the one section shown, so there is nobody below to move here.
+  final bool alone;
 
   /// They were here and have moved on, as when sections are combined.
   final bool movedOut;
@@ -1336,6 +1378,8 @@ class _EmptyGroup extends StatelessWidget {
           ? 'Its players are in another section now.'
           : standingsOnly
           ? 'No players yet.'
+          : alone
+          ? 'No players. Tick players in All sections and move them here.'
           : 'No players. Tick players below and move them here.',
       style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
     ),
@@ -2020,27 +2064,20 @@ class _RatingChoiceHeading extends StatelessWidget {
             'listed.',
         child: Row(
           children: [
-            // A full-size tick box that leaves the heading its height.
-            SizedBox(
-              width: 24,
-              height: 16,
-              child: OverflowBox(
-                minHeight: 24,
-                maxHeight: 24,
-                child: PlainCheckbox(
-                  key: const ValueKey('use-supplement-all'),
-                  label: 'Use US Chess ratings for everyone listed',
-                  tristate: true,
-                  value: all
-                      ? true
-                      : using == 0
-                      ? false
-                      : null,
-                  // Some or none ticked: tick them all. All: untick.
-                  onChanged: onChooseAll == null
-                      ? null
-                      : (_) => onChooseAll!(!all),
-                ),
+            _HeadingBox(
+              PlainCheckbox(
+                key: const ValueKey('use-supplement-all'),
+                label: 'Use US Chess ratings for everyone listed',
+                tristate: true,
+                value: all
+                    ? true
+                    : using == 0
+                    ? false
+                    : null,
+                // Some or none ticked: tick them all. All: untick.
+                onChanged: onChooseAll == null
+                    ? null
+                    : (_) => onChooseAll!(!all),
               ),
             ),
             const SizedBox(width: 6),

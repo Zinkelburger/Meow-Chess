@@ -26,8 +26,8 @@ enum SectionMenuAction {
 
 /// The strip of section tabs under the top bar: All sections, then each
 /// section with its progress, scrolling sideways with the wheel. What makes
-/// and sets up sections comes after them, and on Pairings the page's next
-/// step ([action]) at the end.
+/// and sets up sections comes after them, with the page's next step
+/// ([action]) between the two.
 ///
 /// A tab's actions open from the menu button on the chosen tab, from
 /// Shift+F10 or the Menu key on a focused tab, and from a right-click.
@@ -44,6 +44,7 @@ class SectionTabs extends StatelessWidget {
     required this.onPairSideGame,
     this.onSetUp,
     this.action,
+    this.tabsFirst = false,
     super.key,
   });
   final Event event;
@@ -76,6 +77,11 @@ class SectionTabs extends StatelessWidget {
   /// Its place is kept whatever it says, so no tab moves as it changes.
   final Widget? action;
 
+  /// On Players: [action] shows only where every tab fits beside it and the
+  /// named buttons, so it takes room nothing else would use and nothing moves
+  /// as it comes and goes.
+  final bool tabsFirst;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
@@ -89,8 +95,32 @@ class SectionTabs extends StatelessWidget {
               _tabChrome) -
           _gap;
       final action = this.action;
-      if (action == null) {
-        return _strip(context, _buttons(context, width / scale >= 1100));
+      if (action == null || tabsFirst) {
+        final words = width / scale >= 1100;
+        final slot = action == null
+            ? 0.0
+            : math.min(
+                room -
+                    2 * _gap -
+                    _buttonsWidth(context, words) -
+                    _tabbed.fold(0.0, (sum, s) => sum + _tabWidth(context, s)),
+                640 * scale,
+              );
+        return _strip(context, [
+          if (slot >= _leastStep * scale) ...[
+            SizedBox(
+              key: const ValueKey('page-action'),
+              width: slot,
+              child: Align(
+                alignment: Alignment.centerRight,
+                heightFactor: 1,
+                child: action,
+              ),
+            ),
+            const SizedBox(width: _gap),
+          ],
+          ..._buttons(context, words),
+        ]);
       }
       // Whether any section is ever paired round by round: decided by what
       // the sections are, not by what the action says now. Quads keep a
@@ -109,7 +139,7 @@ class SectionTabs extends StatelessWidget {
       // own rather than the tabs' room.
       final ownLine = pairs && tabs - slot < 400 * scale;
       final beside = ownLine ? 0.0 : _gap + slot;
-      final named = room - _buttonsWidth(context) - beside;
+      final named = room - _buttonsWidth(context, true) - beside;
       final sections = named >= _roomyTabs * scale
           ? _buttons(context, true)
           : [_menu(context)];
@@ -175,6 +205,10 @@ class SectionTabs extends StatelessWidget {
   /// stands beside them may use its full words.
   static const _roomyTabs = 600.0;
 
+  /// The least room, at the normal text size, the next step shows in on
+  /// Players: its button with the section's name whole, beside a caution.
+  static const _leastStep = 440.0;
+
   static const _tabPadding = 12.0, _tabChrome = 2 * _tabPadding;
 
   /// A tab's menu button stands beside its name, over the end of the line
@@ -198,11 +232,21 @@ class SectionTabs extends StatelessWidget {
       onSetUp != null && event.sections.any((s) => !s.sideGames);
   bool get _hasQuads => event.sections.any(hasFixedQuadSchedule);
 
-  /// The room [_buttons] take with their words.
-  double _buttonsWidth(BuildContext context) =>
-      (_setsUp ? _outlinedWidth(context, 'Set up') + 8 : 0) +
-      _outlinedWidth(context, 'New section') +
-      (_hasQuads ? _outlinedWidth(context, 'Edit quad pairings') + 8 : 0);
+  /// The room [_buttons] take, with their words or as icons.
+  double _buttonsWidth(BuildContext context, bool words) {
+    double beside(String name) =>
+        8 + (words ? _outlinedWidth(context, name) : _iconButton);
+    return _outlinedWidth(context, 'New section') +
+        (_setsUp ? beside('Set up') : 0) +
+        (_hasQuads ? beside('Edit quad pairings') : 0);
+  }
+
+  /// An icon button's width, which no text size changes.
+  static const _iconButton = 40.0;
+
+  /// The room the tab of [s] takes.
+  double _tabWidth(BuildContext context, Section s) =>
+      _reservedWidth(context, s.name, progress(event, s), s) + _tabChrome;
 
   /// Set up, New section and Edit quad pairings, side by side. Without
   /// [words] only New section keeps its name, so the tabs keep their room.
