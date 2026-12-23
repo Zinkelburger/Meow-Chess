@@ -119,7 +119,7 @@ String forfeitKeyHint(Outcome current, {required bool white}) {
   final forfeited =
       current == (white ? Outcome.blackForfeit : Outcome.whiteForfeit);
   return forfeited
-      ? 'No-show · F takes it back · F on the other player: double forfeit · $played'
+      ? 'No-show · F takes it back · F on both: double forfeit · $played'
       : 'Won by forfeit · F here makes it a double forfeit · $played';
 }
 

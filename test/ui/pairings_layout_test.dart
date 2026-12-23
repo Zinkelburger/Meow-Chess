@@ -1,7 +1,6 @@
 // The Pairings page keeps still while results are typed, says what to do
 // when there is nothing to pair, and names only what is read-only.
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
@@ -147,8 +146,8 @@ void main() {
     }
   }
 
-  testWidgets('a long context line wraps instead of losing whose result is '
-      'being entered', (tester) async {
+  testWidgets('whose result is being entered is spoken, not written, however '
+      'long the names', (tester) async {
     final c = open(4, name: (i) => 'Featherstonehaugh $i');
     addTearDown(c.dispose);
     c.post((await tester.runAsync(() => c.propose()))!);
@@ -168,16 +167,11 @@ void main() {
     await tester.pumpAndSettle();
     final context = find.byKey(const ValueKey('entry-context'));
     expect(
-      tester.widget<Text>(context).data,
+      tester.widget<Semantics>(context).properties.label,
       endsWith("entering Black's result"),
     );
-    final paragraph = tester.renderObject<RenderParagraph>(
-      find.descendant(of: context, matching: find.byType(RichText)),
-    );
-    expect(paragraph.didExceedMaxLines, isFalse);
-    // One line would not hold it; the second is always reserved, so taking
-    // focus moves nothing under the boards.
-    expect(paragraph.size.height, greaterThan(26));
+    expect(find.textContaining('entering'), findsNothing);
+    // Taking focus moves nothing under the boards.
     expect(tester.getSize(legend).height, idle);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

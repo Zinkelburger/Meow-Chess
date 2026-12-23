@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/infrastructure/ratings_api.dart';
 import 'package:meow_chess/ui/players_view.dart';
 import 'package:meow_chess/ui/theme.dart';
 import '../support.dart';
+import 'inter.dart';
+import 'workspace_host.dart';
 
 MemberObservation member(String id, {String? expiration = '2020-01-31'}) =>
     MemberObservation(
@@ -23,6 +26,35 @@ Future<void> finishBatch(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Expired is whole on a laptop at large text, the names giving '
+      'way', (tester) async {
+    await tester.runAsync(loadInter);
+    final c = fixture(count: 4);
+    addTearDown(c.dispose);
+    final p = c.event!.players.first;
+    c.recordMembership(c.event!.id, p.id, member(p.memberId).toJson());
+    await mountWorkspace(tester, c, size: const Size(1366, 768), scale: 1.5);
+    const text = '2020-01-31  Expired';
+    final words = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.text(text), matching: find.byType(RichText)),
+    );
+    expect(words.didExceedMaxLines, isFalse);
+    final end = words
+        .getBoxesForSelection(
+          const TextSelection(baseOffset: 12, extentOffset: text.length),
+        )
+        .last;
+    // The panel's column begins where the table is cut off.
+    expect(
+      words.localToGlobal(Offset(end.right, 0)).dx,
+      lessThan(1366 - 360 - 16),
+    );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('player-column-header'))).right,
+      lessThanOrEqualTo(1366 - 360 - 16),
+    );
+  });
+
   testWidgets('Players show expired dates with a warning and refresh action', (
     tester,
   ) async {

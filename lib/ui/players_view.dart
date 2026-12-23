@@ -1419,7 +1419,7 @@ class _PlayersViewState extends State<PlayersView> {
       open == p.id && shownSide == PlayersSide.player,
       columns.checkbox,
       columns.scores,
-      columns.number,
+      columns.rank,
       columns.roundWidth,
       for (final m in columns.shownTiebreaks) ...[
         m,

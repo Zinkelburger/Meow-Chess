@@ -4,11 +4,18 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// A table built whole on a page that scrolls: while any of its rows are on
-/// screen its [head] stays at the top of the page.
+/// screen its [head] stays at the top of the page and its [foot] in sight at
+/// the bottom.
 class StickyTable extends StatefulWidget {
-  const StickyTable({required this.head, required this.rows, super.key});
+  const StickyTable({
+    required this.head,
+    required this.rows,
+    this.foot,
+    super.key,
+  });
   final Widget head;
   final List<Widget> rows;
+  final Widget? foot;
 
   /// How much of the page's top the column heads of [target]'s table can
   /// cover: none for a table whose heads are outside what scrolls.
@@ -21,12 +28,22 @@ class StickyTable extends StatefulWidget {
           ?.height ??
       0;
 
+  /// How much of the page's bottom the foot of [target]'s table can cover.
+  static double footOver(BuildContext target) {
+    final foot = target
+        .findAncestorStateOfType<_StickyTableState>()
+        ?._foot
+        .currentContext
+        ?.findRenderObject();
+    return foot is _RenderSticky && foot.sticks ? foot.size.height : 0;
+  }
+
   @override
   State<StickyTable> createState() => _StickyTableState();
 }
 
 class _StickyTableState extends State<StickyTable> {
-  final _head = GlobalKey();
+  final _head = GlobalKey(), _foot = GlobalKey();
 
   @override
   Widget build(BuildContext context) => Column(
@@ -38,15 +55,23 @@ class _StickyTableState extends State<StickyTable> {
       Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: widget.rows,
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: widget.rows,
+          ),
+          if (widget.foot case final foot?)
+            _Sticky(key: _foot, foot: true, child: foot),
+        ],
       ),
-      _StickyHead(key: _head, child: widget.head),
+      _Sticky(key: _head, child: widget.head),
     ],
   );
 }
 
 /// Scrolls just far enough to show the whole of [target], clear of its
-/// table's column heads. What is in sight already never moves.
+/// table's column heads and foot. What is in sight already never moves.
 void revealFully(BuildContext target) {
   for (final policy in const [
     ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
@@ -54,37 +79,65 @@ void revealFully(BuildContext target) {
   ]) {
     Scrollable.ensureVisible(target, alignmentPolicy: policy);
   }
-  final covered = StickyTable.headOver(target);
-  if (covered == 0) return;
+  final head = StickyTable.headOver(target);
+  final foot = StickyTable.footOver(target);
+  if (head == 0 && foot == 0) return;
   final scroller = Scrollable.maybeOf(target, axis: Axis.vertical);
   final box = target.findRenderObject();
   final pane = scroller?.context.findRenderObject();
   if (scroller == null || box is! RenderBox || pane is! RenderBox) return;
   final top = box.localToGlobal(Offset.zero, ancestor: pane).dy;
-  if (top >= covered) return;
+  final under = top + box.size.height - (pane.size.height - foot);
+  final by = top < head
+      ? top - head
+      : under > 0
+      ? under
+      : 0;
+  if (by == 0) return;
   final position = scroller.position;
   position.jumpTo(
-    math.max(position.minScrollExtent, position.pixels - (covered - top)),
+    (position.pixels + by).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    ),
   );
 }
 
-class _StickyHead extends SingleChildRenderObjectWidget {
-  const _StickyHead({required super.child, super.key});
+class _Sticky extends SingleChildRenderObjectWidget {
+  const _Sticky({required super.child, this.foot = false, super.key});
+  final bool foot;
 
   @override
-  _RenderStickyHead createRenderObject(BuildContext context) =>
-      _RenderStickyHead(Scrollable.maybeOf(context, axis: Axis.vertical));
+  _RenderSticky createRenderObject(BuildContext context) => _RenderSticky(
+    Scrollable.maybeOf(context, axis: Axis.vertical),
+    foot: foot,
+  );
 
   @override
-  void updateRenderObject(BuildContext context, _RenderStickyHead head) =>
-      head.scroller = Scrollable.maybeOf(context, axis: Axis.vertical);
+  void updateRenderObject(BuildContext context, _RenderSticky sticky) =>
+      sticky.scroller = Scrollable.maybeOf(context, axis: Axis.vertical);
 }
 
 /// Draws its child lower than it was laid out by as much of it as has
-/// scrolled off the top, as far as the foot of its table. Nothing is laid out
-/// again as the page scrolls.
-class _RenderStickyHead extends RenderProxyBox {
-  _RenderStickyHead(this._scroller);
+/// scrolled off the top, as far as the end of its table; a [foot] higher, by
+/// as much as is still below the page. Nothing is laid out again as the page
+/// scrolls.
+class _RenderSticky extends RenderProxyBox {
+  _RenderSticky(this._scroller, {required this.foot});
+  final bool foot;
+
+  /// A foot leaves the room to the rows where they have little.
+  bool get sticks {
+    final pane = _pane;
+    return !foot || (pane != null && pane.size.height >= 6 * size.height);
+  }
+
+  RenderBox? get _pane {
+    final scroller = _scroller;
+    if (scroller == null || !scroller.mounted) return null;
+    final pane = scroller.context.findRenderObject();
+    return pane is RenderBox ? pane : null;
+  }
 
   ScrollableState? _scroller;
   ScrollPosition? _position;
@@ -120,14 +173,15 @@ class _RenderStickyHead extends RenderProxyBox {
   }
 
   Offset get _shift {
-    final scroller = _scroller, table = parent;
-    if (scroller == null || !scroller.mounted || table is! RenderBox) {
-      return Offset.zero;
-    }
-    final pane = scroller.context.findRenderObject();
-    if (pane is! RenderBox) return Offset.zero;
-    final gone = -localToGlobal(Offset.zero, ancestor: pane).dy;
+    final pane = _pane, table = parent;
+    if (pane == null || table is! RenderBox || !sticks) return Offset.zero;
+    final top = localToGlobal(Offset.zero, ancestor: pane).dy;
     final at = (parentData! as BoxParentData).offset.dy;
+    if (foot) {
+      final below = top + size.height - pane.size.height;
+      return Offset(0, -below.clamp(0, at).toDouble());
+    }
+    final gone = -top;
     return Offset(
       0,
       gone.clamp(0, math.max(0, table.size.height - at - size.height)),
