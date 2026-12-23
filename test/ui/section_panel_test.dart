@@ -207,12 +207,12 @@ void main() {
     expect(find.text('Save'), findsNothing);
     expect(find.text('Discard draft'), findsNothing);
     expect(find.byType(FilledButton), findsNothing);
-    expect(find.text('Each change saves at once.'), findsOneWidget);
     expect(find.text('Prizes · ${q1.name}'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('add-prize')));
     await tester.tap(find.byKey(const ValueKey('add-prize')));
     await tester.pumpAndSettle();
     final id = c.event!.sections.first.prizes.list.single.id;
+    expect(find.text('Each change saves at once.'), findsOneWidget);
     // The cursor is in the new prize's cash: type, and Done saves it.
     tester.testTextInput.enterText('100');
     await tester.pump();
