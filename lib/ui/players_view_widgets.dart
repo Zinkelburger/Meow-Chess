@@ -1315,14 +1315,19 @@ class _AttentionMarkState extends State<_AttentionMark> {
 
 /// A section with nobody listed in it.
 class _EmptyGroup extends StatelessWidget {
-  const _EmptyGroup({required this.standingsOnly});
+  const _EmptyGroup({required this.standingsOnly, required this.movedOut});
   final bool standingsOnly;
+
+  /// They were here and have moved on, as when sections are combined.
+  final bool movedOut;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(pageGutter, 12, pageGutter, 12),
     child: Text(
-      standingsOnly
+      movedOut
+          ? 'Its players are in another section now.'
+          : standingsOnly
           ? 'No players yet.'
           : 'No players. Tick players below and move them here.',
       style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),

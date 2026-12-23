@@ -19,6 +19,7 @@ mixin _RoundCommands on _CommandContext {
   /// Runs [work], making pairings and posting them, with
   /// [pairingUnderWay] true throughout. A screen that proposes and then
   /// posts wraps both, so nothing slips in between.
+  @override
   Future<T> whilePairing<T>(Future<T> Function() work) async {
     _pairingRuns++;
     try {
@@ -36,6 +37,7 @@ mixin _RoundCommands on _CommandContext {
   /// Where a proposal is worked out: on a background isolate, so a long
   /// Swiss never freezes the window. A widget test on a fake clock, which
   /// cannot wait for an isolate, runs [proposeRounds] here directly.
+  @override
   Future<PairingBatch> runProposal(
     Event snapshot,
     String? sectionId,
@@ -176,6 +178,7 @@ mixin _RoundCommands on _CommandContext {
 
   /// [e] with each of [rounds] (section ID → round) posted as its section's
   /// next round, or a refusal when the boards or the people are taken.
+  @override
   Event _posted(Event e, Map<String, Round> rounds) {
     final now = DateTime.now().toUtc().toIso8601String();
     final updated = e.sections.map((s) {

@@ -16,6 +16,8 @@ import '../application/tournament_controller.dart';
 import '../domain/eligibility.dart';
 import '../domain/model.dart';
 import '../domain/pairing.dart';
+import '../domain/prizes.dart' show dollars;
+import '../domain/section_placement.dart' show movedOut;
 import '../domain/standings.dart';
 import '../infrastructure/artifact_save.dart';
 import '../infrastructure/browser_download.dart';
@@ -601,22 +603,25 @@ class _FieldsPanelState extends State<FieldsPanel> with SavesOnLeave {
 /// its name and settings.
 ///
 /// A section left with no rounds of its own goes with its players; one
-/// with played rounds keeps those rounds and stays, empty. Pairings nobody
-/// has played yet are discarded and the combined section is paired again.
+/// with played rounds keeps those rounds. Pairings nobody has played yet
+/// are discarded and the combined section is paired again, in one step.
+///
+/// The button stands at the foot of the panel, under the line saying what
+/// it will do or why it cannot, so neither moves as sections are ticked.
 class CombinePanel extends StatefulWidget {
   const CombinePanel({
     required this.controller,
     required this.onClose,
-    this.sectionId,
+    this.sectionIds = const [],
     this.onCombined,
     super.key,
   });
   final TournamentController controller;
 
-  /// The section Combine was opened from: one of those to combine, though
-  /// not necessarily the one that moves. Null when it was opened for the
-  /// event as a whole, as from under Set up's table.
-  final String? sectionId;
+  /// The sections ticked to start with: the one Combine was opened from,
+  /// though not necessarily the one that moves, or those with too few
+  /// players. Empty when it was opened for the event as a whole.
+  final List<String> sectionIds;
   final VoidCallback onClose;
 
   /// Closes the panel after combining, given the section the players went
@@ -628,7 +633,7 @@ class CombinePanel extends StatefulWidget {
 
 class _CombinePanelState extends State<CombinePanel> {
   /// The sections ticked to become one, by ID.
-  var chosen = <String>{};
+  late final chosen = {...widget.sectionIds};
 
   /// The section the director said everyone goes into; null while the
   /// panel's own suggestion ([suggested]) stands.
@@ -637,27 +642,8 @@ class _CombinePanelState extends State<CombinePanel> {
   String? error;
   bool busy = false;
 
-  /// Only the reason is kept as a draft: the ticks are two clicks to make
-  /// again, and a section may be gone by the time the panel reopens.
-  late FormDraft draft;
-  @override
-  void initState() {
-    super.initState();
-    draft = FormDraft(
-      widget.controller.workspaceState,
-      'draft-combine-${widget.sectionId ?? 'event'}',
-      {'reason': reason},
-      {'reason': ''},
-    );
-    if (widget.sectionId case final opened?
-        when widget.controller.event!.sections.any((s) => s.id == opened)) {
-      chosen.add(opened);
-    }
-  }
-
   @override
   void dispose() {
-    draft.dispose();
     reason.dispose();
     super.dispose();
   }
@@ -665,12 +651,22 @@ class _CombinePanelState extends State<CombinePanel> {
   /// Rounds of [s] that stay once its unplayed pairings are discarded.
   static int played(Section s) => s.rounds.length - unplayedRounds(s);
 
+  /// The sections there are to combine: not one whose players have already
+  /// gone into another.
+  static List<Section> offered(Event e) => [
+    for (final s in e.sections)
+      if (!movedOut(s)) s,
+  ];
+
   /// The sections to combine, in tab order. With only two sections there
   /// is nothing to tick: it is those two.
-  List<Section> picked(Event e) => [
-    for (final s in e.sections)
-      if (e.sections.length == 2 || chosen.contains(s.id)) s,
-  ];
+  List<Section> picked(Event e) {
+    final all = offered(e);
+    return [
+      for (final s in all)
+        if (all.length == 2 || chosen.contains(s.id)) s,
+    ];
+  }
 
   /// How many players of the other [picked] sections [into] would not
   /// take: rated outside its announced range, or too low to play up into
@@ -681,16 +677,6 @@ class _CombinePanelState extends State<CombinePanel> {
         for (final id in s.players)
           if (eligibilityProblem(e, e.player(id), into) != null) id,
   ].length;
-
-  /// What [into] asks of a rating, for the preview: `under 1850`,
-  /// `1200 or more to play up`.
-  static String takes(Event e, Section into) {
-    final floor = playUpFloor(e, into);
-    return [
-      if (ratingRangeText(into) case final range when range.isNotEmpty) range,
-      if (floor > 0) '$floor or more to play up',
-    ].join('; ');
-  }
 
   /// The way to combine that the panel offers first: into the section
   /// whose rating range takes the most of the others' players (an Open
@@ -704,7 +690,7 @@ class _CombinePanelState extends State<CombinePanel> {
         if (a < b) best = s;
       } else if (s.players.length != best.players.length) {
         if (s.players.length > best.players.length) best = s;
-      } else if (best.id == widget.sectionId) {
+      } else if (widget.sectionIds.contains(best.id)) {
         best = s;
       }
     }
@@ -728,58 +714,39 @@ class _CombinePanelState extends State<CombinePanel> {
     // The sections as they are now, not as they were when the panel last
     // built.
     final sections = picked(c.event!), into = target(c.event!, sections);
-    if (into == null) {
-      setState(
-        () => error = c.event!.sections.length < 2
-            ? 'There is no other section to combine with.'
-            : 'Tick the sections to combine: at least two.',
-      );
-      return;
-    }
+    if (into == null) return;
     final sources = sections.where((s) => s.id != into.id).toList();
-    final from = nameList([for (final s in sources) s.name]);
+    setState(() {
+      busy = true;
+      error = null;
+    });
     try {
-      final discarded = c.combineSections(
+      final (:paired, :problem) = await c.combineSections(
         [for (final s in sources) s.id],
         into.id,
-        reason: reason.text.trim(),
+        reason: reason.text,
       );
-      draft.reset({'reason': ''});
+      if (!mounted) return;
+      final now = c.event!.sections;
       final removed = [
         for (final s in sources)
-          if (!c.event!.sections.any((x) => x.id == s.id)) s.name,
+          if (!now.any((x) => x.id == s.id)) s.name,
       ];
-      var message = removed.isEmpty
-          ? 'Combined $from into ${into.name}.'
-          : 'Combined $from into ${into.name} and removed the empty '
-                '${nameList(removed)} ${removed.length == 1 ? 'tab' : 'tabs'}.';
-      // Pairings were up, so the combined section gets its round again.
-      if (discarded > 0) {
-        setState(() => busy = true);
-        String? problem;
-        try {
-          // Proposed and posted as one, so no website result lands between.
-          await c.whilePairing(() async {
-            final batch = await c.propose(sectionId: into.id, onlyReady: true);
-            if (batch.rounds.isEmpty) {
-              problem = batch.issues.values.join(' ');
-            } else {
-              c.post(batch);
-            }
-          });
-        } catch (e) {
-          problem = plainMessage(e);
-        }
-        if (!mounted) return;
-        message = problem == null
-            ? '$message Round ${c.event!.sections.firstWhere((s) => s.id == into.id).rounds.length} '
-                  'is paired again with everyone. Undo once for the '
-                  'pairings, again for the combine.'
-            : '$message The old pairings are gone, but new ones could not '
-                  'be made: $problem';
-      }
-      if (!mounted) return;
-      showUndoNotice(context, c, message);
+      showUndoNotice(
+        context,
+        c,
+        [
+          'Combined ${nameList([for (final s in sources) s.name])} into '
+              '${into.name}${removed.isEmpty ? '' : ' and removed the empty '
+                        '${nameList(removed)} ${removed.length == 1 ? 'tab' : 'tabs'}'}.',
+          if (paired)
+            'Round ${now.firstWhere((s) => s.id == into.id).rounds.length} '
+                'is paired again with everyone.',
+          if (problem != null)
+            'The old pairings are gone, but new ones could not be made: '
+                '$problem',
+        ].join(' '),
+      );
       (widget.onCombined ?? (_) => widget.onClose())(into.id);
     } catch (e) {
       if (mounted) setState(() => error = plainMessage(e));
@@ -808,59 +775,51 @@ class _CombinePanelState extends State<CombinePanel> {
   }
 
   /// What Combine will do, in the words of the sections chosen.
-  List<String> preview(Event e, List<Section> picked, Section into) {
+  String preview(Event e, List<Section> picked, Section into) {
     final sources = picked.where((s) => s.id != into.id).toList();
-    final from = nameList([for (final s in sources) s.name]);
     final n = sources.fold(0, (sum, s) => sum + s.players.length);
-    final players = n == 1 ? 'the 1 player' : 'all $n players';
-    final to = into.name;
-    final unplayed = picked.fold(0, (sum, s) => sum + unplayedRounds(s));
-    final staying = [
-      for (final s in sources)
-        if (played(s) > 0) s.name,
-    ];
-    final afterPlay = picked.any((s) => played(s) > 0);
+    final from = nameList([for (final s in sources) s.name]);
+    final round = played(into) + 1;
     final out = outOfRange(e, picked, into);
-    final tabs = sources.length == 1 ? 'tab' : 'tabs';
+    final prizes = sources.where((s) => s.prizes.list.isNotEmpty);
+    final cents = prizes
+        .expand((s) => s.prizes.list)
+        .fold(0, (sum, p) => sum + p.cents);
     return [
-      if (staying.isEmpty)
-        'Moves $players of $from into $to and removes the $from $tabs, '
-            'which would be left empty.'
-      else
-        'Moves $players of $from into $to, which pairs as a Swiss from the '
-            'next round. Games and points already played are kept.',
-      if (!afterPlay) '$to keeps its own name, format, rounds and settings.',
+      '${n == 1 ? 'The 1 player' : 'The $n players'} of $from '
+          '${n == 1 ? 'joins' : 'join'} ${into.name}'
+          '${round > 1 ? ' from round $round, with the points they have' : ''}.',
+      if (picked.any((s) => unplayedRounds(s) > 0))
+        'Round $round is paired again with everyone.',
       if (out > 0)
-        '$out of them ${out == 1 ? 'is' : 'are'} rated outside what $to '
-            'takes (${takes(e, into)})'
-            '${afterPlay ? '.' : ', and Set up lists them under Players to check.'}',
-      if (unplayed > 0)
-        'Round ${played(into) + 1} is paired but no result is in, so those '
-            'pairings are discarded and $to is paired again with everyone.',
-      if (staying.isNotEmpty)
-        staying.length == 1
-            ? '${staying.single} keeps its played rounds and stays as an '
-                  'empty tab.'
-            : '${nameList(staying)} keep their played rounds and stay as '
-                  'empty tabs.',
-      if (afterPlay)
-        'After this the US Chess rating report cannot be made from this '
-            'event: it cannot yet report players who changed section once '
-            'play had started.',
-      if (afterPlay)
-        'The sections must have played the same number of rounds, with '
-            'every result in.',
-    ];
+        '$out ${out == 1 ? 'is' : 'are'} rated outside what ${into.name} '
+            'takes.',
+      if (prizes.isNotEmpty)
+        "${nameList([for (final s in prizes) s.name])}'s prizes"
+            '${cents == 0 ? '' : ' (${dollars(cents)})'} are not carried over.',
+    ].join(' ');
   }
 
+  /// Results typed or undone beside the open panel change what it can do.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) => _panel(context),
+  );
+
+  Widget _panel(BuildContext context) {
     final e = widget.controller.event!, colors = Theme.of(context).colorScheme;
-    final muted = TextStyle(color: colors.onSurfaceVariant);
     final caption = TextStyle(fontSize: 12, color: colors.onSurfaceVariant);
-    final sections = picked(e), into = target(e, sections);
-    // A reason is recorded only once games have been played.
-    final needsReason = into != null && sections.any((s) => played(s) > 0);
+    final all = offered(e), sections = picked(e), into = target(e, sections);
+    // Worked out before it is asked for: what Combine would refuse is said
+    // here, and the button waits.
+    final problem = into == null
+        ? null
+        : widget.controller.combineProblem([
+            for (final s in sections)
+              if (s.id != into.id) s.id,
+          ], into.id);
+    final wrong = error ?? problem;
     final total = sections.fold(0, (sum, s) => sum + s.players.length);
     String size(Section s) => [
       '${s.players.length} ${s.players.length == 1 ? 'player' : 'players'}',
@@ -869,112 +828,114 @@ class _CombinePanelState extends State<CombinePanel> {
       else if (s.rounds.isNotEmpty)
         'round 1 paired, not played',
     ].join(' · ');
+    const lineHeight = 1.35, lines = 4;
     return SidePanel(
       title: 'Combine sections',
       onClose: widget.onClose,
-      children: [
-        if (e.sections.length < 2)
-          const Text('There is no other section to combine with.')
-        else ...[
-          // Two sections are the two to combine; more are ticked.
-          if (e.sections.length > 2) ...[
-            Text('Sections to combine', style: caption),
-            for (final s in e.sections)
-              PlainCheckRow(
-                key: ValueKey('combine-pick-${s.id}'),
-                value: chosen.contains(s.id),
-                title: Text(s.name),
-                subtitle: Text(size(s)),
-                onChanged: busy ? null : (on) => toggle(s, on),
-              ),
-            const SizedBox(height: 12),
-          ],
-          if (into == null)
-            Text(
-              sections.isEmpty
-                  ? 'Tick the sections that become one.'
-                  : 'Tick the section to combine with ${sections.single.name}.',
-              key: const ValueKey('combine-hint'),
-              style: muted,
-            )
-          else ...[
-            Text('Which way', style: caption),
-            RadioGroup<String>(
-              groupValue: into.id,
-              onChanged: (v) => setState(() {
-                keep = v;
-                error = null;
-              }),
-              child: Column(
-                children: [
-                  for (final s in sections)
-                    RadioListTile<String>(
-                      key: ValueKey('combine-into-${s.id}'),
-                      value: s.id,
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: Text(
-                        '${nameList([for (final o in sections)
-                          if (o.id != s.id) o.name])} into ${s.name}',
-                      ),
-                      subtitle: Text(
-                        e.sections.length > 2
-                            ? settings(e, sections, s)
-                            // No list above gives the sizes, so say them here.
-                            : '${s.name} has ${size(s)} · '
-                                  '${settings(e, sections, s)}',
-                      ),
-                    ),
-                ],
+      footer: [
+        ConstrainedBox(
+          key: const ValueKey('combine-preview'),
+          // Room for the longest it usually says, so ticking a section moves
+          // nothing. A line is drawn in whole pixels.
+          constraints: BoxConstraints(
+            minHeight:
+                (MediaQuery.textScalerOf(context).scale(13) * lineHeight)
+                    .ceilToDouble() *
+                lines,
+          ),
+          child: Semantics(
+            liveRegion: wrong != null,
+            child: Text(
+              wrong ??
+                  (into != null
+                      ? preview(e, sections, into)
+                      : all.length < 2
+                      ? 'There is no other section to combine with.'
+                      : sections.isEmpty
+                      ? 'Tick the sections that become one.'
+                      : 'Tick the section to combine with '
+                            '${sections.single.name}.'),
+              style: TextStyle(
+                fontSize: 13,
+                height: lineHeight,
+                color: wrong != null ? colors.error : colors.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 8),
-            Column(
-              key: const ValueKey('combine-preview'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final line in preview(e, sections, into))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(line, style: muted),
-                  ),
-              ],
-            ),
-          ],
-        ],
-        if (needsReason) ...[
-          const SizedBox(height: 4),
-          TextField(
-            key: const ValueKey('combine-reason'),
-            controller: reason,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Reason'),
-            onEditingComplete: keepCursor,
-            onSubmitted: (_) => combine(),
           ),
-        ],
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(error!, style: TextStyle(color: colors.error)),
-          ),
-        const SizedBox(height: 16),
-        // Above the button, so typing a reason never pushes the form down.
-        DraftStatus(draft: draft, pending: 'Not combined yet'),
+        ),
+        const SizedBox(height: 12),
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton(
             key: const ValueKey('combine-confirm'),
-            onPressed: e.sections.length < 2 || busy ? null : combine,
+            onPressed: into == null || problem != null || busy ? null : combine,
             child: Text(
-              busy
-                  ? 'Pairing…'
-                  : into == null
+              into == null
                   ? 'Combine'
                   : 'Combine into ${into.name} · $total players',
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ),
+      ],
+      children: [
+        // Two sections are the two to combine; more are ticked.
+        if (all.length > 2) ...[
+          Text('Sections to combine', style: caption),
+          for (final s in all)
+            PlainCheckRow(
+              key: ValueKey('combine-pick-${s.id}'),
+              value: chosen.contains(s.id),
+              title: Text(s.name),
+              subtitle: Text(size(s)),
+              onChanged: busy ? null : (on) => toggle(s, on),
+            ),
+          const SizedBox(height: 8),
+        ],
+        if (into != null) ...[
+          Text('Which way', style: caption),
+          RadioGroup<String>(
+            groupValue: into.id,
+            onChanged: (v) => setState(() {
+              keep = v;
+              error = null;
+            }),
+            child: Column(
+              children: [
+                for (final s in sections)
+                  RadioListTile<String>(
+                    key: ValueKey('combine-into-${s.id}'),
+                    value: s.id,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    title: Text(
+                      '${nameList([for (final o in sections)
+                        if (o.id != s.id) o.name])} into ${s.name}',
+                    ),
+                    subtitle: Text(
+                      all.length > 2
+                          ? settings(e, sections, s)
+                          // No list above gives the sizes, so say them here.
+                          : '${s.name} has ${size(s)} · '
+                                '${settings(e, sections, s)}',
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          // It goes on record only once games have been played.
+          if (sections.any((s) => played(s) > 0)) ...[
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('combine-reason'),
+              controller: reason,
+              decoration: const InputDecoration(labelText: 'Reason (optional)'),
+              onEditingComplete: keepCursor,
+              onSubmitted: problem == null ? (_) => combine() : null,
+            ),
+          ],
+        ],
       ],
     );
   }

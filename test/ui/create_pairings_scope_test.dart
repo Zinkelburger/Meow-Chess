@@ -51,10 +51,10 @@ void main() {
     expect(postState(c.event!, null).caution, isNull);
     rounds(c, q1.id, 5);
     final small =
-        '${q1.name} has 4 players for 5 rounds, so some will '
+        '${q1.name} has 4 players for 5 rounds: some will '
         'meet twice.';
     expect(tooFewPlayers(c.event!, c.event!.sections.first), small);
-    expect(postState(c.event!, null).caution, small);
+    expect(postState(c.event!, null).caution?.text, small);
     expect(postState(c.event!, q2).caution, isNull);
 
     await mountWorkspace(tester, c);
@@ -87,7 +87,7 @@ void main() {
     rounds(c, only().id, n + 1);
     expect(
       tooFewPlayers(c.event!, only()),
-      '${only().name} has $n players for ${n + 1} rounds, so some will '
+      '${only().name} has $n players for ${n + 1} rounds: some will '
       'meet twice.',
     );
     // Withdrawn players are not there to pair.

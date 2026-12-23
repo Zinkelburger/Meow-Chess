@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../domain/model.dart';
 import '../domain/pairing.dart';
+import '../domain/section_placement.dart' show movedOut;
 import 'pane_controls.dart' show textWidth;
 import 'player_actions.dart' show ContextMenuKeys, contextMenu;
 import 'theme.dart';
@@ -184,6 +185,15 @@ class SectionTabs extends StatelessWidget {
   static double _outlinedWidth(BuildContext context, String label) =>
       textWidth(context, label, buttonTextOf(14)).ceil() + 24 + 2 + 18 + 8;
 
+  /// The sections with a tab. One combined into another has none, unless it
+  /// was chosen from the Sections menu: then last, so no tab moves for it.
+  List<Section> get _tabbed => [
+    for (final s in event.sections)
+      if (!movedOut(s)) s,
+    for (final s in event.sections)
+      if (movedOut(s) && s.id == sectionId) s,
+  ];
+
   bool get _setsUp =>
       onSetUp != null && event.sections.any((s) => !s.sideGames);
   bool get _hasQuads => event.sections.any(hasFixedQuadSchedule);
@@ -279,6 +289,14 @@ class SectionTabs extends StatelessWidget {
         onPressed: onPairSideGame,
         child: const Text('Pair a side game…'),
       ),
+      if (event.sections.where((s) => !movedOut(s)).length > 1)
+        MenuItemButton(
+          key: const ValueKey('combine-sections'),
+          leadingIcon: const Icon(Icons.merge, size: 18),
+          onPressed: () =>
+              onMenu(context, SectionMenuAction.combine, sectionId),
+          child: const Text('Combine sections…'),
+        ),
       if (_hasQuads)
         MenuItemButton(
           key: const ValueKey('edit-quad-pairings'),
@@ -332,7 +350,7 @@ class SectionTabs extends StatelessWidget {
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        for (final s in event.sections)
+                        for (final s in _tabbed)
                           _sectionLink(
                             colors,
                             s.name,
@@ -571,6 +589,9 @@ class SectionTabs extends StatelessWidget {
       ),
     );
     return Builder(
+      // The same tab when others come and go beside it, as when sections are
+      // combined and Undo brings one back.
+      key: ValueKey('tab-${id ?? 'all'}'),
       builder: (context) => ContextMenuKeys(
         onMenu: (position) => _openMenu(context, position, id, section),
         child: GestureDetector(

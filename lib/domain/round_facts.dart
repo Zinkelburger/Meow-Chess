@@ -39,6 +39,31 @@ List<Seat> roundSeats(Round round, String playerId) {
     ..sort((a, b) => a.game.leg.compareTo(b.game.leg));
 }
 
+/// Round [number] as [playerId] of [s] played it: with the section it was in.
+/// For one who has joined since, as when sections were combined, that is the
+/// section they were in then. Null when [s] has no such round and they have
+/// none elsewhere.
+({Section section, Round round})? roundPlayed(
+  Event e,
+  Section s,
+  int number,
+  String playerId,
+) {
+  bool inIt(Round r) =>
+      r.byes.any((b) => b.player == playerId) ||
+      roundSeats(r, playerId).isNotEmpty;
+  final own = s.rounds.where((r) => r.number == number).firstOrNull;
+  if ((own == null || !inIt(own)) && s.players.contains(playerId)) {
+    for (final x in e.sections) {
+      if (x.id == s.id) continue;
+      for (final r in x.rounds) {
+        if (r.number == number && inIt(r)) return (section: x, round: r);
+      }
+    }
+  }
+  return own == null ? null : (section: s, round: own);
+}
+
 /// A bye of [points] half-points as US Chess crosstables print it: B a
 /// full-point bye, H a half-point bye, U zero (unpaired), with dashes where
 /// an opponent number would be. A full-point bye is worth the whole round:

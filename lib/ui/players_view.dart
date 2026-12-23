@@ -14,7 +14,7 @@ import 'rating_review_panel.dart';
 import '../domain/eligibility.dart';
 import '../domain/fide.dart';
 import '../domain/model.dart';
-import '../domain/section_placement.dart' show MoveCheck;
+import '../domain/section_placement.dart' show MoveCheck, movedOut;
 import 'membership_style.dart';
 import '../domain/pairing.dart';
 import '../domain/round_facts.dart' show Seat;
@@ -1113,7 +1113,11 @@ class _PlayersViewState extends State<PlayersView> {
             standingsOnly: widget.standingsOnly,
             onTick: tick,
           ),
-        if (players.isEmpty) _EmptyGroup(standingsOnly: widget.standingsOnly),
+        if (players.isEmpty)
+          _EmptyGroup(
+            standingsOnly: widget.standingsOnly,
+            movedOut: s != null && movedOut(s),
+          ),
         // A knockout places by its bracket, not by points. The bracket and
         // the Teams table are keyed by section, so a search that drops one
         // section cannot hand its typed advance reasons to the next.
@@ -1386,7 +1390,7 @@ class _PlayersViewState extends State<PlayersView> {
         r,
         roundCellText(c.event!, p, s, r),
         if (s != null)
-          for (final seat in seatsOf(s, r, p.id)) ...[
+          for (final seat in seatsOf(c.pairingEvent, s, r, p.id)) ...[
             seat.game,
             seatCaption(seat, numbers),
             for (final g in [seat.game]) ...[
@@ -1416,7 +1420,9 @@ class _PlayersViewState extends State<PlayersView> {
       return _RoundCell.blank(width: columns.roundWidth);
     }
     final (mark, tip) = roundCellText(c.event!, p, s, r);
-    final seats = s == null ? const <Seat>[] : seatsOf(s, r, p.id);
+    final seats = s == null
+        ? const <Seat>[]
+        : seatsOf(c.pairingEvent, s, r, p.id);
     return _RoundCell(
       width: columns.roundWidth,
       boxKey: ValueKey('round-${p.id}-$r'),

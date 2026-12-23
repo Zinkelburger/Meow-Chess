@@ -6,6 +6,7 @@ import '../domain/fide.dart';
 import '../domain/model.dart';
 import '../domain/pairing.dart';
 import '../domain/round_facts.dart';
+import '../domain/section_placement.dart' show movedOut;
 import '../domain/standings.dart';
 import '../domain/us_chess.dart' show compareNames, lastNameFirst;
 import '../infrastructure/reports.dart' show chartRating;
@@ -270,7 +271,10 @@ RosterLayout layoutRoster(
   CrosstableOrder order = CrosstableOrder.rating,
   List<String>? entryOrder,
 }) {
-  bool viewed(Section s) => sectionId == null || s.id == sectionId;
+  // With every section listed, one combined into another is left out: its
+  // players and their games are in the section they are in now.
+  bool viewed(Section s) =>
+      sectionId == null ? !movedOut(s) : s.id == sectionId;
   // Roster setup stays separate from the crosstable on the Pairings page.
   final started =
       standingsOnly && e.sections.any((s) => s.rounds.isNotEmpty && viewed(s));
@@ -422,7 +426,7 @@ RosterLayout layoutRoster(
             for (final p in players)
               p.id: [
                 for (var r = 1; r <= s.rounds.length && r <= rounds; r++)
-                  if (r <= s.plannedRounds) ...gamesOf(s, r, p.id),
+                  if (r <= s.plannedRounds) ...gamesOf(e, s, r, p.id),
               ],
     },
     rounds: rounds,
@@ -434,15 +438,16 @@ RosterLayout layoutRoster(
 
 /// [playerId]'s games in round [round] of [s], legs in order: none when
 /// that round is not posted or the player has a bye in it. A bughouse
-/// partner sits at the match's second board, so has the match too.
-List<Game> gamesOf(Section s, int round, String playerId) => [
-  for (final seat in seatsOf(s, round, playerId)) seat.game,
+/// partner sits at the match's second board, so has the match too. A round
+/// played before joining [s] counts ([roundPlayed]).
+List<Game> gamesOf(Event e, Section s, int round, String playerId) => [
+  for (final seat in seatsOf(e, s, round, playerId)) seat.game,
 ];
 
 /// Where [playerId] sat in round [round] of [s] ([roundSeats]).
-List<Seat> seatsOf(Section s, int round, String playerId) {
-  final posted = s.rounds.where((r) => r.number == round).firstOrNull;
-  return posted == null ? const [] : roundSeats(posted, playerId);
+List<Seat> seatsOf(Event e, Section s, int round, String playerId) {
+  final at = roundPlayed(e, s, round, playerId);
+  return at == null ? const [] : roundSeats(at.round, playerId);
 }
 
 /// What a crosstable cell says under its score: the color played and the
@@ -776,7 +781,7 @@ List<(Player, Game)> roundCells(
 ) => [
   for (final p in order)
     if (pairingEvent.sectionOf(p.id) case final section?)
-      for (final g in gamesOf(section, round, p.id)) (p, g),
+      for (final g in gamesOf(pairingEvent, section, round, p.id)) (p, g),
 ];
 
 /// Where [player]'s cell for [gameId] is among [cells]; -1 when it is not.
@@ -802,16 +807,17 @@ int cellIndex(List<(Player, Game)> cells, String player, String gameId) =>
 
 /// A posted round's bye mark, and a tooltip naming each opponent.
 (String, String) _playedText(Event e, Section s, int number, String pid) {
-  final round = s.rounds.where((r) => r.number == number).firstOrNull;
-  if (round == null) return ('', '');
+  final at = roundPlayed(e, s, number, pid);
+  if (at == null) return ('', '');
+  final round = at.round;
   final bye = round.byes.where((b) => b.player == pid).firstOrNull;
   if (bye != null) {
     return (
-      byeMark(bye.points, doubleGames: s.doubleGames),
+      byeMark(bye.points, doubleGames: at.section.doubleGames),
       'Round $number: ${bye.reason}',
     );
   }
-  final seats = seatsOf(s, number, pid);
+  final seats = roundSeats(round, pid);
   if (seats.isEmpty) return ('', '');
   String against(Seat seat) {
     final g = seat.game, o = e.player(seat.opponent);

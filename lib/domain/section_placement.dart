@@ -80,6 +80,10 @@ class MoveCheck {
             'create pairings again afterwards. One Undo takes back both.';
 }
 
+/// A section everyone has moved out of since it played, as when it was
+/// combined into another: only its games are left.
+bool movedOut(Section s) => s.players.isEmpty && s.rounds.isNotEmpty;
+
 /// Players still playing who are in no section, so no round pairs them.
 List<Player> unplacedPlayers(Event event) {
   final placed = event.sections.expand((s) => s.players).toSet();

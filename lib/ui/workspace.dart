@@ -556,15 +556,18 @@ class _WorkspaceState extends State<Workspace> {
     'settings-$sectionId',
     sectionSettingsPanel(c, sectionId!, dock.close),
   );
-  void combine() => dock.show(
-    'combine-$sectionId',
+
+  /// Combine sections, with [ids] ticked.
+  void combine(List<String> ids) => dock.show(
+    'combine-${ids.join(' ')}',
     CombinePanel(
-      key: ValueKey('combine-$sectionId'),
+      key: ValueKey('combine-${ids.join(' ')}'),
       controller: c,
-      sectionId: sectionId!,
+      sectionIds: ids,
       onClose: dock.close,
-      // The players' new section is the one to look at next: its new
-      // pairings when Combine made some, otherwise its roster.
+      // The players' new section is the one to look at next, unless every
+      // section is on screen: its new pairings when Combine made some,
+      // otherwise its roster.
       onCombined: (into) {
         dock.close();
         final latest = c.event!.sections
@@ -573,7 +576,7 @@ class _WorkspaceState extends State<Workspace> {
             ?.rounds
             .lastOrNull;
         pickSection(
-          into,
+          sectionId == null ? null : into,
           next: latest != null && !latest.hasPlay ? TaskView.results : null,
         );
       },
@@ -879,6 +882,7 @@ class _WorkspaceState extends State<Workspace> {
                                           resultsKeys[section?.id ?? 'all']
                                               ?.currentState
                                               ?.showMissing(),
+                                      onCombine: combine,
                                     ),
                             ),
                           ),
@@ -1142,7 +1146,7 @@ class _WorkspaceState extends State<Workspace> {
       case SectionMenuAction.sideGame:
         if (pickSection(id)) pairSideGame(id);
       case SectionMenuAction.combine:
-        if (pickSection(id)) combine();
+        if (pickSection(id)) combine([?id]);
       case SectionMenuAction.help:
         // The section may have gone while its menu was open.
         if (section == null) return;

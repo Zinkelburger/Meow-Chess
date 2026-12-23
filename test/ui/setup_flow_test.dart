@@ -256,8 +256,8 @@ void main() {
     // matters more than the page's merge size; with three rounds it is the
     // page's size that is quoted.
     expect(
-      postState(c.event!, null).caution,
-      'U1800 has 4 players for 4 rounds, so some will meet twice.',
+      postState(c.event!, null).caution?.text,
+      'U1800 has 4 players for 4 rounds: some will meet twice.',
     );
     expect(
       tooFewPlayers(c.event!, u1800.copy(plannedRounds: 3)),
