@@ -26,10 +26,13 @@ jobs:
         include:
           - os: ubuntu-22.04
             device: linux
+          # A slow machine has needed more than 35 minutes for all of it.
           - os: windows-2022
             device: windows
+            timeout: 60
           - os: windows-2025
             device: windows
+            timeout: 60
           # Apple Silicon. Its queue can be long when GitHub is short of Macs;
           # a job that never gets a Mac is cancelled, not failed, and the
           # re-run button retries it.
