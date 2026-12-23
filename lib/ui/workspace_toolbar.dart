@@ -183,9 +183,7 @@ class WorkspaceTopBar extends StatelessWidget {
             onPressed: onToggleEvent,
             style: TextButton.styleFrom(
               foregroundColor: colors.onSurface,
-              backgroundColor: eventOpen
-                  ? colors.surfaceContainerHighest
-                  : null,
+              backgroundColor: eventOpen ? colors.surfaceContainerHigh : null,
               padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
             child: Row(
@@ -337,7 +335,7 @@ class WorkspaceTopBar extends StatelessWidget {
     bool selected = false,
     Key? key,
   }) {
-    final background = selected ? colors.surfaceContainerHighest : null;
+    final background = selected ? colors.surfaceContainerHigh : null;
     final ink = selected ? colors.onSurface : colors.onSurfaceVariant;
     if (word == null) {
       return IconButton(
