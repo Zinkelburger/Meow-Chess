@@ -439,7 +439,19 @@ mixin _SectionCommands on _CommandContext {
         }).event;
       }
     }
-    _moveInto(from, ids, targetId, reason: reason, lateByes: lateByes);
+    final target = from.sections.firstWhere((s) => s.id == targetId);
+    final moving = {...ids}.where((id) => !target.players.contains(id));
+    if (moving.isNotEmpty &&
+        target.rounds.isNotEmpty &&
+        moving.every(
+          (id) =>
+              from.players.any((p) => p.id == id) && from.sectionOf(id) == null,
+        )) {
+      enterLate(moving.toList(), targetId, byes: lateByes);
+      return;
+    }
+    final moved = _movedInto(from, ids, targetId, reason: reason);
+    if (moved != null) change(moved.action, moved.event);
   }
 
   /// Takes back the pairings of [sectionId]'s latest round, which nobody
@@ -528,19 +540,69 @@ mixin _SectionCommands on _CommandContext {
   ///
   /// Pairings nobody has played yet do not stand in the way. Where the
   /// latest round of any section involved is paired but not started and has
-  /// no result in ([unplayedRounds]), those pairings are discarded first, so
-  /// the combined section is paired afresh with everyone in it. Returns how
-  /// many rounds were discarded; the caller pairs again when it is not
-  /// zero. A source left with no rounds of its own goes with its players.
+  /// no result in ([unplayedRounds]), those pairings are discarded and the
+  /// combined section is paired again with everyone in it, all in the same
+  /// step. When that pairing cannot be made the sections are combined all
+  /// the same, and `problem` says why. A source left with no rounds of its
+  /// own goes with its players.
   ///
   /// Everything else is as [movePlayers]: the sections must then have
-  /// played the same number of rounds, with every result in, and once
-  /// rounds are played the move needs a [reason].
-  int combineSections(
+  /// played the same number of rounds, with every result in
+  /// ([combineProblem]). The [reason] goes on record once rounds are played.
+  Future<({bool paired, String? problem})> combineSections(
     Iterable<String> sourceIds,
     String targetId, {
     String reason = '',
-  }) {
+  }) => whilePairing(() async {
+    final (:action, event: combined, :discarded) = _combined(
+      sourceIds,
+      targetId,
+      reason,
+    );
+    if (discarded == 0) {
+      change(action, combined);
+      return (paired: false, problem: null);
+    }
+    final revision = event!.revision;
+    String? problem;
+    try {
+      final batch = await runProposal(combined, targetId, true);
+      if (event?.revision == revision && batch.rounds.isNotEmpty) {
+        change(action, _posted(combined, batch.rounds));
+        secondaryBackup();
+        return (paired: true, problem: null);
+      }
+      problem = batch.issues.values.join(' ');
+    } catch (error) {
+      problem = plainMessage(error);
+    }
+    if (event?.revision != revision) {
+      throw const TournamentException(
+        'The event changed while pairing. Combine the sections again.',
+      );
+    }
+    change(action, combined);
+    return (paired: false, problem: problem);
+  });
+
+  /// Why [combineSections] would refuse these sections as they stand; null
+  /// when it would not.
+  String? combineProblem(Iterable<String> sourceIds, String targetId) {
+    try {
+      _combined(sourceIds, targetId, '');
+      return null;
+    } on TournamentException catch (error) {
+      return error.message;
+    }
+  }
+
+  /// The event with [sourceIds] combined into [targetId], not saved, and how
+  /// many rounds nobody had played were discarded for it.
+  ({String action, Event event, int discarded}) _combined(
+    Iterable<String> sourceIds,
+    String targetId,
+    String reason,
+  ) {
     final e = event!;
     final target = _section(targetId);
     final ids = {...sourceIds};
@@ -559,39 +621,56 @@ mixin _SectionCommands on _CommandContext {
       ...ids,
       targetId,
     });
+    // One has begun the round that another only has paired: that round is to
+    // be finished, not discarded on one side.
+    final involved = [
+      for (final s in e.sections)
+        if (s.id == targetId || ids.contains(s.id)) s,
+    ];
+    final number = target.rounds.length;
+    if (discarded > 0 &&
+        involved.any((s) => unplayedRounds(s) == 0) &&
+        involved.every((s) => s.rounds.length == number)) {
+      final waiting = [
+        for (final s in involved)
+          if (!s.rounds.last.complete) s.name,
+      ];
+      throw TournamentException(
+        'Round $number has begun. Enter its results in ${nameList(waiting)} '
+        'first.',
+      );
+    }
     final emptied = {
       for (final s in cleared.sections)
         if (ids.contains(s.id) && s.rounds.isEmpty) s.id,
     };
-    _moveInto(
+    final moved = _movedInto(
       cleared,
       [for (final s in sources) ...s.players],
       targetId,
-      reason: reason,
+      reason: reason.trim().isEmpty ? 'Combined sections' : reason,
+      dropSections: emptied,
+    );
+    return (
       action:
           'Combine ${nameList([for (final s in sources) s.name])} '
           'into ${target.name}',
-      dropSections: emptied,
-      always: discarded > 0 || emptied.isNotEmpty,
+      event: moved?.event ?? cleared,
+      discarded: discarded,
     );
-    return discarded;
   }
 
-  /// [movePlayers] from [e]: the event as it stands, or with unplayed
-  /// pairings already cleared by [combineSections]. [dropSections] are
-  /// removed in the same step, and [always] commits even when no
-  /// player changes section.
-  void _moveInto(
+  /// [e] with the players [ids] moved into [targetId], not saved; null when
+  /// nobody changes section. [e] is the event as it stands, or with unplayed
+  /// pairings already cleared by [movePlayers] or [combineSections].
+  /// [dropSections] are removed as well, and then it is never null.
+  ({String action, Event event})? _movedInto(
     Event e,
     List<String> ids,
     String targetId, {
     String reason = '',
-    Map<int, int> lateByes = const {},
-    String? action,
     Set<String> dropSections = const {},
-    bool always = false,
   }) {
-    _section(targetId);
     final target = e.sections.firstWhere((s) => s.id == targetId);
     final unknown = ids.where((id) => !e.players.any((p) => p.id == id));
     if (unknown.isNotEmpty) {
@@ -603,13 +682,7 @@ mixin _SectionCommands on _CommandContext {
       for (final id in {...ids})
         if (!target.players.contains(id)) id,
     ];
-    if (moving.isEmpty && !always) return;
-    if (moving.isNotEmpty &&
-        target.rounds.isNotEmpty &&
-        moving.every((id) => e.sectionOf(id) == null)) {
-      enterLate(moving, targetId, byes: lateByes);
-      return;
-    }
+    if (moving.isEmpty && dropSections.isEmpty) return null;
     final sources = e.sections
         .where((s) => s.id != targetId && s.players.any(moving.contains))
         .toList();
@@ -701,12 +774,11 @@ mixin _SectionCommands on _CommandContext {
       );
     }).toList();
     final allocated = keepBoardRanges(e.sections, sections, changed);
-    change(
-      action ??
-          (moving.length == 1
-              ? 'Move ${e.player(moving.single).name} to ${target.name}'
-              : 'Move ${moving.length} players to ${target.name}'),
-      e.copy(
+    return (
+      action: moving.length == 1
+          ? 'Move ${e.player(moving.single).name} to ${target.name}'
+          : 'Move ${moving.length} players to ${target.name}',
+      event: e.copy(
         sections: [
           for (final s in allocated)
             if (!dropSections.contains(s.id)) s,

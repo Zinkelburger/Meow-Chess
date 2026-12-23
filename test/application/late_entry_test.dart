@@ -266,10 +266,9 @@ void main() {
       final from = open(c).id;
       c.addSection('Combined', Format.swiss, 3);
       final into = c.event!.sections.firstWhere((s) => s.id != from).id;
-      expect(c.combineSections([from], into), 1);
+      expect((await c.combineSections([from], into)).paired, true);
       // The bye went with the discarded round.
       expect(c.event!.player('late').byes, isEmpty);
-      await post(c);
       final round = open(c).rounds.single;
       expect(round.byes.where((b) => b.player == 'late'), isEmpty);
       expect(

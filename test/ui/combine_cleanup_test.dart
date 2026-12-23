@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/application/tournament_controller.dart';
+import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/ui/panels.dart';
 
 import '../support.dart';
+import 'inter.dart';
 import 'workspace_host.dart';
 
 void main() {
+  setUpAll(loadInter);
   final confirm = find.byKey(const ValueKey('combine-confirm'));
   String preview(WidgetTester tester) => tester
       .widgetList<Text>(
@@ -29,13 +34,7 @@ void main() {
     await tabMenu(tester, q1.id, 'Combine sections…');
     await tester.tap(find.byKey(ValueKey('combine-into-${q2.id}')));
     await tester.pump();
-    expect(
-      preview(tester),
-      contains(
-        'Moves all 4 players of ${q1.name} into ${q2.name} and removes '
-        'the ${q1.name} tab',
-      ),
-    );
+    expect(preview(tester), 'The 4 players of ${q1.name} join ${q2.name}.');
     // The button says what it will do.
     expect(find.text('Combine into ${q2.name} · 8 players'), findsOneWidget);
     // Nothing has been played, so no reason is asked for.
@@ -68,7 +67,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a played section stays, and the preview says what follows', (
+  testWidgets('a played section keeps its games, and needs no reason', (
     tester,
   ) async {
     final c = fixture(format: Format.roundRobin);
@@ -82,21 +81,13 @@ void main() {
     await tabMenu(tester, q1.id, 'Combine sections…');
     await tester.tap(find.byKey(ValueKey('combine-into-${q2.id}')));
     await tester.pump();
-    final words = preview(tester);
     expect(
-      words,
-      contains('${q1.name} keeps its played rounds and stays as an empty tab.'),
+      preview(tester),
+      'The 4 players of ${q1.name} join ${q2.name} from round 2, with the '
+      'points they have.',
     );
-    expect(words, contains('${q2.name}, which pairs as a Swiss'));
-    expect(words, contains('the US Chess rating report cannot be made'));
-    // A consequence in plain words, not a rule citation.
-    expect(words, isNot(contains('Rule')));
-    expect(words.toLowerCase(), isNot(contains('transition')));
-
-    await tester.enterText(
-      find.byKey(const ValueKey('combine-reason')),
-      'Too few players',
-    );
+    // A reason can be given; without one the record says what was done.
+    expect(find.text('Reason (optional)'), findsOneWidget);
     await tester.ensureVisible(confirm);
     await tester.tap(confirm);
     await tester.pumpAndSettle();
@@ -113,6 +104,33 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(c.event!.transitions.single['reason'], 'Combined sections');
+    // Its tab goes with its players; its games stay under round 1.
+    expect(find.byKey(ValueKey('section-chip-${q1.id}')), findsNothing);
+    final old = after[q1.id]!.rounds.single.games.first;
+    await tester.runAsync(() async => c.post(await c.propose(onlyReady: true)));
+    await pickTab(tester, 'all');
+    await tester.tap(find.byKey(const ValueKey('page-results')));
+    await tester.pumpAndSettle();
+    final box = find.byKey(ValueKey('score-${old.id}-w'));
+    expect(find.textContaining('Round 2 of'), findsOneWidget);
+    expect(box, findsNothing);
+    // The merged crosstable shows round 1 where it was played, and leaves
+    // out the section with nobody in it.
+    expect(find.byKey(ValueKey('round-${old.white}-1')), findsOneWidget);
+    expect(
+      find.byKey(ValueKey('standing-score-${old.id}-${old.white}')),
+      findsOneWidget,
+    );
+    expect(find.text('No players yet.'), findsNothing);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('round-selector')),
+        matching: find.text('1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(box, findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -134,13 +152,7 @@ void main() {
           .groupValue,
       q2.id,
     );
-    expect(
-      preview(tester),
-      contains(
-        'Round 1 is paired but no result is in, so those pairings are '
-        'discarded and ${q2.name} is paired again with everyone.',
-      ),
-    );
+    expect(preview(tester), contains('Round 1 is paired again with everyone.'));
     expect(find.byKey(const ValueKey('combine-reason')), findsNothing);
     await tester.ensureVisible(confirm);
     await tester.tap(confirm);
@@ -169,44 +181,43 @@ void main() {
       ),
       findsOneWidget,
     );
-    // Undo once for the pairings, again for the combine.
-    c.undo();
-    expect(c.event!.sections.single.rounds, isEmpty);
-    c.undo();
+    // One step: one Undo takes back both, and says what it undid.
+    await tester.tap(find.byKey(const ValueKey('undo-notice-undo')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Undid: Combined ${q1.name} into ${q2.name}'),
+      findsOneWidget,
+    );
     expect(c.event!.sections.map((s) => s.rounds.length), [1, 1]);
     expect(c.event!.sections.first.players, q1.players);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the preview counts players too low to play up into the section', (
-    tester,
-  ) async {
-    final c = fixture(format: Format.swiss);
-    addTearDown(c.dispose);
-    // p4–p7 (1800–1650) under 1900. Playing up into the Open takes 1700.
-    c.change(
-      'Name the sections',
-      c.event!.copy(
-        playUpLimit: 200,
-        sections: [
-          c.event!.sections[0].copy(name: 'Open'),
-          c.event!.sections[1].copy(name: 'U1900', ratingCeiling: 1900),
-        ],
-      ),
-    );
-    final [open, u1900] = c.event!.sections;
-    await mountWorkspace(tester, c);
-    await tabMenu(tester, u1900.id, 'Combine sections…');
-    await tester.tap(find.byKey(ValueKey('combine-into-${open.id}')));
-    await tester.pump();
-    expect(
-      preview(tester),
-      contains(
-        '1 of them is rated outside what Open takes (1700 or more to play up)',
-      ),
-    );
-    await tester.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'the preview counts players too low to play up into the section',
+    (tester) async {
+      final c = fixture(format: Format.swiss);
+      addTearDown(c.dispose);
+      // p4–p7 (1800–1650) under 1900. Playing up into the Open takes 1700.
+      c.change(
+        'Name the sections',
+        c.event!.copy(
+          playUpLimit: 200,
+          sections: [
+            c.event!.sections[0].copy(name: 'Open'),
+            c.event!.sections[1].copy(name: 'U1900', ratingCeiling: 1900),
+          ],
+        ),
+      );
+      final [open, u1900] = c.event!.sections;
+      await mountWorkspace(tester, c);
+      await tabMenu(tester, u1900.id, 'Combine sections…');
+      await tester.tap(find.byKey(ValueKey('combine-into-${open.id}')));
+      await tester.pump();
+      expect(preview(tester), contains('1 is rated outside what Open takes.'));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('either section can be the one that stays', (tester) async {
     final c = fixture(format: Format.swiss);
@@ -235,7 +246,7 @@ void main() {
         tester.widget<RadioGroup<String>>(find.byType(RadioGroup<String>));
     expect(group().groupValue, open.id);
     expect(find.text('Combine into Open · 8 players'), findsOneWidget);
-    expect(preview(tester), contains('Moves all 4 players of U1850 into Open'));
+    expect(preview(tester), contains('The 4 players of U1850 join Open.'));
     expect(preview(tester), isNot(contains('rated outside')));
 
     // The other way round is one click.
@@ -245,14 +256,7 @@ void main() {
     expect(find.text('Combine into U1850 · 8 players'), findsOneWidget);
     expect(
       preview(tester),
-      allOf(
-        contains(
-          'Moves all 4 players of Open into U1850 and removes the '
-          'Open tab',
-        ),
-        contains('U1850 keeps its own name, format, rounds and settings.'),
-        contains('4 of them are rated outside what U1850 takes (under 1850)'),
-      ),
+      'The 4 players of Open join U1850. 4 are rated outside what U1850 takes.',
     );
     await tester.ensureVisible(confirm);
     await tester.tap(confirm);
@@ -285,18 +289,8 @@ void main() {
         .value;
     expect([ticked(q1), ticked(q2), ticked(q3)], [true, false, false]);
     expect(find.byType(RadioGroup<String>), findsNothing);
-    expect(
-      find.text('Tick the section to combine with ${q1.name}.'),
-      findsOneWidget,
-    );
-    await tester.ensureVisible(confirm);
-    await tester.tap(confirm);
-    await tester.pump();
-    expect(
-      find.text('Tick the sections to combine: at least two.'),
-      findsOneWidget,
-    );
-    expect(c.event!.sections, hasLength(3));
+    expect(preview(tester), 'Tick the section to combine with ${q1.name}.');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
 
     // All three become one, in whichever of them is chosen.
     await tester.tap(find.byKey(ValueKey('combine-pick-${q2.id}')));
@@ -317,10 +311,7 @@ void main() {
     await tester.pump();
     expect(
       preview(tester),
-      contains(
-        'Moves all 8 players of ${q2.name} and ${q3.name} into ${q1.name} '
-        'and removes the ${q2.name} and ${q3.name} tabs',
-      ),
+      'The 8 players of ${q2.name} and ${q3.name} join ${q1.name}.',
     );
     await tester.ensureVisible(confirm);
     expect(find.text('Combine into ${q1.name} · 12 players'), findsOneWidget);
@@ -335,51 +326,178 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  test('a round with a result in still has to be finished first', () {
-    final c = fixture(format: Format.swiss);
-    addTearDown(c.dispose);
-    final [q1, q2] = c.event!.sections;
-    c.change(
-      'Pair',
-      c.event!.copy(
-        sections: [
-          for (final s in c.event!.sections)
-            s.copy(
-              rounds: [
-                Round(
-                  number: 1,
-                  games: [
-                    Game(
-                      id: 'g-${s.id}',
-                      white: s.players[0],
-                      black: s.players[1],
-                      board: s.boardStart,
-                    ),
-                    Game(
-                      id: 'h-${s.id}',
-                      white: s.players[2],
-                      black: s.players[3],
-                      board: s.boardStart + 1,
+  /// Posts round 1 in [sections] of [c], four players each, in list order.
+  void pair(TournamentController c, Iterable<Section> sections) => c.change(
+    'Pair',
+    c.event!.copy(
+      sections: [
+        for (final s in c.event!.sections)
+          sections.every((x) => x.id != s.id)
+              ? s
+              : s.copy(
+                  rounds: [
+                    Round(
+                      number: 1,
+                      games: [
+                        for (final i in [0, 1])
+                          Game(
+                            id: '${'gh'[i]}-${s.id}',
+                            white: s.players[2 * i],
+                            black: s.players[2 * i + 1],
+                            board: s.boardStart + i,
+                          ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-        ],
-      ),
-    );
+      ],
+    ),
+  );
+
+  test('a round with a result in still has to be finished first', () async {
+    final c = fixture(format: Format.swiss);
+    addTearDown(c.dispose);
+    final [q1, q2] = c.event!.sections;
+    pair(c, [q1, q2]);
+    expect(c.combineProblem([q1.id], q2.id), isNull);
     c.recordResult('g-${q1.id}', Outcome.whiteWin);
-    expect(
-      () => c.combineSections([q1.id], q2.id),
+    final refused =
+        'Round 1 has begun. Enter its results in ${q1.name} and ${q2.name} '
+        'first.';
+    expect(c.combineProblem([q1.id], q2.id), refused);
+    await expectLater(
+      c.combineSections([q1.id], q2.id),
       throwsA(
-        isA<TournamentException>().having(
-          (e) => e.message,
-          'message',
-          contains('Enter the results of the round being played'),
-        ),
+        isA<TournamentException>().having((e) => e.message, 'message', refused),
       ),
     );
     // Nothing was discarded by the refused attempt.
     expect(c.event!.sections.map((s) => s.rounds.length), [1, 1]);
+  });
+
+  test('when the pairing cannot be made the sections are combined all the '
+      'same', () async {
+    final c = _Unpairable(SqliteEventRepository(':memory:'));
+    addTearDown(c.dispose);
+    c.create('Saturday');
+    c.importPlayers([
+      for (var i = 0; i < 8; i++) Player(id: 'p$i', name: 'Player $i'),
+    ]);
+    for (final (i, name) in ['Open', 'U1200'].indexed) {
+      c.createSections(
+        [for (var p = 4 * i; p < 4 * i + 4; p++) 'p$p'],
+        format: Format.swiss,
+        name: name,
+        rounds: 3,
+      );
+    }
+    final [q1, q2] = c.event!.sections;
+    pair(c, [q1, q2]);
+    final done = await c.combineSections([q1.id], q2.id);
+    expect(done, (paired: false, problem: 'No pairing exists.'));
+    expect(c.event!.sections.single.players, hasLength(8));
+    expect(c.event!.sections.single.rounds, isEmpty);
+    c.undo();
+    expect(c.event!.sections.map((s) => s.rounds.length), [1, 1]);
+  });
+
+  testWidgets('on a laptop the button is in view with four sections, and '
+      'nothing moves when it is held back', (tester) async {
+    final c = fixture(count: 16, format: Format.swiss);
+    addTearDown(c.dispose);
+    final [q1, q2, q3, _] = c.event!.sections;
+    pair(c, [q1, q2, q3]);
+    c.recordResult('g-${q1.id}', Outcome.whiteWin);
+    c.recordResult('h-${q1.id}', Outcome.whiteWin);
+    c.recordResult('g-${q2.id}', Outcome.whiteWin);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await tabMenu(tester, q1.id, 'Combine sections…');
+    final spots = [
+      confirm,
+      find.byKey(const ValueKey('combine-preview')),
+      for (final s in c.event!.sections)
+        find.byKey(ValueKey('combine-pick-${s.id}')),
+    ];
+    List<Offset> places() => [for (final f in spots) tester.getTopLeft(f)];
+    final before = places();
+    expect(confirm.hitTestable(), findsOneWidget);
+    // One of its results is missing: said at once, with the button grey.
+    await tester.tap(find.byKey(ValueKey('combine-pick-${q2.id}')));
+    await tester.pumpAndSettle();
+    expect(preview(tester), contains('${q2.name} round 1 (1 to come)'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    expect(confirm.hitTestable(), findsOneWidget);
+    expect(places(), before);
+    // Not started where the other has finished: that round comes first.
+    final paired = c.event!.sections[2].name;
+    await tester.tap(find.byKey(ValueKey('combine-pick-${q2.id}')));
+    await tester.tap(find.byKey(ValueKey('combine-pick-${q3.id}')));
+    await tester.pumpAndSettle();
+    expect(
+      preview(tester),
+      'Round 1 has begun. Enter its results in $paired first.',
+    );
+    expect(places(), before);
+    await tester.tap(find.byKey(ValueKey('combine-pick-${q3.id}')));
+    await tester.tap(find.byKey(ValueKey('combine-pick-${q2.id}')));
+    // The result comes in with the panel open: it can go ahead.
+    c.recordResult('h-${q2.id}', Outcome.whiteWin);
+    await tester.pumpAndSettle();
+    expect(preview(tester), startsWith('The 4 players of'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    expect(places(), before);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.byType(CombinePanel), findsNothing);
+    expect(c.event!.sections.where((s) => s.players.length == 8), hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('prizes left behind are named, and only when there are any', (
+    tester,
+  ) async {
+    final c = fixture(format: Format.swiss);
+    addTearDown(c.dispose);
+    final [q1, q2] = c.event!.sections;
+    c.change(
+      'Prizes',
+      c.event!.copy(
+        sections: [
+          q1.copy(
+            prizes: PrizeTable(
+              list: [
+                Prize(id: 'a', cents: 3000),
+                Prize(id: 'b', place: 2, cents: 2000),
+              ],
+            ),
+          ),
+          q2,
+        ],
+      ),
+    );
+    await mountWorkspace(tester, c);
+    await tabMenu(tester, q1.id, 'Combine sections…');
+    expect(
+      preview(tester),
+      contains("${q1.name}'s prizes (\$50) are not carried over."),
+    );
+    await tester.tap(find.byKey(ValueKey('combine-into-${q1.id}')));
+    await tester.pumpAndSettle();
+    expect(preview(tester), isNot(contains('prizes')));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+}
+
+/// Pairing never works out.
+class _Unpairable extends TournamentController {
+  _Unpairable(super.repository);
+  @override
+  Future<PairingBatch> runProposal(
+    Event snapshot,
+    String? sectionId,
+    bool onlyReady,
+  ) async => PairingBatch(snapshot.revision, const {}, {
+    sectionId!: 'No pairing exists.',
   });
 }

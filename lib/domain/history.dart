@@ -6,6 +6,7 @@ import 'fide.dart';
 import 'fixed_schedule.dart' show crenshawTable;
 import 'model.dart';
 import 'pairing.dart' show hasFixedQuadSchedule;
+import 'section_placement.dart' show movedOut;
 import 'team_standings.dart' show TeamScoring;
 import 'tiebreaks.dart';
 
@@ -646,8 +647,29 @@ List<String> describeChanges(
 
   final oldSections = {for (final s in before.sections) s.id: s};
   final newIds = after.sections.map((s) => s.id).toSet();
-  for (final s in before.sections.where((s) => !newIds.contains(s.id))) {
-    out.add('Removed section ${s.name}');
+  // A section that is gone, or left with only its games.
+  for (final s in before.sections.where(
+    (s) =>
+        !newIds.contains(s.id) ||
+        s.players.isNotEmpty &&
+            after.sections.any((x) => x.id == s.id && movedOut(x)),
+  )) {
+    // All its players went to one other section: the two were combined.
+    final into = s.players.isEmpty
+        ? null
+        : after.sections
+              .where(
+                (x) =>
+                    x.id != s.id &&
+                    oldSections.containsKey(x.id) &&
+                    s.players.every(x.players.contains),
+              )
+              .firstOrNull;
+    if (into != null) {
+      out.add('Combined ${s.name} into ${into.name}');
+    } else if (!newIds.contains(s.id)) {
+      out.add('Removed section ${s.name}');
+    }
   }
   for (final s in after.sections) {
     final o = oldSections[s.id];

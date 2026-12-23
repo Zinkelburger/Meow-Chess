@@ -161,11 +161,7 @@ void main() {
     final c = twoSections();
     addTearDown(c.dispose);
     await playRound(c);
-    c.movePlayers(
-      named(c, 'A').players,
-      named(c, 'B').id,
-      reason: 'Too few players in A',
-    );
+    await c.combineSections([named(c, 'A').id], named(c, 'B').id);
     await playRound(c);
 
     expect(ratingPreflight(c.event!), isEmpty);

@@ -103,6 +103,15 @@ mixin _CommandContext {
   /// Copies the saved event to the backup folder, warning on failure.
   void secondaryBackup();
 
+  // From the round commands, for a change that also pairs.
+  Future<T> whilePairing<T>(Future<T> Function() work);
+  Future<PairingBatch> runProposal(
+    Event snapshot,
+    String? sectionId,
+    bool onlyReady,
+  );
+  Event _posted(Event e, Map<String, Round> rounds);
+
   Section _section(String id) =>
       event!.sections.where((s) => s.id == id).firstOrNull ??
       (throw const TournamentException('That section no longer exists.'));
