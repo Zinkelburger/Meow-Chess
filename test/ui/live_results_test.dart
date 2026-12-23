@@ -741,6 +741,8 @@ void main() {
     await tester.tap(find.text('Pairings').first);
     await tester.pumpAndSettle();
     expect(find.text('Use ½–½'), findsOneWidget);
+    // The strip scrolls by itself when the test font fills it.
+    await tester.ensureVisible(find.byKey(const ValueKey('live-results-stop')));
     await tester.tap(find.byKey(const ValueKey('live-results-stop')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('live-results')), findsNothing);

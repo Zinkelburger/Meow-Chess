@@ -32,10 +32,17 @@ Future<void> mount(
   await tester.pump();
 }
 
-String roundLine(WidgetTester tester) => tester
-    .widget<Text>(find.byKey(const ValueKey('round-line')))
-    .textSpan!
-    .toPlainText();
+/// The round's heading: one line, or two where the crosstable is beside it.
+String roundLine(WidgetTester tester) => [
+  for (final e
+      in find
+          .descendant(
+            of: find.byKey(const ValueKey('round-line')),
+            matching: find.byType(RichText),
+          )
+          .evaluate())
+    (e.widget as RichText).text.toPlainText(),
+].join('\n');
 
 void finish(TournamentController c, String sectionId) {
   final s = c.event!.sections.firstWhere((s) => s.id == sectionId);
@@ -118,7 +125,7 @@ void main() {
         Outcome.whiteWin,
       );
       expect(
-        find.textContaining('choose Correct a result to change it'),
+        find.textContaining('Correct a result to change it'),
         findsOneWidget,
       );
 

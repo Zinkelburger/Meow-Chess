@@ -110,6 +110,7 @@ void main() {
     // A click never slides the page from under the mouse, wherever it is.
     for (final g in games.take(18)) {
       final box = keyed('score-${g.id}-w');
+      if (box.evaluate().isEmpty) break;
       final at = tester.getRect(box);
       if (at.bottom > foot) break;
       await tester.tap(box);

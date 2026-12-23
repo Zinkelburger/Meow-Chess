@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/services.dart';
 
 import '../application/diagnostics.dart';
@@ -444,10 +445,23 @@ class ResultsViewState extends State<ResultsView> {
   /// a mounted context counts.
   static bool _built(FocusNode node) => node.context?.mounted ?? false;
 
+  /// A click on a board's row. A name waits to see whether a click is the
+  /// first of two; when its row is taken down meanwhile, the click arrives
+  /// while the page is being drawn, for a board no longer there.
+  void clickBoard(String gameId) {
+    if (WidgetsBinding.instance.schedulerPhase !=
+        SchedulerPhase.persistentCallbacks) {
+      focusBox(gameId, true);
+    }
+  }
+
+  /// Puts the cursor in a box. The page scrolls only when the box is cut off,
+  /// and then no further than it takes, except that [typing] a result brings
+  /// the next boards into sight too.
   void focusBox(
     String gameId,
     bool white, {
-    bool clicked = false,
+    bool typing = false,
     int tries = 8,
   }) {
     final node = box(gameId, white);
@@ -463,7 +477,7 @@ class ResultsViewState extends State<ResultsView> {
         }
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => mounted
-              ? focusBox(gameId, white, clicked: clicked, tries: tries - 1)
+              ? focusBox(gameId, white, typing: typing, tries: tries - 1)
               : null,
         );
         return;
@@ -478,10 +492,7 @@ class ResultsViewState extends State<ResultsView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = node.context;
       if (target == null || !target.mounted) return;
-      if (!clicked) return _keepInView(gameId, target);
-      // The page never slides from under the mouse: only a box cut off by
-      // an edge is brought in, and no further.
-      revealFully(target);
+      typing ? _keepInView(gameId, target) : revealFully(target);
     });
   }
 
@@ -680,7 +691,7 @@ class ResultsViewState extends State<ResultsView> {
     }
     final ids = order ?? [for (final r in visibleRows()) r.game.id];
     final next = nextOpenGame(ids, rows(), gameId);
-    next != null ? focusBox(next, true) : rest();
+    next != null ? focusBox(next, true, typing: true) : rest();
   }
 
   /// A key on a score box applies at once. Replacing or clearing a result
@@ -1166,7 +1177,8 @@ class ResultsViewState extends State<ResultsView> {
                 if (!mounted) return;
                 if (boxes.hasPrimaryFocus) {
                   // Its board may now be far down the longer list.
-                  resume(gameOfBox(activeBox!));
+                  final at = activeBox!;
+                  focusBox(gameOfBox(at), at.endsWith('-w'));
                 } else if (cursorFree) {
                   focusFirst();
                 }
@@ -1327,7 +1339,7 @@ class ResultsViewState extends State<ResultsView> {
               entryBox: entryBox,
               whiteBox: _scoreBox(row, white: true),
               blackBox: _scoreBox(row, white: false),
-              onTap: () => focusBox(row.game.id, true, clicked: true),
+              onTap: () => clickBoard(row.game.id),
               onShowPlayer: showPlayer,
               onPickSwap: pickSwap,
               onWithdraw: withdraw,
@@ -1361,7 +1373,7 @@ class ResultsViewState extends State<ResultsView> {
       entry: boxKey(g.id, white) == entryBox,
       onKey: (event) => onKey(_boards[g.id] ?? row, white, event),
       onFocusChange: () => setState(() {}),
-      onTap: () => focusBox(g.id, white, clicked: true),
+      onTap: () => focusBox(g.id, white),
       onShowPlayer: showPlayer,
     );
   }
