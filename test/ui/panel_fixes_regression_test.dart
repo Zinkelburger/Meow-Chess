@@ -182,15 +182,26 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('pool-none')));
       await tester.pumpAndSettle();
-      expect(find.text('Section not created yet'), findsNothing);
+      bool draft() => tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Discard draft'))
+          .enabled;
+      expect(draft(), isFalse);
       expect(c.workspaceState.read('draft-new-section') ?? '', isEmpty);
+      final create = tester.getRect(
+        find.byKey(const ValueKey('create-section')),
+      );
       // A real choice is kept as a draft, and undoing it clears the draft.
       await tester.tap(find.text('Round robin'));
       await tester.pumpAndSettle();
-      expect(find.text('Section not created yet'), findsOneWidget);
+      expect(draft(), isTrue);
+      // Create says what it will do; no line over it takes the form's room.
+      expect(
+        tester.getRect(find.byKey(const ValueKey('create-section'))),
+        create,
+      );
       await tester.tap(find.text('Swiss'));
       await tester.pumpAndSettle();
-      expect(find.text('Section not created yet'), findsNothing);
+      expect(draft(), isFalse);
     });
 
     testWidgets('round-robin rounds are checked against the field size', (

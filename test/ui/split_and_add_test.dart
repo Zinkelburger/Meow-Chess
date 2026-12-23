@@ -155,6 +155,18 @@ void main() {
       double top(String pool) => tester.getRect(k('pool-$pool')).top;
       expect(top('unassigned'), lessThan(top('ticked')));
       expect(k('pool-unassigned').hitTestable(), findsOneWidget);
+      // Asked right after the rounds, before what is seldom changed.
+      expect(
+        top('unassigned'),
+        greaterThan(tester.getRect(k('new-section-rounds')).bottom),
+      );
+      for (final rare in ['doubleGames', 'ratedBy']) {
+        expect(
+          tester.getRect(k('new-section-$rare')).top,
+          greaterThan(tester.getRect(k('pool-none')).bottom),
+          reason: rare,
+        );
+      }
       await tester.ensureVisible(k('pool-none'));
       await press(tester, k('pool-none'));
       expect(top('unassigned'), lessThan(top('ticked')));

@@ -1030,7 +1030,7 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
   }
 
   /// Rounds and time control on one row, the time control's rating
-  /// category under it, then games per round.
+  /// category under it.
   Widget announcementBand(TextStyle muted) {
     final e = c.event!;
     final count = widget.playerCount;
@@ -1062,11 +1062,6 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
           )
         : null;
     final time = textField('timeControl', 'Time control', problemBelow: paired);
-    final showDouble = supportsDoubleGames(format) && !holland;
-    // A knockout plays matches: the same setting as in its Pairing rules.
-    final knockout = format == Format.knockout;
-    final matchGames = extensionKey(Format.knockout, 'gamesPerMatch');
-    final two = knockout ? value(matchGames) == '2' : flag('doubleGames');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1133,48 +1128,58 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
           ?problemLine('startDate'),
           ?problemLine('endDate'),
         ],
-        if (showDouble) ...[
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(knockout ? 'Games per match' : 'Games per round'),
-              if (locked) ...[
-                Text(
-                  two ? 'Two' : 'One',
-                  key: k('double-locked'),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                lockNote(),
-              ] else
-                SegmentedButton<bool>(
-                  key: k('doubleGames'),
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('One')),
-                    ButtonSegment(value: true, label: Text('Two')),
-                  ],
-                  selected: {two},
-                  onSelectionChanged: (v) => knockout
-                      ? set(matchGames, v.first ? '2' : '1')
-                      : setDoubleGames(v.first),
-                ),
-            ],
+      ],
+    );
+  }
+
+  /// One game or two against each opponent.
+  Widget gamesRow(TextStyle muted) {
+    // A knockout plays matches: the same setting as in its Pairing rules.
+    final knockout = format == Format.knockout;
+    final matchGames = extensionKey(Format.knockout, 'gamesPerMatch');
+    final two = knockout ? value(matchGames) == '2' : flag('doubleGames');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(knockout ? 'Games per match' : 'Games per round'),
+            if (locked) ...[
+              Text(
+                two ? 'Two' : 'One',
+                key: k('double-locked'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              lockNote(),
+            ] else
+              SegmentedButton<bool>(
+                key: k('doubleGames'),
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: false, label: Text('One')),
+                  ButtonSegment(value: true, label: Text('Two')),
+                ],
+                selected: {two},
+                onSelectionChanged: (v) => knockout
+                    ? set(matchGames, v.first ? '2' : '1')
+                    : setDoubleGames(v.first),
+              ),
+          ],
+        ),
+        if (two)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(switch (format) {
+              Format.roundRobin =>
+                'Both games in the same round, colors reversed. A second cycle instead is under Pairing rules.',
+              Format.knockout => 'Two-game matches, colors reversed.',
+              _ =>
+                'Each pairing plays twice, colors reversed; byes score for both games.',
+            }, style: muted),
           ),
-          if (two)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(switch (format) {
-                Format.roundRobin =>
-                  'Both games in the same round, colors reversed. A second cycle instead is under Pairing rules.',
-                Format.knockout => 'Two-game matches, colors reversed.',
-                _ =>
-                  'Each pairing plays twice, colors reversed; byes score for both games.',
-              }, style: muted),
-            ),
-        ],
       ],
     );
   }
@@ -1778,13 +1783,17 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
           const SizedBox(height: 12),
         ],
         announcementBand(muted),
-        if (offersFide(format) && !holland) ...[
-          const SizedBox(height: 16),
-          ratingRow(muted),
-        ],
         if (widget.whoGoesIn case final who?) ...[
           const SizedBox(height: 20),
           who,
+        ],
+        if (supportsDoubleGames(format) && !holland) ...[
+          const SizedBox(height: 16),
+          gamesRow(muted),
+        ],
+        if (offersFide(format) && !holland) ...[
+          const SizedBox(height: 16),
+          ratingRow(muted),
         ],
         const SizedBox(height: 16),
         group('byes', 'Byes', byesFields(), summary: byesSummary),

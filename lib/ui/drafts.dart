@@ -123,14 +123,20 @@ class DraftStatus extends StatelessWidget {
   final FormDraft draft;
 
   /// What an edited form says about itself: a form that applies its edit
-  /// as it closes says so instead of calling it a draft.
-  final String pending;
+  /// as it closes says so instead of calling it a draft. Null says nothing
+  /// until the draft cannot be written.
+  final String? pending;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: draft.store,
     builder: (context, _) {
       final error = draft.store.failures[draft.key];
-      if (!draft.dirty && error == null) return const SizedBox.shrink();
+      final words = error != null
+          ? 'Draft not saved to disk. $error'
+          : draft.dirty
+          ? pending
+          : null;
+      if (words == null) return const SizedBox.shrink();
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Semantics(
@@ -140,7 +146,7 @@ class DraftStatus extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                error == null ? pending : 'Draft not saved to disk. $error',
+                words,
                 style: TextStyle(
                   color: error == null
                       ? Theme.of(context).colorScheme.onSurfaceVariant
