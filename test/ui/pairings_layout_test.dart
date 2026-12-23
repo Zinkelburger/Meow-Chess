@@ -200,7 +200,7 @@ void main() {
       find.text('Add players, then put them in a section to pair them.'),
       findsOneWidget,
     );
-    expect(tester.getTopLeft(find.text('No players yet')).dx, 12);
+    expect(tester.getTopLeft(find.text('No players yet')).dx, pageGutter);
     for (final key in ['board-search', 'player-search', 'no-players']) {
       expect(find.byKey(ValueKey(key)), findsNothing);
     }
@@ -323,13 +323,9 @@ void main() {
       c.event!.games.firstWhere((g) => g.id == locked.id).outcome,
       Outcome.whiteWin,
     );
-    expect(
-      find.text(
-        '${ahead.name} round 1 is read-only · choose Correct a result to '
-        'change it',
-      ),
-      findsOneWidget,
-    );
+    // Which round is locked, over what to do about it.
+    expect(find.text('${ahead.name} round 1 is read-only'), findsOneWidget);
+    expect(find.textContaining('hoose Correct a result'), findsOneWidget);
     // On its own, that round is simply read-only.
     await mount(
       tester,
