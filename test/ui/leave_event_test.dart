@@ -199,4 +199,21 @@ void main() {
     expect(saved().sections.first.name, 'Premier');
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('an error bar does not follow into the next event', (
+    tester,
+  ) async {
+    await start(tester);
+    final missing = p.join(directory.path, 'missing.meow');
+    await binding.defaultBinaryMessenger.handlePlatformMessage(
+      files.name,
+      files.codec.encodeMethodCall(MethodCall('open', [missing])),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsOneWidget);
+    await openOther(tester);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

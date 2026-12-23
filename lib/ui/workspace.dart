@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../application/diagnostics.dart';
-import '../application/event_repository.dart';
 import '../application/member_lookup.dart';
 import '../application/tournament_controller.dart';
 import '../domain/announcement.dart';
@@ -143,6 +142,7 @@ class WorkspaceState extends State<Workspace> {
   @override
   void initState() {
     super.initState();
+    _seen = c.event?.revision;
     c.addListener(eventChanged);
     FocusManager.instance.addListener(keepShortcuts);
     ratingRefresh.addListener(ratingsChanged);
@@ -230,6 +230,9 @@ class WorkspaceState extends State<Workspace> {
   /// was last built for.
   int announced = 0, minutes = 0;
 
+  /// The revision last shown.
+  int? _seen;
+
   /// Each region as last built, with what it was built from. Flutter leaves
   /// a region alone when it is handed the same widget again, so a change
   /// redraws only the regions that show it: a typed result leaves the top
@@ -249,6 +252,9 @@ class WorkspaceState extends State<Workspace> {
 
   /// The event changed, or a backup ran or failed.
   void eventChanged() {
+    final revision = c.event?.revision;
+    if (revision != _seen && mounted) changeSaved(context);
+    _seen = revision;
     _backupRead = false;
     announced++;
     refresh();
@@ -864,51 +870,6 @@ class WorkspaceState extends State<Workspace> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    if (c.backupWarning != null)
-                                      MaterialBanner(
-                                        content: Text(c.backupWarning!),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: c.secondaryBackup,
-                                            child: const Text('Retry'),
-                                          ),
-                                        ],
-                                      ),
-                                    if (c.fileWarning case final warning?)
-                                      MaterialBanner(
-                                        key: const ValueKey(
-                                          'event-file-problem',
-                                        ),
-                                        content: Text(warning),
-                                        actions: [
-                                          if (c.repository.keptCopy
-                                              case final kept?)
-                                            TextButton(
-                                              onPressed: () =>
-                                                  widget.onOpenCopy?.call(kept),
-                                              child: const Text(
-                                                'Open that copy',
-                                              ),
-                                            ),
-                                          TextButton(
-                                            onPressed: () async {
-                                              final copy =
-                                                  await WorkspaceActions(
-                                                    context,
-                                                    c,
-                                                  ).saveCopy();
-                                              if (copy != null) {
-                                                widget.onOpenCopy?.call(copy);
-                                              }
-                                            },
-                                            child: const Text(
-                                              kIsWeb
-                                                  ? 'Download a copy'
-                                                  : 'Save a copy…',
-                                            ),
-                                          ),
-                                        ],
-                                      ),
                                     if (c.openNotice case final notice?)
                                       MaterialBanner(
                                         key: const ValueKey('open-notice'),
@@ -1235,6 +1196,9 @@ class WorkspaceState extends State<Workspace> {
       _backedUp = backup != null && backup.length > 2 ? backup[2] : null;
     }
     final backedUp = _backedUp == null ? null : historyTime(_backedUp!);
+    // Opened again on the version gone back to, which looks like the newest.
+    final latest = c.latestNode;
+    final earlier = move == null && latest != null && latest != c.graph.head;
     // Rebuilt by itself for a print's progress or a failed draft write.
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -1242,7 +1206,13 @@ class WorkspaceState extends State<Workspace> {
         stateFailed,
         ?widget.storage,
       ]),
-      builder: (context, _) => statusLine(e, saved, move, backedUp),
+      builder: (context, _) => statusLine(
+        e,
+        saved,
+        move,
+        backedUp,
+        returnTo: earlier ? latest : null,
+      ),
     );
   }
 
@@ -1250,8 +1220,9 @@ class WorkspaceState extends State<Workspace> {
     Event e,
     String? saved,
     ({String verb, int from, int to})? move,
-    String? backedUp,
-  ) {
+    String? backedUp, {
+    int? returnTo,
+  }) {
     final printing = dock.printStatus.value;
     return WorkspaceStatusBar(
       printing: printing?.message,
@@ -1260,22 +1231,23 @@ class WorkspaceState extends State<Workspace> {
       // time of the version the event is on.
       savedAt: saved == null ? null : historyTime(saved),
       saving: !c.repository.stored,
-      fileProblem: switch (c.fileProblem) {
-        null => null,
-        EventFileProblem.moved => 'Event file moved or deleted',
-        EventFileProblem.unreachable => 'Event file cannot be reached',
-        EventFileProblem.overwritten => 'Event file written over',
-        EventFileProblem.notStored => 'Not saved',
-      },
-      moved: _moved,
+      saved: c.fileProblem == null,
+      warning: warning,
+      moved: returnTo == null ? _moved : 'The event is on an earlier version',
       moveBack: switch (move?.verb) {
         'Undid' => 'Redo',
         'Redid' => 'Undo',
-        null => null,
+        null => returnTo == null ? null : 'Return to latest',
         _ => 'Go back',
       },
       onMoveBack: move == null
-          ? null
+          ? returnTo == null
+                ? null
+                : () => step(
+                    returnTo,
+                    ({bool acceptLosses = false}) =>
+                        c.restore(returnTo, acceptLosses: acceptLosses),
+                  )
           : switch (move.verb) {
               'Undid' => redo,
               'Redid' => undo,
@@ -1290,7 +1262,8 @@ class WorkspaceState extends State<Workspace> {
           ? 'Download a copy'
           : e.backupFolder.isEmpty
           ? 'No backup folder'
-          : c.backupWarning != null
+          // Said by the warning, unless that is about something worse.
+          : c.backupWarning != null && c.fileWarning != null
           ? 'Backup failed'
           : backedUp == null
           ? 'Backups on'
@@ -1302,6 +1275,38 @@ class WorkspaceState extends State<Workspace> {
       workspaceStateFailed: stateFailed.value,
       onRetryWorkspaceState: c.workspaceState.retry,
     );
+  }
+
+  /// What has gone wrong with the file or its backup, with what to do about
+  /// it. A file that is not saved comes before a backup that failed.
+  StatusWarning? get warning {
+    if (c.fileWarning case final text?) {
+      return (
+        text: text,
+        actions: [
+          if (c.repository.keptCopy case final kept?)
+            (
+              label: 'Open that copy',
+              run: () {
+                if (canLeave()) widget.onOpenCopy?.call(kept);
+              },
+            ),
+          (
+            label: kIsWeb ? 'Download a copy' : 'Save a copy…',
+            // What is typed goes into the copy.
+            run: () async {
+              if (!canLeave()) return;
+              final copy = await WorkspaceActions(context, c).saveCopy();
+              if (copy != null) widget.onOpenCopy?.call(copy);
+            },
+          ),
+        ],
+      );
+    }
+    if (c.backupWarning case final text?) {
+      return (text: text, actions: [(label: 'Retry', run: c.secondaryBackup)]);
+    }
+    return null;
   }
 
   void showBackups() => dock.id == 'backups'

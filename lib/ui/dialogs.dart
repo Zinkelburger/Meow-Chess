@@ -1,3 +1,5 @@
+import 'dart:io' show FileSystemException;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -28,9 +30,25 @@ class FieldSpec {
   final Map<String, String>? options;
 }
 
+bool _refusedChange = false;
+
+/// Takes the error bar away, as the event it is about closes or another one
+/// opens.
+void clearFailure(BuildContext context) =>
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+
+/// Takes away an error that a change was refused, now that one was saved.
+/// Any other problem stays until it is dismissed.
+void changeSaved(BuildContext context) {
+  if (_refusedChange) clearFailure(context);
+}
+
 /// Shows a problem until it is dismissed: errors must not time out before
 /// a TD who was helping a player gets back to the screen.
 void showFailure(BuildContext context, Object error) {
+  // A message in words is about a file or a printer; the rest are what the
+  // event said when it refused a change.
+  _refusedChange = error is! String && error is! FileSystemException;
   final message = plainMessage(error);
   Diagnostics.record(
     'error notification',

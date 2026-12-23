@@ -75,12 +75,15 @@ void main() {
       Process.runSync('cp', [older, eventPath]);
       await tester.pump(const Duration(seconds: 11));
       await tester.pump();
-      expect(find.text('Event file written over'), findsOneWidget);
+      expect(
+        find.textContaining('written over this event file'),
+        findsOneWidget,
+      );
       expect(find.textContaining('Event saved'), findsNothing);
       expect(find.byType(Dialog), findsNothing);
       await tester.tap(find.text('Open that copy'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('event-file-problem')), findsNothing);
+      expect(find.byKey(const ValueKey('status-warning')), findsNothing);
       expect(find.textContaining('Event saved'), findsOneWidget);
       expect(find.textContaining('event-kept-r'), findsWidgets);
       await tester.pumpWidget(const SizedBox());

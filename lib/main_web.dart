@@ -291,6 +291,12 @@ class _MeowWebAppState extends State<MeowWebApp> {
       GlobalObjectKey<WorkspaceState>(c).currentState?.canLeave() ?? true,
   };
 
+  /// An error bar belongs to the event it was shown in.
+  void _clearFailure() {
+    final context = navigator.currentContext;
+    if (context != null && context.mounted) clearFailure(context);
+  }
+
   void _closeRetiring() {
     final retiring = _retiring.toList();
     _retiring.clear();
@@ -321,6 +327,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
       if (next.event == null) {
         throw const FormatException('This file has no Meow-Chess event.');
       }
+      _clearFailure();
       _retire(controller);
       controller = next;
       path = filename;
@@ -359,6 +366,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
   }
 
   void close() {
+    _clearFailure();
     if (path case final closing?) _touch(closing);
     _retire(controller);
     setState(() {
@@ -485,7 +493,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
     } catch (e, stack) {
       Diagnostics.record('create event', 'failed', error: e, stack: stack);
       _deleteDatabase(target);
-      if (context.mounted) showFailure(context, e);
+      return plainMessage(e);
     }
     return null;
   }

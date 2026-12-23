@@ -351,6 +351,12 @@ class _MeowAppState extends State<MeowApp> {
       GlobalObjectKey<WorkspaceState>(c).currentState?.canLeave() ?? true,
   };
 
+  /// An error bar belongs to the event it was shown in.
+  void _clearFailure() {
+    final context = navigator.currentContext;
+    if (context != null && context.mounted) clearFailure(context);
+  }
+
   @override
   void dispose() {
     startScroll.dispose();
@@ -436,6 +442,7 @@ class _MeowAppState extends State<MeowApp> {
         ...recent.where((x) => !_samePath(x, filename)),
       ].take(12).toList();
       _readRecentStamps();
+      _clearFailure();
       opened = true;
     } catch (e, stack) {
       Diagnostics.record('open event', 'failed', error: e, stack: stack);
@@ -603,7 +610,7 @@ class _MeowAppState extends State<MeowApp> {
         context: {'path': ?destination},
       );
       _removeIfEmpty(folder);
-      if (context.mounted) showFailure(context, e);
+      return plainMessage(e);
     }
     return null;
   }
@@ -759,6 +766,7 @@ class _MeowAppState extends State<MeowApp> {
   }
 
   void close() {
+    _clearFailure();
     _retire(controller);
     setState(() {
       controller = null;

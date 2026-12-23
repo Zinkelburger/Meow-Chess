@@ -308,8 +308,17 @@ class PostNotes extends StatelessWidget {
   }
 }
 
+/// Something wrong with the event's file or its backup, and what can be done
+/// about it.
+typedef StatusWarning = ({
+  String text,
+  List<({String label, VoidCallback run})> actions,
+});
+
 /// What is safe: when the file was last saved, when it was last backed up,
-/// and where it lives. Backups open from here. A direct print says here
+/// and where it lives. What is not safe stands here too, in the error colour,
+/// for as long as it lasts: it moves nothing on the page.
+/// Backups open from here. A direct print says here
 /// where it is going and when it has gone.
 class WorkspaceStatusBar extends StatelessWidget {
   const WorkspaceStatusBar({
@@ -322,7 +331,8 @@ class WorkspaceStatusBar extends StatelessWidget {
     this.moved,
     this.moveBack,
     this.onMoveBack,
-    this.fileProblem,
+    this.saved = true,
+    this.warning,
     this.saving = false,
     this.printing,
     this.printingNow = false,
@@ -330,9 +340,10 @@ class WorkspaceStatusBar extends StatelessWidget {
     super.key,
   });
 
-  /// Set when the event's file has gone from where it was opened: shown in
-  /// place of "Event saved", which would no longer be true.
-  final String? fileProblem;
+  /// False when the event's file has gone from where it was opened: "Event
+  /// saved" would no longer be true, and [warning] says why.
+  final bool saved;
+  final StatusWarning? warning;
 
   /// While the last change is still on its way to where it is kept, as in
   /// the browser: "Event saved" would not be true yet.
@@ -391,7 +402,12 @@ class WorkspaceStatusBar extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, bar) => Row(
             children: [
-              Expanded(child: _facts(colors, style)),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) =>
+                      _facts(context, colors, style, box.maxWidth),
+                ),
+              ),
               ConstrainedBox(
                 constraints: BoxConstraints(
                   maxWidth: math.max(120, bar.maxWidth - _kept(context, style)),
@@ -408,7 +424,7 @@ class WorkspaceStatusBar extends StatelessWidget {
   static const _between = '  ·  ';
 
   String get _savedText =>
-      fileProblem ?? (savedAt == null ? 'Event saved' : 'Event saved $savedAt');
+      savedAt == null ? 'Event saved' : 'Event saved $savedAt';
 
   static const _unsaved = 'Draft or workspace state not saved';
 
@@ -421,6 +437,9 @@ class WorkspaceStatusBar extends StatelessWidget {
         words(_savedText) +
         words(_between) +
         button(backup) +
+        (warning == null
+            ? 0
+            : words(_between) + _warningWidth(context, warning!)) +
         (moved == null
             ? 0
             : words(_between) + words(moved!) + button(moveBack ?? '')) +
@@ -431,26 +450,114 @@ class WorkspaceStatusBar extends StatelessWidget {
         12;
   }
 
-  /// What is safe, then what just happened, then the event in brief.
-  Widget _facts(ColorScheme colors, TextStyle style) => SingleChildScrollView(
+  static const _warningStyle = TextStyle(
+    fontSize: 12,
+    height: 1.2,
+    fontWeight: FontWeight.w600,
+  );
+
+  /// The least a warning's words are left; hovering shows them all.
+  static const _warningWords = 130.0;
+
+  /// The room [w] takes with its words cut to [_warningWords].
+  static double _warningWidth(BuildContext context, StatusWarning w) =>
+      8 +
+      18 +
+      MediaQuery.textScalerOf(context).scale(_warningWords) +
+      w.actions.fold(
+        4.0,
+        (sum, a) => sum + textWidth(context, a.label, buttonTextOf(12)) + 22,
+      );
+
+  /// [w] on one line, its words in at most [room].
+  Widget _warning(
+    BuildContext context,
+    ColorScheme colors,
+    StatusWarning w,
+    double room,
+  ) => Semantics(
+    container: true,
+    liveRegion: true,
+    child: Container(
+      key: const ValueKey('status-warning'),
+      height: NoticeSlot.heightOf(context),
+      padding: const EdgeInsets.only(left: 8, right: 4),
+      decoration: BoxDecoration(
+        color: colors.error,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.warning_amber, size: 14, color: colors.onError),
+          const SizedBox(width: 4),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: room),
+            child: Tooltip(
+              message: w.text,
+              excludeFromSemantics: true,
+              child: Text(
+                w.text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _warningStyle.copyWith(color: colors.onError),
+              ),
+            ),
+          ),
+          for (final a in w.actions)
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: OutlinedButton(
+                onPressed: a.run,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colors.onError,
+                  backgroundColor: colors.error,
+                  side: BorderSide(color: colors.onError),
+                  minimumSize: const Size(0, 22),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  textStyle: buttonTextOf(12),
+                ),
+                child: Text(a.label),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  /// What is safe, then what is not, then what just happened, then the event
+  /// in brief. A warning's words get the [room] the rest leaves.
+  Widget _facts(
+    BuildContext context,
+    ColorScheme colors,
+    TextStyle style,
+    double room,
+  ) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     child: Row(
       children: [
         Icon(
-          fileProblem != null
+          !saved
               ? Icons.warning_amber
               : saving
               ? Icons.hourglass_empty
               : Icons.check,
           size: 14,
-          color: fileProblem == null ? colors.onSurfaceVariant : colors.error,
+          color: saved ? colors.onSurfaceVariant : colors.error,
         ),
         const SizedBox(width: 4),
-        if (fileProblem != null)
-          Text(
-            fileProblem!,
-            key: const ValueKey('status-saved'),
-            style: style.copyWith(color: colors.error),
+        if (!saved)
+          // In the room of the words it replaces.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: textWidth(context, _savedText, style),
+            ),
+            child: Text(
+              'Not saved',
+              key: const ValueKey('status-saved'),
+              style: style.copyWith(color: colors.error),
+            ),
           )
         else
           // "Saving…" takes the room of the words that replace it.
@@ -488,6 +595,16 @@ class WorkspaceStatusBar extends StatelessWidget {
         ),
         // What comes and goes sits after Event saved and Backup, so
         // they never shift sideways; only the summary at the end moves.
+        if (warning case final w?) ...[
+          ExcludeSemantics(child: Text(_between, style: style)),
+          _warning(
+            context,
+            colors,
+            w,
+            MediaQuery.textScalerOf(context).scale(_warningWords) +
+                math.max(0, room - _kept(context, style)),
+          ),
+        ],
         if (moved != null) ...[
           ExcludeSemantics(child: Text(_between, style: style)),
           Text(moved!, key: const ValueKey('status-moved'), style: style),
