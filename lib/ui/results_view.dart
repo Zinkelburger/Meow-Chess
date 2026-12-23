@@ -110,7 +110,9 @@ class ResultsViewState extends State<ResultsView> {
     }
   }
 
-  final scroll = ScrollController();
+  /// Starts where the boards were left, so coming back shows no other place
+  /// first.
+  late final scroll = ScrollController(initialScrollOffset: scrollOffset);
   final jump = TextEditingController();
 
   /// Why the boards not started are being paired again, and the boards the
@@ -254,11 +256,6 @@ class ResultsViewState extends State<ResultsView> {
       if (!mounted) return;
       final at = activeBox == null ? null : gameOfBox(activeBox!);
       visibleRows().any((r) => r.game.id == at) ? resume(at!) : focusFirst();
-      if (scroll.hasClients && restored != null) {
-        scroll.jumpTo(
-          restored.scroll.clamp(0, scroll.position.maxScrollExtent),
-        );
-      }
     });
   }
 
@@ -300,7 +297,7 @@ class ResultsViewState extends State<ResultsView> {
     if (roundSignature.isNotEmpty && next != roundSignature) {
       selection.reset(allQuads: allQuads);
       allEntered = invalidKey = false;
-      activeBox = null;
+      activeBox = _aim = null;
       jump.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -340,10 +337,8 @@ class ResultsViewState extends State<ResultsView> {
     if (shown != liveShown && mounted) setState(() => liveShown = shown);
   }
 
-  /// The board rows as last built, and each board now on the sheet: a kept
-  /// row's keys act on the board as it is, not as it was when drawn.
+  /// The board rows as last built.
   final _kept = KeptRows();
-  var _boards = <String, BoardRow>{};
 
   @override
   void reassemble() {
@@ -455,45 +450,72 @@ class ResultsViewState extends State<ResultsView> {
     }
   }
 
+  /// The box the cursor is on its way to, until that box has been drawn and
+  /// brought into view. Only the last one asked for counts, and the page
+  /// scrolls for it once a frame, however fast keys come.
+  ({String game, bool white, bool typing, bool asked})? _aim;
+  bool _aiming = false;
+  int _tries = 0;
+
+  /// The last result is in and the cursor is on its way to the completion
+  /// status; see [rest].
+  bool _resting = false;
+
   /// Puts the cursor in a box. The page scrolls only when the box is cut off,
   /// and then no further than it takes, except that [typing] a result brings
   /// the next boards into sight too.
-  void focusBox(
-    String gameId,
-    bool white, {
-    bool typing = false,
-    int tries = 8,
-  }) {
-    final node = box(gameId, white);
-    if (!_built(node)) {
-      if (tries > 0) {
-        // A board scrolled away, or never reached, has no box yet. Jump to
-        // where it should be. Either way the row may simply not be drawn
-        // yet, so look again once the sheet has been built.
-        if (scroll.hasClients) {
-          if (_sheet.itemOf[gameId] case final index?) {
-            scroll.position.jumpTo(_offsetNear(index));
-          }
-        }
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => mounted
-              ? focusBox(gameId, white, typing: typing, tries: tries - 1)
-              : null,
-        );
-        return;
-      }
-      // Out of reach: never leave the cursor on the board just entered,
-      // where the next key would change its result, and never ask a
-      // dropped box for focus, which it would take later at random.
-      if (boxes.hasPrimaryFocus) dropFocus(context);
+  void focusBox(String gameId, bool white, {bool typing = false}) {
+    _resting = false;
+    _tries = 8;
+    final node = box(gameId, white), there = _built(node);
+    _aim = (game: gameId, white: white, typing: typing, asked: there);
+    if (there) {
+      node.requestFocus();
+    } else if (!_aiming) {
+      _jumpNear(gameId);
+    }
+    _arriveNextFrame();
+  }
+
+  void _arriveNextFrame() {
+    if (_aiming) return;
+    _aiming = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _arrive())
+      ..ensureVisualUpdate();
+  }
+
+  /// Brings a board that has scrolled away, or was never reached, within
+  /// reach, so its box is drawn.
+  void _jumpNear(String gameId) {
+    if (!scroll.hasClients) return;
+    if (_sheet.itemOf[gameId] case final index?) {
+      scroll.position.jumpTo(_offsetNear(index));
+    }
+  }
+
+  void _arrive() {
+    _aiming = false;
+    final to = _aim;
+    if (!mounted || to == null) return;
+    final node = box(to.game, to.white), target = node.context;
+    if (target != null && target.mounted) {
+      _aim = null;
+      // Asked only once: what has been clicked since keeps the cursor.
+      if (!to.asked) node.requestFocus();
+      to.typing ? _keepInView(to.game, target) : revealFully(target);
       return;
     }
-    node.requestFocus();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = node.context;
-      if (target == null || !target.mounted) return;
-      typing ? _keepInView(gameId, target) : revealFully(target);
-    });
+    if (_tries-- > 0) {
+      _aim = (game: to.game, white: to.white, typing: to.typing, asked: false);
+      _jumpNear(to.game);
+      return _arriveNextFrame();
+    }
+    // Out of reach: never leave the cursor on the board just entered, where
+    // the next key would change its result, and never ask a dropped box for
+    // focus, which it would take later at random.
+    _aim = null;
+    if (boxes.hasPrimaryFocus) dropFocus(context);
   }
 
   /// Scrolls only when [target]'s row is near an edge, and then far enough
@@ -589,9 +611,12 @@ class ResultsViewState extends State<ResultsView> {
   /// Nothing is left to enter: the cursor moves to the completion status,
   /// so the next key changes nothing.
   void rest() {
+    _aim = null;
+    _resting = true;
     setState(() => allEntered = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !_resting) return;
+      _resting = false;
       _built(doneNode) ? doneNode.requestFocus() : dropFocus(context);
     });
   }
@@ -668,7 +693,7 @@ class ResultsViewState extends State<ResultsView> {
       visibleRows(),
       id,
     );
-    if (next != null) return focusBox(next, true);
+    if (next != null) return focusBox(next, true, typing: true);
     row.game.outcome.resolved ? rest() : focusBox(id, true);
   }
 
@@ -825,6 +850,20 @@ class ResultsViewState extends State<ResultsView> {
     printable: (event.character ?? '').trim().isNotEmpty,
   );
 
+  /// A key pressed on a score box. While the cursor is on its way to another
+  /// box the key is for that one, and on its way off the boards for none: a
+  /// key typed ahead of the screen never changes the board being left. The
+  /// board is looked up as it is now, not as it was last drawn.
+  KeyEventResult keyAt(String gameId, bool white, KeyEvent event) {
+    if (_resting) return KeyEventResult.handled;
+    if (_aim case final to?) {
+      gameId = to.game;
+      white = to.white;
+    }
+    final row = rows().where((r) => r.game.id == gameId).firstOrNull;
+    return row == null ? KeyEventResult.handled : onKey(row, white, event);
+  }
+
   KeyEventResult onKey(BoardRow row, bool white, KeyEvent event) {
     final g = row.game;
     final action = gridKeyAction(
@@ -944,6 +983,10 @@ class ResultsViewState extends State<ResultsView> {
               )
             : repairedNotice(c.event!, old, round),
       );
+      // The menu this came from is gone, and the boards are new.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) focusFirst();
+      });
     } catch (error) {
       if (mounted) showFailure(context, error);
     } finally {
@@ -1355,7 +1398,6 @@ class ResultsViewState extends State<ResultsView> {
         },
     ];
     _sheet = layout;
-    _boards = {for (final r in visible) r.game.id: r};
     return (footer) =>
         _BoardFrame(scroll: scroll, items: items, footer: footer);
   }
@@ -1371,7 +1413,7 @@ class ResultsViewState extends State<ResultsView> {
       node: box(g.id, white),
       locked: selection.locked(row),
       entry: boxKey(g.id, white) == entryBox,
-      onKey: (event) => onKey(_boards[g.id] ?? row, white, event),
+      onKey: (event) => keyAt(g.id, white, event),
       onFocusChange: () => setState(() {}),
       onTap: () => focusBox(g.id, white),
       onShowPlayer: showPlayer,

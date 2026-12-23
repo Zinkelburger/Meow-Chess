@@ -1729,31 +1729,34 @@ class _CellBox extends StatelessWidget {
       focusNode: node,
       onKeyEvent: (_, event) => onKey(event),
       onFocusChange: onFocusChange,
-      child: Semantics(
-        label: label,
-        child: Tooltip(
-          message: tip,
-          child: GestureDetector(
-            key: ValueKey('standing-score-${g.id}-${p.id}'),
-            onTap: onTap,
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              // The ring is a pixel thicker and takes it from the padding.
-              padding: EdgeInsets.symmetric(vertical: focused ? 3 : 4),
-              decoration: scoreBoxLook(
-                colors,
-                waiting: !g.outcome.resolved,
-                focused: focused,
-              ),
-              child: Text(
-                scoreMark(g.outcome, white: scoresAsWhite(g, p.id)).isEmpty
-                    ? '—'
-                    : scoreMark(g.outcome, white: scoresAsWhite(g, p.id)),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 14,
-                  height: 1,
-                  fontWeight: FontWeight.w600,
+      child: KeepWhileFocused(
+        node: node,
+        child: Semantics(
+          label: label,
+          child: Tooltip(
+            message: tip,
+            child: GestureDetector(
+              key: ValueKey('standing-score-${g.id}-${p.id}'),
+              onTap: onTap,
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                // The ring is a pixel thicker and takes it from the padding.
+                padding: EdgeInsets.symmetric(vertical: focused ? 3 : 4),
+                decoration: scoreBoxLook(
+                  colors,
+                  waiting: !g.outcome.resolved,
+                  focused: focused,
+                ),
+                child: Text(
+                  scoreMark(g.outcome, white: scoresAsWhite(g, p.id)).isEmpty
+                      ? '—'
+                      : scoreMark(g.outcome, white: scoresAsWhite(g, p.id)),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),

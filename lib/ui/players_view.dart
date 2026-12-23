@@ -275,12 +275,39 @@ class _PlayersViewState extends State<PlayersView> {
     }
     remember();
     final node = standingFocus(game, player)..requestFocus();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (node.context case final context? when context.mounted) {
-        revealFully(context);
+    final aim = _aim = (game: game.id, player: player);
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || _aim != aim) return;
+        _aim = null;
+        if (node.context case final cell? when cell.mounted) {
+          revealFully(cell);
+        } else {
+          // Never left on the cell just entered: the next key would change it.
+          dropFocus(context);
+        }
+      })
+      ..ensureVisualUpdate();
+  }
+
+  /// The cell the cursor is on its way to until the screen has caught up. A
+  /// key typed ahead of it is for that cell, not for the one being left.
+  ({String game, String player})? _aim;
+
+  KeyEventResult standingKeyAt(String gameId, String playerId, KeyEvent event) {
+    if (_aim case final to?) (gameId, playerId) = (to.game, to.player);
+    // As the event is now, not as it was when the row was drawn. The game's
+    // own section: a player moved since keeps a row there.
+    for (final section in c.pairingEvent.sections) {
+      for (final round in section.rounds) {
+        for (final g in round.games) {
+          if (g.id != gameId) continue;
+          final p = c.event!.player(playerId);
+          return standingKey(p, section, round.number, g, event);
+        }
       }
-    });
+    }
+    return KeyEventResult.handled;
   }
 
   /// The column the director paged a crosstable short of room to; null while
@@ -1385,14 +1412,7 @@ class _PlayersViewState extends State<PlayersView> {
             label:
                 '${p.name}, round $r, ${games.length > 1 ? 'game ${g.leg}, ' : ''}$tip. $resultKeyHint · Space player details',
             tip: tip,
-            // The section as it is now: a kept row was built with an earlier.
-            onKey: (event) => standingKey(
-              p,
-              c.pairingEvent.sectionOf(p.id) ?? s!,
-              r,
-              g,
-              event,
-            ),
+            onKey: (event) => standingKeyAt(g.id, p.id, event),
             onFocusChange: (hasFocus) => cellFocusChanged(g, p.id, hasFocus),
             onTap: () => focusStanding(g, p.id),
           ),

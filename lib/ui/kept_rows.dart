@@ -22,3 +22,48 @@ class KeptRows {
   /// Forgets every row, as a hot reload must.
   void clear() => _rows.clear();
 }
+
+/// Keeps a row of a lazy list while [node] in it has focus. A focused row
+/// scrolled out of sight would otherwise be dropped, and focus would fall to
+/// whatever had it before: keys typed next would land there.
+class KeepWhileFocused extends StatefulWidget {
+  const KeepWhileFocused({required this.node, required this.child, super.key});
+  final FocusNode node;
+  final Widget child;
+
+  @override
+  State<KeepWhileFocused> createState() => _KeepWhileFocusedState();
+}
+
+class _KeepWhileFocusedState extends State<KeepWhileFocused>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => widget.node.hasFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.node.addListener(updateKeepAlive);
+  }
+
+  @override
+  void didUpdateWidget(KeepWhileFocused old) {
+    super.didUpdateWidget(old);
+    if (old.node == widget.node) return;
+    old.node.removeListener(updateKeepAlive);
+    widget.node.addListener(updateKeepAlive);
+    updateKeepAlive();
+  }
+
+  @override
+  void dispose() {
+    widget.node.removeListener(updateKeepAlive);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}

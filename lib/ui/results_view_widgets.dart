@@ -2111,74 +2111,80 @@ class _ScoreBox extends StatelessWidget {
         focusNode: node,
         onKeyEvent: (_, event) => onKey(event),
         onFocusChange: (has) => onFocusChange(),
-        child: Semantics(
-          label: '${owner.name}\'s score: $spoken${lock ? ', read-only' : ''}',
-          child: Tooltip(
-            message: assumed
-                ? 'Assumed for pairing only: ${g.pairingReason}'
-                : odd
-                ? g.outcome.label
-                : '',
-            child: MouseRegion(
-              cursor: lock ? SystemMouseCursors.basic : SystemMouseCursors.text,
-              child: GestureDetector(
-                key: ValueKey('score-${g.id}-${white ? 'w' : 'b'}'),
-                onTap: onTap,
-                // A word under the mark, such as "disputed", takes the room
-                // around the box, not more of the row: the boards stay where
-                // they are as games are marked.
-                child: SizedBox(
-                  width: width,
-                  height: height,
-                  child: OverflowBox(
-                    minWidth: width,
-                    maxWidth: width + 16,
-                    minHeight: height,
-                    maxHeight: double.infinity,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      decoration: scoreBoxLook(
-                        colors,
-                        waiting: !g.outcome.resolved,
-                        focused: node.hasFocus,
-                        locked: lock,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (mark.isNotEmpty || caption == null)
-                            Text(
-                              mark,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                height: 1,
-                                color: odd
-                                    ? colors.error
-                                    : assumed
-                                    ? colors.onSurfaceVariant
-                                    : colors.onSurface,
-                              ),
-                            ),
-                          // One line whatever the font: a word broken in two
-                          // reads badly and makes the row taller.
-                          if (caption != null)
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                caption,
-                                softWrap: false,
+        child: KeepWhileFocused(
+          node: node,
+          child: Semantics(
+            label:
+                '${owner.name}\'s score: $spoken${lock ? ', read-only' : ''}',
+            child: Tooltip(
+              message: assumed
+                  ? 'Assumed for pairing only: ${g.pairingReason}'
+                  : odd
+                  ? g.outcome.label
+                  : '',
+              child: MouseRegion(
+                cursor: lock
+                    ? SystemMouseCursors.basic
+                    : SystemMouseCursors.text,
+                child: GestureDetector(
+                  key: ValueKey('score-${g.id}-${white ? 'w' : 'b'}'),
+                  onTap: onTap,
+                  // A word under the mark, such as "disputed", takes the room
+                  // around the box, not more of the row: the boards stay where
+                  // they are as games are marked.
+                  child: SizedBox(
+                    width: width,
+                    height: height,
+                    child: OverflowBox(
+                      minWidth: width,
+                      maxWidth: width + 16,
+                      minHeight: height,
+                      maxHeight: double.infinity,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: scoreBoxLook(
+                          colors,
+                          waiting: !g.outcome.resolved,
+                          focused: node.hasFocus,
+                          locked: lock,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (mark.isNotEmpty || caption == null)
+                              Text(
+                                mark,
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
                                   height: 1,
                                   color: odd
                                       ? colors.error
-                                      : colors.onSurfaceVariant,
+                                      : assumed
+                                      ? colors.onSurfaceVariant
+                                      : colors.onSurface,
                                 ),
                               ),
-                            ),
-                        ],
+                            // One line whatever the font: a word broken in two
+                            // reads badly and makes the row taller.
+                            if (caption != null)
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  caption,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1,
+                                    color: odd
+                                        ? colors.error
+                                        : colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
