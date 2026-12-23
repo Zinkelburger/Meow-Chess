@@ -1426,7 +1426,8 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
             for (final bye in round.byes)
               if (bye.player == p.id &&
                   !bye.allocated &&
-                  (const ['Late entry', 'Missed round'].contains(bye.reason) ||
+                  (isLateEntry(bye) ||
+                      bye.reason == 'Missed round' ||
                       bye.reason == 'Withdrawn' && !p.withdrawn))
                 (round.number, bye.points),
     ];

@@ -492,24 +492,29 @@ mixin _RoundCommands on _CommandContext {
   /// started, keeping the games in [keep], for example after a player
   /// withdrew once pairings were posted. Withdraw the player first; the
   /// waiting players are re-paired as a separate group by the normal
-  /// methods. Returns the new round's explanations.
+  /// methods. The late entrants in [late] join them, and those who get a
+  /// game lose their bye for the round. Returns the new round's explanations.
   List<String> repairUnstarted(
     String sectionId,
     List<String> keep,
-    String reason,
-  ) {
+    String reason, {
+    Set<String> late = const {},
+  }) {
     final e = event!;
     final s = _section(sectionId);
     if (reason.trim().isEmpty) {
       throw const TournamentException('Say why the pairings are changing.');
     }
-    final r = repairUnstartedRound(e, s, keep.toSet(), newId);
+    final r = repairUnstartedRound(e, s, keep.toSet(), newId, late: late);
     _refuseBusyPeople(e, {s.id: r});
     checkPairingRequests(e, r.games);
     final repaired = r.copy(note: reason.trim());
+    final seated = {
+      for (final g in r.games) ...[g.white, g.black],
+    };
     change(
       'Re-pair round ${r.number} boards not started',
-      e.copy(
+      withoutByes(e, late.intersection(seated), r.number).copy(
         sections: [
           for (final x in e.sections)
             x.id != sectionId

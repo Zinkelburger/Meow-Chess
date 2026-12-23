@@ -799,11 +799,11 @@ class _ChangePairings extends StatelessWidget {
           MenuItemButton(
             key: const ValueKey('repair-unstarted'),
             leadingIcon: const Icon(Icons.person_remove_outlined),
-            onPressed: repair.boards.isEmpty ? null : onRepair,
+            onPressed: onRepair,
             child: Tooltip(
-              message: repair.boards.isEmpty
+              message: onRepair == null
                   ? 'Every board has a result or has started'
-                  : 'Pair the boards that have not started again, as after a withdrawal',
+                  : 'Pair the boards that have not started again, as after a withdrawal or for a late entry',
               child: const Text('Re-pair unstarted boards'),
             ),
           ),

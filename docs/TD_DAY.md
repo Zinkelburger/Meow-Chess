@@ -95,6 +95,9 @@ nothing to create: print the sheet and start.
 - **A withdrawal once games are under way.** **Re-pair unstarted boards**
   keeps the boards that have results and pairs the rest again. Untick a board
   to leave it as it is too.
+- **A late entry once games are under way.** The same panel lists them, as
+  "Late: Webb, Ada". With only them ticked, they play each other or whoever has
+  the bye, and every board stays as it is.
 - **Two players paired wrongly.** **Edit pairings** swaps players on boards
   that have no result yet, and can give the bye to someone else. It says when a swap makes players meet again or
   puts team-mates together, and leaves the choice to you.

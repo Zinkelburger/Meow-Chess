@@ -398,7 +398,13 @@ mixin _SectionCommands on _CommandContext {
             byes: [
               ...r.byes,
               for (final MapEntry(key: id, value: mine) in awards.entries)
-                ByeAward(id, mine[r.number]!, lateEntryBye),
+                ByeAward(
+                  id,
+                  mine[r.number]!,
+                  e.player(id).byes.containsKey(r.number)
+                      ? lateRequestedBye
+                      : lateEntryBye,
+                ),
             ],
           ),
       ],

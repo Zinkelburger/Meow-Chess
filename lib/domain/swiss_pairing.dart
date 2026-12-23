@@ -179,15 +179,25 @@ class _Failure implements Exception {
   final String message;
 }
 
+/// How the explanation of [name]'s full-point bye starts.
+String fullPointByeLine(String name) => 'Full-point bye: $name. ';
+
 /// Pairs Swiss round [n] of [section]. [available] are the players who play
 /// this round; [byes] already holds the requested byes and withdrawals.
+///
+/// For some boards of a round already posted: [places] says where in the
+/// round each new game stands, from 0, for colors that alternate down the
+/// boards, and [posted] holds the pairs, White first, that keep their colors
+/// if they come out again.
 SwissProposal pairSwiss(
   Event event,
   Section section,
   int n,
   List<String> available,
-  List<ByeAward> byes,
-) {
+  List<ByeAward> byes, {
+  List<int>? places,
+  Set<(String, String)> posted = const {},
+}) {
   final explanations = <String>[];
   final rules = _Rules(event, section, n, n == section.plannedRounds);
   final table = standings(event, section, forPairing: true);
@@ -288,9 +298,16 @@ SwissProposal pairSwiss(
               allocated: true,
             ),
           );
-          attempt.insert(0, 'Full-point bye: ${bye.name}. $reason.');
+          attempt.insert(0, '${fullPointByeLine(bye.name)}$reason.');
         }
-        final games = _assignColors(event, rules, boards, attempt);
+        final games = _assignColors(
+          event,
+          rules,
+          boards,
+          attempt,
+          places: places,
+          posted: posted,
+        );
         return SwissProposal(games, awards, [
           ...explanations,
           ...attempt,
@@ -2614,12 +2631,15 @@ bool _sameColorSequence(_Card a, _Card b) {
 }
 
 /// Colors for the paired boards, in board order, and the 29E5f check.
+/// [places] and [posted] are as for [pairSwiss].
 List<(String, String)> _assignColors(
   Event event,
   _Rules rules,
   List<_Board> boards,
-  List<String> out,
-) {
+  List<String> out, {
+  List<int>? places,
+  required Set<(String, String)> posted,
+}) {
   final toss = effectiveColorToss(event);
   final games = <(String, String)>[];
   // 29E4b: within a score group, the boards that rule 5 decides alternate
@@ -2628,7 +2648,13 @@ List<(String, String)> _assignColors(
   // (an odd player from above is paired in the group below).
   final rule5Boards = <int, int>{};
   for (final (i, b) in boards.indexed) {
-    var (white, black) = _decide(b.upper, b.lower, rules, board: i, toss: toss);
+    var (white, black) = _decide(
+      b.upper,
+      b.lower,
+      rules,
+      board: places?[i] ?? i,
+      toss: toss,
+    );
     if (rules.has(Variation.alternatingColorPriority) &&
         b.upper.due == b.lower.due &&
         b.upper.due != 0 &&
@@ -2638,6 +2664,9 @@ List<(String, String)> _assignColors(
           : b.lower.score;
       final seen = rule5Boards.update(group, (n) => n + 1, ifAbsent: () => 0);
       if (seen.isOdd) (white, black) = (black, white);
+    }
+    if (posted.contains((black.id, white.id))) {
+      (white, black) = (black, white);
     }
     for (final (c, color) in [(white, 1), (black, -1)]) {
       if (c.last == color && c.run >= 2 && c.due != color) {

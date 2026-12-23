@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
+import 'package:meow_chess/domain/pairing.dart';
 import 'package:meow_chess/domain/standings.dart';
 import 'package:meow_chess/infrastructure/dbf_export.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
@@ -352,5 +353,138 @@ void main() {
       reason: 'r0 is the higher rated on board 1',
     );
     expect(c.event!.colorToss, toss);
+  });
+
+  test('a late entry plays whoever has the bye, and one Undo takes it '
+      'back', () async {
+    final c = swiss(count: 7);
+    addTearDown(c.dispose);
+    await post(c);
+    c.recordResult(open(c).rounds.single.games.first.id, Outcome.draw);
+    final odd = open(c).rounds.single.byes.single.player;
+    c.savePlayer(walkIn('late'));
+    c.enterLate(['late'], open(c).id);
+    final before = c.event!.copy(revision: 0).encode();
+    final games = open(c).rounds.single.games;
+    c.repairUnstarted(
+      open(c).id,
+      [for (final g in games) g.id],
+      'Late entry',
+      late: {'late'},
+    );
+    final r = open(c).rounds.single;
+    expect(
+      r.games.take(3).map((g) => g.toJson()),
+      games.map((g) => g.toJson()),
+    );
+    expect({r.games.last.white, r.games.last.black}, {'late', odd});
+    expect(r.byes, isEmpty);
+    expect(c.event!.player('late').byes, isEmpty);
+    c.undo();
+    expect(c.event!.copy(revision: 0).encode(), before);
+  });
+
+  test('a late entry who asked for the bye keeps it when the round is '
+      'paired again', () async {
+    final c = swiss();
+    addTearDown(c.dispose);
+    await post(c);
+    c.savePlayer(walkIn('asked').copy(byes: const {1: 1}));
+    c.savePlayer(walkIn('late', memberId: '12999998'));
+    c.enterLate(['asked', 'late'], open(c).id);
+    final byes = {
+      for (final b in open(c).rounds.single.byes) b.player: b.reason,
+    };
+    expect(byes, {'asked': lateRequestedBye, 'late': lateEntryBye});
+    await c.repairRound(open(c).id);
+    final r = open(c).rounds.single;
+    expect(r.byes.singleWhere((b) => b.player == 'asked').points, 1);
+    expect(c.event!.player('asked').byes, {1: 1});
+    expect(c.event!.player('late').byes, isEmpty);
+  });
+
+  test('a second section keeps its boards when a late entry is paired beside '
+      'it', () async {
+    final c = swiss(count: 9);
+    addTearDown(c.dispose);
+    final all = open(c);
+    c.change(
+      'Two sections',
+      c.event!.copy(
+        sections: [
+          all.copy(players: all.players.take(5).toList()),
+          Section(
+            id: 'reserve',
+            name: 'Reserve',
+            players: all.players.skip(5).toList(),
+            plannedRounds: 3,
+            boardStart: 3,
+          ),
+        ],
+      ),
+    );
+    await post(c);
+    c.savePlayer(walkIn('late'));
+    c.enterLate(['late'], all.id);
+    Section first() => c.event!.sections.first;
+    // A third game needs a board, and Reserve is on 3 and 4.
+    expect(first().boardStart, 5);
+    final games = first().rounds.single.games;
+    expect(games.map((g) => g.board), [1, 2]);
+    c.repairUnstarted(
+      all.id,
+      [for (final g in games) g.id],
+      'Late entry',
+      late: {'late'},
+    );
+    expect(first().rounds.single.games.map((g) => g.board), [1, 2, 5]);
+    expect(c.event!.sections.last.rounds.single.games.map((g) => g.board), [
+      3,
+      4,
+    ]);
+    // The next round is all on the new boards, and posts.
+    for (final s in c.event!.sections) {
+      for (final g in s.rounds.last.games) {
+        c.recordResult(g.id, Outcome.draw);
+      }
+    }
+    await post(c);
+    expect(first().rounds.last.games.map((g) => g.board), [5, 6, 7]);
+  });
+
+  test('a player moved up between rounds leaves the sections in board '
+      'order', () async {
+    final c = swiss(count: 9);
+    addTearDown(c.dispose);
+    final all = open(c);
+    c.change(
+      'Two sections',
+      c.event!.copy(
+        sections: [
+          all.copy(players: all.players.take(5).toList()),
+          Section(
+            id: 'reserve',
+            name: 'Reserve',
+            players: all.players.skip(5).toList(),
+            plannedRounds: 3,
+            boardStart: 3,
+          ),
+        ],
+      ),
+    );
+    await post(c);
+    for (final g in c.event!.games.toList()) {
+      c.recordResult(g.id, Outcome.draw);
+    }
+    c.movePlayers(['p5'], all.id, reason: 'Moved up');
+    expect(c.event!.sections.map((s) => s.boardStart), [1, 4]);
+    await post(c);
+    List<int> boards(Section s) => [
+      for (final g in s.rounds.last.games) g.board,
+    ];
+    expect(c.event!.sections.map(boards), [
+      [1, 2, 3],
+      [4],
+    ]);
   });
 }

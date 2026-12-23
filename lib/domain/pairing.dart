@@ -111,6 +111,37 @@ typedef GameIdFor = String Function(int round, String white, String black);
 /// already posted when they entered.
 const lateEntryBye = 'Late entry';
 
+/// The same for an entrant who had asked for a bye in that round, so it
+/// stays when the round is paired again.
+const lateRequestedBye = 'Late entry, requested bye';
+
+/// Whether [bye] is for a round posted before the player entered.
+bool isLateEntry(ByeAward bye) =>
+    bye.reason == lateEntryBye || bye.reason == lateRequestedBye;
+
+/// The byes in [round] of late entrants who could still be given a game.
+List<ByeAward> lateEntries(Event event, Round round) => [
+  for (final b in round.byes)
+    if (isLateEntry(b) && !event.player(b.player).withdrawn) b,
+];
+
+/// Whether a bye in a round is there only because the numbers were odd, so
+/// its holder plays when the unstarted boards are paired again.
+bool _freeToPlay(ByeAward b) =>
+    b.allocated || b.reason == 'House player not needed';
+
+/// Whether [late] entrants can be given a game in [round] with no board
+/// paired again: against each other, or whoever has the round's bye.
+bool lateEntriesCanPlay(Event event, Round round, int late) =>
+    late > 0 &&
+    late +
+            round.byes
+                .where(
+                  (b) => _freeToPlay(b) && !event.player(b.player).withdrawn,
+                )
+                .length >
+        1;
+
 /// Players unavailable in round [n] receive their bye award up front. Shared
 /// by every format that pairs round by round or from a fixed table.
 (List<String>, List<ByeAward>) roundAvailability(
@@ -394,14 +425,19 @@ List<String> _withRematchBoards(
 /// else as a separate group by the normal methods, for instance after a
 /// player withdrew once pairings were posted. The holder of the round's
 /// full-point bye and any house player left out rejoin that group, so an
-/// odd group settles the bye again. Kept games keep their IDs and boards;
-/// the new games take the freed boards first.
+/// odd group settles the bye again. So do the late entrants in [late]: one
+/// given a game loses the late-entry bye, and one left over keeps it. With
+/// them the group may be nobody from a board. Kept games keep their IDs and
+/// boards; the new games take the freed boards first. Players who meet as
+/// they did keep their colors, and in round 1 the other new games have the
+/// colors their boards have in the alternation.
 Round repairUnstartedRound(
   Event event,
   Section section,
   Set<String> keep,
-  String Function() id,
-) {
+  String Function() id, {
+  Set<String> late = const {},
+}) {
   if (pairingFormat(section) != Format.swiss) {
     throw const TournamentException(
       'Selective re-pairing (29G3) applies to Swiss rounds.',
@@ -424,6 +460,18 @@ Round repairUnstartedRound(
       'Game ${unknown.first} is not in round $n. Choose the games to keep from the latest round.',
     );
   }
+  final lateByes = {
+    for (final b in lateEntries(event, round))
+      if (late.contains(b.player)) b.player: b,
+  };
+  for (final id in late) {
+    if (!lateByes.containsKey(id)) {
+      throw TournamentException(
+        '${event.player(id).name} is not sitting out round $n as a late entry.',
+      );
+    }
+  }
+  if (late.isNotEmpty) event = withoutByes(event, late, n);
   // A double-game pairing is kept or re-paired as a whole.
   bool kept(Game g) => round.games.any(
     (k) =>
@@ -445,9 +493,14 @@ Round repairUnstartedRound(
       }
     }
   }
-  if (redo.isEmpty) {
+  if (redo.isEmpty && late.isEmpty) {
     throw const TournamentException(
       'Every game is kept: there is nothing to re-pair.',
+    );
+  }
+  if (redo.isEmpty && !lateEntriesCanPlay(event, round, late.length)) {
+    throw TournamentException(
+      'Nobody is free to play ${event.player(late.first).name}. Re-pair a board that has not started too.',
     );
   }
   for (final g in redo) {
@@ -460,7 +513,8 @@ Round repairUnstartedRound(
   final waiting = <String>{
     for (final g in redo) ...[g.white, g.black],
     for (final b in round.byes)
-      if (b.allocated || b.reason == 'House player not needed') b.player,
+      if (_freeToPlay(b)) b.player,
+    ...late,
   };
   final byes = <ByeAward>[
     for (final b in round.byes)
@@ -482,9 +536,15 @@ Round repairUnstartedRound(
   final history = event.copy(
     sections: [for (final s in event.sections) s.id == section.id ? before : s],
   );
-  final proposal = pairSwiss(history, before, n, available, byes);
   final keptGames = round.games.where(kept).toList();
-  final taken = keptGames.map((g) => g.board).toSet();
+  final taken = {
+    for (final g in round.games) g.board,
+    // A section moved to other boards has left these to someone else.
+    for (final s in event.sections)
+      if (s.id != section.id)
+        for (final r in s.unresolvedRounds)
+          for (final g in r.games) g.board,
+  };
   final freed = (redo.map((g) => g.board).toSet().toList()..sort());
   var next = section.boardStart;
   int board() {
@@ -496,10 +556,25 @@ Round repairUnstartedRound(
     return next++;
   }
 
+  // Every board the new games could take, in the order they take them.
+  final boards = [for (var i = 0; i < available.length ~/ 2; i++) board()];
+  final places = {for (final g in round.games) g.board, ...boards}.toList()
+    ..sort();
+  final proposal = pairSwiss(
+    history,
+    before,
+    n,
+    available,
+    byes,
+    places: [for (final b in boards) places.indexOf(b)],
+    posted: {
+      for (final g in redo)
+        if (g.leg == 1) (g.white, g.black),
+    },
+  );
   final games = [...keptGames];
-  for (final (white, black) in proposal.games) {
-    final b = board();
-    taken.add(b);
+  for (final (i, (white, black)) in proposal.games.indexed) {
+    final b = boards[i];
     games.add(Game(id: id(), white: white, black: black, board: b));
     if (section.doubleGames) {
       games.add(Game(id: id(), white: black, black: white, board: b, leg: 2));
@@ -521,17 +596,36 @@ Round repairUnstartedRound(
     for (final g in keptGames.where((g) => met.contains(pair(g))))
       'Board ${g.board} keeps a second meeting of ${event.player(g.white).name} and ${event.player(g.black).name}, allowed where unavoidable (27A1).',
   };
+  // A late entrant left over keeps the bye they had, not the full point.
+  bool stillOut(ByeAward b) => b.allocated && lateByes.containsKey(b.player);
+  final leftOver = proposal.byes.where(stillOut).firstOrNull;
   return round.copy(
     games: games,
-    byes: proposal.byes,
+    byes: [
+      for (final b in proposal.byes) stillOut(b) ? lateByes[b.player]! : b,
+    ],
     revision: round.revision + 1,
     explanations: [
       'Selective re-pairing (29G3): ${keptGames.length} game${keptGames.length == 1 ? '' : 's'} kept; ${available.length} waiting player${available.length == 1 ? '' : 's'} re-paired as a separate group.',
       ...again,
-      ..._withRematchBoards(event, proposal, games),
+      for (final line in _withRematchBoards(event, proposal, games))
+        if (leftOver == null ||
+            !line.startsWith(
+              fullPointByeLine(event.player(leftOver.player).name),
+            ))
+          line,
     ],
   );
 }
+
+/// [event] with no bye for the players [ids] in round [n], as when a late
+/// entrant is given a game in it after all.
+Event withoutByes(Event event, Set<String> ids, int n) => event.copy(
+  players: [
+    for (final p in event.players)
+      ids.contains(p.id) ? p.copy(byes: {...p.byes}..remove(n)) : p,
+  ],
+);
 
 /// Boards follow [pairs] from the section's first board; a double-game pair
 /// plays its second leg on the same board with colors reversed. A player

@@ -115,10 +115,12 @@ class ResultsViewState extends State<ResultsView> {
   late final scroll = ScrollController(initialScrollOffset: scrollOffset);
   final jump = TextEditingController();
 
-  /// Why the boards not started are being paired again, and the boards the
-  /// director says have started; both outlive closing the panel.
+  /// Why the boards not started are being paired again, the boards the
+  /// director says have started, and the late entries ticked or unticked by
+  /// hand; all outlive closing the panel.
   final repairReason = TextEditingController();
   final repairKept = <int>{};
+  final repairLate = <String, bool>{};
 
   /// Score boxes by '$gameId-w' / '$gameId-b'; each build frees the boxes
   /// of games it no longer shows.
@@ -1287,7 +1289,16 @@ class ResultsViewState extends State<ResultsView> {
               onDone: () => setState(stopSwapping),
             ),
       repair: repair,
-      onRepair: repair == null ? null : () => openRepair(repair.round),
+      onRepair:
+          repair == null ||
+              repair.boards.isEmpty &&
+                  !lateEntriesCanPlay(
+                    e,
+                    repair.round,
+                    lateEntries(e, repair.round).length,
+                  )
+          ? null
+          : () => openRepair(repair.round),
       onRepairRound: viewingPast || whole == null
           ? null
           : () => repairRound(whole),
@@ -1398,6 +1409,7 @@ class ResultsViewState extends State<ResultsView> {
               sectionId: repair.section.id,
               reason: repairReason,
               kept: repairKept,
+              late: repairLate,
               onClose: closeRepair,
             )
           : player == null
@@ -1602,14 +1614,16 @@ class ResultsViewState extends State<ResultsView> {
 /// 29G3). Docked beside the boards. A board with a result or a pairing
 /// assumption is kept as it is. Every other board starts ticked, to be
 /// paired again without withdrawn players; the director unticks any to leave
-/// as it is, such as one already playing. Afterwards the panel says what
-/// changed, with Undo.
+/// as it is, such as one already playing. Late entries sitting the round out
+/// are ticked too, to join them or to play each other or the player with the
+/// bye. Afterwards the panel says what changed, with Undo.
 class RepairPanel extends StatefulWidget {
   const RepairPanel({
     required this.controller,
     required this.sectionId,
     required this.reason,
     required this.kept,
+    required this.late,
     required this.onClose,
     super.key,
   });
@@ -1622,6 +1636,10 @@ class RepairPanel extends StatefulWidget {
 
   /// Boards without a result that the director leaves as they are.
   final Set<int> kept;
+
+  /// Late entries the director ticked or unticked, by player. The rest are
+  /// ticked unless they had asked for the bye.
+  final Map<String, bool> late;
   final VoidCallback onClose;
   @override
   State<RepairPanel> createState() => _RepairPanelState();
@@ -1636,7 +1654,7 @@ class _RepairPanelState extends State<RepairPanel> {
     int round,
     int boards,
     int kept,
-    List<String> byes,
+    List<String> changes,
     List<String> notes,
     String reason,
     int head,
@@ -1667,23 +1685,42 @@ class _RepairPanelState extends State<RepairPanel> {
       ?.rounds
       .lastOrNull;
 
-  void apply(Round round, List<int> redo) {
+  bool lateTicked(ByeAward b) =>
+      widget.late[b.player] ?? b.reason == lateEntryBye;
+
+  void apply(Round round, List<int> redo, List<ByeAward> late) {
     final e = c.event!;
     final boards = round.games.map((g) => g.board).toSet();
     final hadBye = {for (final b in round.byes) b.player};
     final reason = widget.reason.text.trim();
     try {
-      final notes = c.repairUnstarted(widget.sectionId, [
-        for (final g in round.games)
-          if (!redo.contains(g.board)) g.id,
-      ], reason);
+      final notes = c.repairUnstarted(
+        widget.sectionId,
+        [
+          for (final g in round.games)
+            if (!redo.contains(g.board)) g.id,
+        ],
+        reason,
+        late: {for (final b in late) b.player},
+      );
       final now = this.round!;
+      String lateNow(ByeAward b) {
+        final name = e.player(b.player).name;
+        final game = now.games
+            .where((g) => g.white == b.player || g.black == b.player)
+            .firstOrNull;
+        return game == null
+            ? '$name still sits the round out.'
+            : '$name is on board ${game.board}.';
+      }
+
       setState(() {
         saved = (
           round: round.number,
           boards: redo.length,
           kept: boards.length - redo.length,
-          byes: [
+          changes: [
+            for (final b in late) lateNow(b),
             for (final b in now.byes)
               if (!hadBye.contains(b.player) && !e.player(b.player).withdrawn)
                 '${e.player(b.player).name} now has a bye (${pointsText(b.points)}).',
@@ -1695,6 +1732,7 @@ class _RepairPanelState extends State<RepairPanel> {
         error = null;
       });
       widget.kept.clear();
+      widget.late.clear();
       widget.reason.clear();
     } catch (e) {
       setState(() => error = plainMessage(e));
@@ -1720,7 +1758,8 @@ class _RepairPanelState extends State<RepairPanel> {
     final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
     final e = c.event!, r = round;
     final open = r == null ? const <int>[] : r.unstartedBoards;
-    if (r == null || open.isEmpty) {
+    final late = r == null ? const <ByeAward>[] : lateEntries(e, r);
+    if (r == null || open.isEmpty && late.isEmpty) {
       return SidePanel(
         title: 'Re-pair unstarted boards',
         onClose: widget.onClose,
@@ -1741,16 +1780,23 @@ class _RepairPanelState extends State<RepairPanel> {
       for (final b in open)
         if (!widget.kept.contains(b) || withdrawn(b)) b,
     ];
-    final why = redo.isEmpty
+    final joining = late.where(lateTicked).toList();
+    final why = redo.isEmpty && joining.isEmpty
         ? 'Tick the boards to pair again.'
+        : redo.isEmpty && !lateEntriesCanPlay(e, r, joining.length)
+        ? 'Nobody is free to play: tick a board too.'
         : widget.reason.text.trim().isEmpty
         ? 'Say why the pairings are changing.'
         : null;
     void commit() {
-      if (why == null) apply(r, redo);
+      if (why == null) apply(r, redo, joining);
     }
 
-    final count = redo.length == 1 ? '1 board' : '${redo.length} boards';
+    final action = redo.isEmpty
+        ? 'Pair late entries'
+        : redo.length == 1
+        ? 'Re-pair 1 board'
+        : 'Re-pair ${redo.length} boards';
     return KeyedSubtree(
       key: const ValueKey('repair-panel'),
       child: SidePanel(
@@ -1769,59 +1815,10 @@ class _RepairPanelState extends State<RepairPanel> {
                 ),
               ],
             )
-          else if (why != null)
-            Text(why, style: muted),
+          else
+            // Its line stays, so typing the reason moves nothing.
+            Text(why ?? ' ', style: muted),
           const SizedBox(height: 8),
-          FilledButton(
-            key: const ValueKey('apply-repair'),
-            onPressed: why == null ? commit : null,
-            child: Text('Re-pair $count'),
-          ),
-        ],
-        children: [
-          Text('Round ${r.number}', style: muted),
-          const SizedBox(height: 4),
-          Text(
-            key: const ValueKey('repair-summary'),
-            'The boards ticked are paired again among themselves, without '
-            'withdrawn players. Every other board stays as it is.'
-            '${r.byes.any((b) => b.allocated) ? ' The player with the bye joins them, so the bye may change.' : ''}',
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Boards to pair again',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              TextButton(
-                key: const ValueKey('repair-all'),
-                onPressed: redo.length == open.length
-                    ? null
-                    : () => setState(widget.kept.clear),
-                child: const Text('All'),
-              ),
-              TextButton(
-                key: const ValueKey('repair-none'),
-                // A board with a withdrawn player stays ticked.
-                onPressed: redo.every(withdrawn)
-                    ? null
-                    : () => setState(() => widget.kept.addAll(open)),
-                child: const Text('None'),
-              ),
-            ],
-          ),
-          Text(
-            'Untick any that are already playing or that should stay. '
-            'Boards with a result are not listed.',
-            style: muted,
-          ),
-          const SizedBox(height: 8),
-          for (final b in open)
-            _waitingBoard(context, r, b, withdrawn: withdrawn(b)),
-          const SizedBox(height: 16),
           CallbackShortcuts(
             bindings: {
               const SingleActivator(LogicalKeyboardKey.enter): commit,
@@ -1839,6 +1836,78 @@ class _RepairPanelState extends State<RepairPanel> {
               maxLines: 3,
             ),
           ),
+          const SizedBox(height: 12),
+          FilledButton(
+            key: const ValueKey('apply-repair'),
+            onPressed: why == null ? commit : null,
+            child: Text(action),
+          ),
+        ],
+        children: [
+          Text('Round ${r.number}', style: muted),
+          const SizedBox(height: 4),
+          Text(
+            key: const ValueKey('repair-summary'),
+            'The boards ticked are paired again among themselves, without '
+            'withdrawn players. Every other board stays as it is.'
+            '${r.byes.any((b) => b.allocated) ? ' The player with the bye joins them, so the bye may change.' : ''}'
+            '${late.isEmpty ? '' : ' The late entries ticked join them too.'}',
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Boards to pair again',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              TextButton(
+                key: const ValueKey('repair-all'),
+                onPressed:
+                    redo.length == open.length && joining.length == late.length
+                    ? null
+                    : () => setState(() {
+                        widget.kept.clear();
+                        for (final b in late) {
+                          widget.late[b.player] = true;
+                        }
+                      }),
+                child: const Text('All'),
+              ),
+              TextButton(
+                key: const ValueKey('repair-none'),
+                // A board with a withdrawn player stays ticked.
+                onPressed: redo.every(withdrawn) && joining.isEmpty
+                    ? null
+                    : () => setState(() {
+                        widget.kept.addAll(open);
+                        for (final b in late) {
+                          widget.late[b.player] = false;
+                        }
+                      }),
+                child: const Text('None'),
+              ),
+            ],
+          ),
+          Text(
+            'Untick any that are already playing or that should stay. '
+            'Boards with a result are not listed.',
+            style: muted,
+          ),
+          const SizedBox(height: 8),
+          for (final b in late)
+            _tickRow(
+              context,
+              key: ValueKey('repair-late-${b.player}'),
+              ticked: lateTicked(b),
+              onTick: (on) => setState(() => widget.late[b.player] = on),
+              label: 'Pair late entry ${e.player(b.player).name}',
+              text: 'Late: ${e.player(b.player).name}',
+              note: b.reason == lateEntryBye ? null : 'Asked for this bye.',
+            ),
+          for (final b in open)
+            _waitingBoard(context, r, b, withdrawn: withdrawn(b)),
         ],
       ),
     );
@@ -1851,18 +1920,42 @@ class _RepairPanelState extends State<RepairPanel> {
     int board, {
     required bool withdrawn,
   }) {
-    final e = c.event!, colors = Theme.of(context).colorScheme;
+    final e = c.event!;
     final g = r.games.firstWhere((g) => g.board == board);
     final white = e.player(g.white), black = e.player(g.black);
     final gone = [
       for (final p in [white, black])
         if (p.withdrawn) p.name,
     ];
-    final ticked = withdrawn || !widget.kept.contains(board);
-    void toggle(bool on) =>
-        setState(() => on ? widget.kept.remove(board) : widget.kept.add(board));
+    return _tickRow(
+      context,
+      key: ValueKey('repair-board-$board'),
+      ticked: withdrawn || !widget.kept.contains(board),
+      onTick: withdrawn
+          ? null
+          : (on) => setState(
+              () => on ? widget.kept.remove(board) : widget.kept.add(board),
+            ),
+      label: 'Pair board $board again',
+      text: 'Board $board · ${white.name} – ${black.name}',
+      note: gone.isEmpty
+          ? null
+          : '${gone.join('; ')} withdrew, so this board is paired again.',
+    );
+  }
+
+  /// A line of the list; one with no [onTick] stays as it is.
+  Widget _tickRow(
+    BuildContext context, {
+    required Key key,
+    required bool ticked,
+    required ValueChanged<bool>? onTick,
+    required String label,
+    required String text,
+    String? note,
+  }) {
     return InkWell(
-      onTap: withdrawn ? null : () => toggle(!ticked),
+      onTap: onTick == null ? null : () => onTick(!ticked),
       canRequestFocus: false,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1870,10 +1963,10 @@ class _RepairPanelState extends State<RepairPanel> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             PlainCheckbox(
-              key: ValueKey('repair-board-$board'),
+              key: key,
               value: ticked,
-              label: 'Pair board $board again',
-              onChanged: withdrawn ? null : (v) => toggle(v ?? false),
+              label: label,
+              onChanged: onTick == null ? null : (v) => onTick(v ?? false),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -1882,13 +1975,13 @@ class _RepairPanelState extends State<RepairPanel> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Board $board · ${white.name} – ${black.name}'),
-                    if (gone.isNotEmpty)
+                    Text(text),
+                    if (note != null)
                       Text(
-                        '${gone.join(' and ')} withdrew, so this board is paired again.',
+                        note,
                         style: TextStyle(
                           fontSize: 12,
-                          color: colors.onSurfaceVariant,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                   ],
@@ -1954,13 +2047,17 @@ class _RepairPanelState extends State<RepairPanel> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${done.boards == 1 ? '1 board was' : '${done.boards} boards were'} paired again; '
+                  '${switch (done.boards) {
+                    0 => '',
+                    1 => '1 board was paired again; ',
+                    final n => '$n boards were paired again; ',
+                  }}'
                   '${done.kept == 1 ? '1 board was' : '${done.kept} boards were'} kept.',
                 ),
               ),
             ],
           ),
-          for (final line in [...done.byes, ...review]) ...[
+          for (final line in [...done.changes, ...review]) ...[
             const SizedBox(height: 8),
             Text(line),
           ],
