@@ -102,8 +102,10 @@ class HistoryPanel extends StatefulWidget {
   /// choose at once. False when it is only put back with the workspace.
   final bool takeFocus;
 
-  /// A step Undo or Redo stopped at so its consequences can be read first.
-  final int? review;
+  /// The version Undo or Redo stopped before going to, so what it would do
+  /// can be read first, and which time of asking this is: put away with Esc
+  /// and pressed again, it asks again.
+  final (int node, int time)? review;
   @override
   State<HistoryPanel> createState() => _HistoryPanelState();
 }
@@ -124,6 +126,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
   /// Whether [selected] was chosen as a recovery point, to go back to, and
   /// not as a change to look at.
   bool toPoint = false;
+
+  /// The version Undo or Redo asks about going to, while that question is
+  /// the one open. For Undo it stands under the change to be undone, which
+  /// is the event's latest, and not under the one before it.
+  int? asked;
   int? shownHead;
 
   // Saved states are immutable. Only visible operations need to be read.
@@ -152,7 +159,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     // The row the keys act on is ringed while they do.
     focus.addListener(() => setState(() {}));
     if (widget.review != null) {
-      select(widget.review);
+      ask(widget.review!.$1);
     } else if (widget.takeFocus) {
       focus.requestFocus();
     }
@@ -162,7 +169,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
   void didUpdateWidget(HistoryPanel old) {
     super.didUpdateWidget(old);
     if (widget.review != null && widget.review != old.review) {
-      select(widget.review);
+      ask(widget.review!.$1);
     }
   }
 
@@ -171,6 +178,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
     focus.dispose();
     scroll.dispose();
     super.dispose();
+  }
+
+  void ask(int node) {
+    select(node == c.graph.back ? c.graph.head : node);
+    asked = node;
   }
 
   void select(int? id, {bool point = false}) {
@@ -184,6 +196,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     setState(() {
       selected = id;
       toPoint = point;
+      asked = null;
     });
     focus.requestFocus();
     if (id == null) return;
@@ -286,8 +299,8 @@ class _HistoryPanelState extends State<HistoryPanel> {
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
           when focus.hasPrimaryFocus &&
               selected != null &&
-              selected != c.graph.head:
-        moveTo(selected!);
+              (asked ?? selected) != c.graph.head:
+        moveTo(asked ?? selected!);
       case LogicalKeyboardKey.escape:
         if (selected != null) {
           select(null);
@@ -305,7 +318,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     final graph = c.graph, colors = Theme.of(context).colorScheme;
     if (graph.head != shownHead) {
       shownHead = graph.head;
-      selected = null;
+      selected = asked = null;
     }
     final list = entries(graph);
     final muted = TextStyle(fontSize: 12, color: colors.onSurfaceVariant);
@@ -700,7 +713,9 @@ class _HistoryPanelState extends State<HistoryPanel> {
 
   Widget _details(BuildContext context, int id, HistoryGraph graph) {
     final colors = Theme.of(context).colorScheme;
-    final path = graph.pathTo(id);
+    // Where the button goes: to this version, or for Undo to the one before.
+    final to = asked ?? id, undoing = to != id;
+    final path = graph.pathTo(to);
     final parent = graph.nodes[id]!.parent;
     final small = TextStyle(fontSize: 13, height: 1.4, color: colors.onSurface);
     final muted = TextStyle(fontSize: 12, color: colors.onSurfaceVariant);
@@ -712,11 +727,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
       items = parent == null
           ? []
           : describeChanges(snapshot(parent), snapshot(id), wholeNotes: true);
-      fix = parent == null || toPoint
+      fix = parent == null || toPoint || asked != null
           ? null
           : reversibleResult(snapshot(parent), snapshot(id), c.event!);
-      lost = id == graph.head ? [] : playLost(c.event!, snapshot(id));
-      dependent = id != graph.head && changesDependentResult(c, snapshot(id));
+      lost = to == graph.head ? [] : playLost(c.event!, snapshot(to));
+      dependent = to != graph.head && changesDependentResult(c, snapshot(to));
     } catch (error, stack) {
       // This runs during build, so report each saved state only once.
       if (unreadable.add(id)) {
@@ -763,8 +778,12 @@ class _HistoryPanelState extends State<HistoryPanel> {
       ];
     }
 
-    final style = graph.style(id);
+    final style = graph.style(to);
+    String named(String verb) =>
+        '$verb ${_wholeScores(summary(id).title.replaceAll('  ', ' '))}';
     final moveLabel = switch (style) {
+      _ when undoing => named('Undo'),
+      NodeStyle.future when asked == graph.forward => named('Redo'),
       NodeStyle.past => 'Go back to here',
       NodeStyle.future => 'Redo up to here',
       NodeStyle.branch => 'Switch to this version',
@@ -772,7 +791,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     final move = fix == null
         ? FilledButton.icon(
             key: const ValueKey('history-restore'),
-            onPressed: () => moveTo(id),
+            onPressed: () => moveTo(to),
             icon: const Icon(Icons.restore),
             label: Text(moveLabel),
           )
@@ -796,7 +815,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
           // What to press, under anything that must be read first. What the
           // step did and what going there undoes can be as long as they like
           // below without pushing the button out of view.
-          if (id != graph.head) ...[
+          if (to != graph.head) ...[
             if (dependent && fix == null) ...[
               _Warning(
                 title:
@@ -853,7 +872,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
                 ),
               ),
           ],
-          if (id == graph.head) Text('The event is here now.', style: muted),
+          if (to == graph.head) Text('The event is here now.', style: muted),
           if (told.isNotEmpty) ...[
             heading('What changed'),
             for (final item in told)
@@ -862,6 +881,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
                 child: Text(item, style: small),
               ),
           ],
+          // Undo's own question has said all of this by now.
           if (id != graph.head) ...[
             ...changes('Undoes', path.undo),
             ...changes('Brings back', path.apply),

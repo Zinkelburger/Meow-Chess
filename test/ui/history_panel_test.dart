@@ -225,7 +225,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
       expect(c.graph.head, corrected);
-      expect(find.byKey(ValueKey('history-details-$back')), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('history-details-$corrected')),
+        findsOneWidget,
+      );
       expect(
         find.text('An earlier result changes while later rounds stay paired'),
         findsOneWidget,

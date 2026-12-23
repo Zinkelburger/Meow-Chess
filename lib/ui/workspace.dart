@@ -92,8 +92,10 @@ class WorkspaceState extends State<Workspace> {
   bool pairing = false;
   bool historyOpen = false;
 
-  /// The Undo or Redo step History was opened to review, if any.
-  int? historyReview;
+  /// The Undo or Redo step History was opened to review, if any, and how
+  /// many have been.
+  (int node, int time)? historyReview;
+  int _reviews = 0;
 
   /// Whether the director opened History just now, rather than finding it
   /// open with the event.
@@ -615,12 +617,16 @@ class WorkspaceState extends State<Workspace> {
   void redo() => step(c.graph.forward, c.redo);
 
   /// A routine step moves at once. One with consequences opens History on
-  /// that step, where they are listed beside the button that commits it.
+  /// that step, where they are listed beside the button that commits it. What
+  /// is typed in an open form is saved before History takes its place; that
+  /// is then the last change, so nothing is undone until the next press.
   void step(int? node, void Function({bool acceptLosses}) move) {
     if (node == null) return;
     try {
       if (historyNeedsReview(c, node)) {
-        setState(() => historyReview = node);
+        final head = c.graph.head;
+        if (!dock.canLeave() || c.graph.head != head) return;
+        setState(() => historyReview = (node, ++_reviews));
         dock.claim('history');
         return;
       }
