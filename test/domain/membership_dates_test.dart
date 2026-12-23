@@ -106,12 +106,18 @@ void main() {
     final listed = advice(mixed);
     expect(listed, hasLength(2));
     expect(listed.every((i) => !i.blocking), isTrue);
-    // Neither is optional: US Chess does not rate the section until then,
-    // and both are fixed at the expiration date.
+    // Neither is optional: US Chess does not rate the section until then. A
+    // lapse is fixed at its date, and one refresh checks everybody else.
     expect(listed.every((i) => i.holdsRating), isTrue);
     expect(
-      {for (final i in listed) ...i.repairs.map((r) => r.field)},
-      {'memberExpires'},
+      [
+        for (final i in listed)
+          [for (final r in i.repairs) (r.destination, r.field)],
+      ],
+      [
+        [(ReportDestination.player, 'memberExpires')],
+        [(ReportDestination.players, null)],
+      ],
     );
     expect(listed.first.message, contains(a.name));
     expect(listed.last.message, allOf(contains(x.name), contains(y.name)));

@@ -604,6 +604,11 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
     }
   }
 
+  // Export lists these under the place that holds the field, with a link to
+  // it, so the words only say what is wrong.
+  String wrong(String name, String value, String wanted) =>
+      value.trim().isEmpty ? '$name is empty' : '$name "$value" is not $wanted';
+
   final reported = built.sections;
   final sections = [for (final r in reported) r.section];
   if (e.practice) add('Practice copies cannot produce rating reports.');
@@ -635,29 +640,33 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
   }
 
   // Event details.
-  check(
-    _textProblem(e.name, 35),
-    'Event name {}. Change it in Event details.',
-    repair: event('name'),
-  );
+  check(_textProblem(e.name, 35), 'Event name {}', repair: event('name'));
   if (!isMemberId(e.tdId)) {
     add(
-      'Enter the chief TD\'s eight-digit US Chess ID in Event details.',
+      wrong('Chief TD ID', e.tdId, 'an eight-digit US Chess ID'),
       repairs: [event('td')],
     );
   }
   if (e.assistantTdId.isNotEmpty && !isMemberId(e.assistantTdId)) {
     add(
-      'The assistant chief TD\'s US Chess ID has eight digits. Correct it in Event details.',
+      wrong(
+        'Assistant chief TD ID',
+        e.assistantTdId,
+        'an eight-digit US Chess ID',
+      ),
       repairs: [event('atd')],
     );
   }
   if (otherTdProblem(e.otherTdIds) case final problem?) {
-    add('$problem Correct it in Event details.', repairs: [event('otherTds')]);
+    add(problem, repairs: [event('otherTds')]);
   }
   if (!isAffiliateId(e.affiliateId)) {
     add(
-      'Enter the affiliate ID in Event details: the letter A and seven digits, like A6012345.',
+      wrong(
+        'Affiliate ID',
+        e.affiliateId,
+        'the letter A and seven digits, like A6012345',
+      ),
       repairs: [event('affiliate')],
     );
   }
@@ -665,20 +674,11 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
   if (!isEventDate(e.date) ||
       (e.endDate.isNotEmpty &&
           (!isEventDate(e.endDate) || e.endDate.compareTo(e.date) < 0))) {
-    add(
-      'Check the event dates in Event details: the last day cannot come before the first.',
-      repairs: [event('date')],
-    );
+    add('The last day cannot come before the first', repairs: [event('date')]);
   } else if (e.lastDate.compareTo(now) > 0) {
-    add(
-      'The event ends after today (${e.lastDate}). Check the dates in Event details.',
-      repairs: [event('date')],
-    );
+    add('The event ends after today (${e.lastDate})', repairs: [event('date')]);
   } else if (e.date.compareTo('2000-01-01') < 0) {
-    add(
-      'Check the event date in Event details (${e.date}).',
-      repairs: [event('date')],
-    );
+    add('Check the event date (${e.date})', repairs: [event('date')]);
   } else {
     for (final s in sections) {
       final first = s.firstDay(e), last = s.lastDay(e);
@@ -740,41 +740,31 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
       }
       if (tc.uscfText.length > 40) {
         add(
-          'Time control $control$where is too long for the report. Simplify it in Event or Section settings.',
+          'Time control $control$where is too long for the report',
           repairs: repairs,
         );
       }
     } on TournamentException catch (error) {
-      add(
-        '${error.message}$where Change it in Event or Section settings.',
-        repairs: repairs,
-      );
+      add('${error.message}$where', repairs: repairs);
     }
   }
 
   // Where it was held, and the event type.
-  check(
-    _textProblem(e.city, 21),
-    'City {}. Enter it under Event details.',
-    repair: event('city'),
-  );
+  check(_textProblem(e.city, 21), 'City {}', repair: event('city'));
   if (!usStates.contains(e.state)) {
     add(
-      'Enter the two-letter state where the event was held under Event details.',
+      wrong('State', e.state, 'a state\'s two letters, like MA'),
       repairs: [event('state')],
     );
   }
   if (!isZipCode(e.zip)) {
     add(
-      'Enter the ZIP code (12345 or 12345-6789) under Event details.',
+      wrong('ZIP code', e.zip, 'a ZIP code like 12345 or 12345-6789'),
       repairs: [event('zip')],
     );
   }
   if (!sectionLevels.containsKey(e.level)) {
-    add(
-      'Choose the event type under Report details.',
-      repairs: [report('level')],
-    );
+    add('Event type is not chosen', repairs: [report('level')]);
   }
 
   // Sections.
@@ -785,7 +775,7 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
     final s = r.section;
     check(
       _textProblem(s.name, 30),
-      'Section name "${s.name}" {}. Rename the section.',
+      'Section name "${s.name}" {}',
       repair: ReportRepair(
         'Edit ${s.name}',
         ReportDestination.section,
@@ -940,11 +930,9 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
   };
   if (unchecked.isNotEmpty) {
     add(
-      'Membership not checked for ${_list(unchecked.values.map((r) => r.player.name))}. An expired membership holds up the rating of the whole section: choose Refresh from US Chess on Players, or enter the expiration date on the player card.',
-      repairs: [
-        for (final row in unchecked.values.take(6))
-          player(row, 'memberExpires'),
-      ],
+      'Membership not checked for ${_list(unchecked.values.map((r) => r.player.name))}. Choose Refresh from US Chess on Players, or enter the date on the player\'s card.',
+      // One refresh there answers it for everybody.
+      repairs: [const ReportRepair('Go to Players', ReportDestination.players)],
       blocking: false,
       holdsRating: true,
     );
@@ -972,7 +960,7 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
     final p = row.player;
     if (p.state.length > 2) {
       add(
-        '${p.name}: state "${p.state}" is longer than the two letters the report allows. Correct it in the player panel.',
+        '${p.name}: state "${p.state}" is longer than the two letters the report allows',
         repairs: [player(row, 'state')],
       );
     }

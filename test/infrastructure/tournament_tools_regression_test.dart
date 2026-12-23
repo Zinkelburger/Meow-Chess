@@ -223,7 +223,7 @@ void main() {
     final early = await tools.call('rating_preflight', {});
     expect(
       early['issues'],
-      contains(contains('The event ends after today (2026-10-10).')),
+      contains(contains('The event ends after today (2026-10-10)')),
     );
     tools.close();
     tools = TournamentTools(

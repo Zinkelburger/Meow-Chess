@@ -306,7 +306,7 @@ void main() {
     expect(
       ratingPreflight(event, today: today),
       contains(
-        'The other TDs list is longer than the report allows (255 characters). Correct it in Event details.',
+        'The other TDs list is longer than the report allows (255 characters).',
       ),
     );
     expect(
@@ -344,15 +344,13 @@ void main() {
         ],
       );
       final cases = {
-        event.copy(
-          name: '${_longEvent}s',
-        ): 'Event name is 36 characters; US Chess allows 35. Change it in Event details.',
-        event.copy(
-          city: '${_longCity}s',
-        ): 'City is 22 characters; US Chess allows 21. Enter it under Event details.',
+        event.copy(name: '${_longEvent}s'):
+            'Event name is 36 characters; US Chess allows 35',
+        event.copy(city: '${_longCity}s'):
+            'City is 22 characters; US Chess allows 21',
         event.copy(
           sections: [event.sections.single.copy(name: '${_longSection}s')],
-        ): 'Section name "${_longSection}s" is 31 characters; US Chess allows 30. Rename the section.',
+        ): 'Section name "${_longSection}s" is 31 characters; US Chess allows 30',
         withName(
           '${_longName}s',
         ): '${_longName}s: name is 31 characters on the rating report; US Chess allows 30. Set "Name on rating report" in the player panel.',

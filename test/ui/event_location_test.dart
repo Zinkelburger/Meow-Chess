@@ -48,7 +48,7 @@ void main() {
       final issues = ratingPreflight(e).join('\n');
       expect(issues, isNot(contains('City')));
       expect(issues, isNot(contains('ZIP')));
-      expect(issues, isNot(contains('two-letter state')));
+      expect(issues, isNot(contains('State')));
       // One undoable step.
       c.undo();
       expect(c.event!.city, isEmpty);

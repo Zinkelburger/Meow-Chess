@@ -276,6 +276,9 @@ void main() {
       find.textContaining('Membership not checked for ${b.name}'),
       findsOne,
     );
+    // One refresh there answers it for all six, so there is one link.
+    expect(find.text('Go to Players'), findsOne);
+    expect(k('repair-player-${b.id}-memberExpires'), findsNothing);
     // The states missing are the only thing US Chess does not ask for.
     expect(within('rating-checks', 'Optional · 1'), findsOne);
     await tester.ensureVisible(k('repair-player-${a.id}-memberExpires'));
@@ -286,6 +289,11 @@ void main() {
       tester.widget<TextField>(k('panel-memberExpires')).focusNode!.hasFocus,
       isTrue,
     );
+    await tester.ensureVisible(find.text('Go to Players'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go to Players'));
+    await tester.pumpAndSettle();
+    expect(k('refresh-uscf'), findsOne);
     await tester.pumpWidget(const SizedBox());
   });
 
