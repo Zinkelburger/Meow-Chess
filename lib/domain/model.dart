@@ -1863,7 +1863,8 @@ void validateEvent(Event e) {
 String counted(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
 
 /// [names] as they are said in a sentence: "Open", "Open and U1800",
-/// "Open, U1800 and U1400".
+/// "Open, U1800 and U1400". For sections and rounds: players' names are
+/// written "Last, First", so a list of them is joined with semicolons.
 String nameList(List<String> names) => names.length < 2
     ? names.join()
     : '${names.take(names.length - 1).join(', ')} and ${names.last}';

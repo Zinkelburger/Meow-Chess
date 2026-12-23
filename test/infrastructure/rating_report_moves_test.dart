@@ -260,7 +260,7 @@ void main() {
       c.savePlayer(c.event!.player('p7').copy(memberId: ''));
       expect(
         ratingPreflight(c.event!).join('\n'),
-        contains('US Chess ID missing or invalid for Given3 Family3, Given7'),
+        contains('US Chess ID missing or invalid for Given3 Family3; Given7'),
       );
     },
   );

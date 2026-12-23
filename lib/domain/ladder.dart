@@ -142,7 +142,7 @@ List<String> ladderAfterResult(Section section, Game game) {
 }
 
 /// What changed between two orders of the same ladder, for history:
-/// "Alex Chen up to #3, Bo Li down to #4, Cy Dee down to #5", or
+/// "Alex Chen up to #3; Bo Li down to #4; Cy Dee down to #5", or
 /// "no change on the ladder".
 String ladderMoves(
   List<String> before,
@@ -155,7 +155,7 @@ String ladderMoves(
     if (was < 0 || was == i) continue;
     moves.add('${name(id)} ${was > i ? 'up' : 'down'} to #${i + 1}');
   }
-  return moves.isEmpty ? 'no change on the ladder' : moves.join(', ');
+  return moves.isEmpty ? 'no change on the ladder' : moves.join('; ');
 }
 
 /// Resolved challenge games of [id] on [section], oldest first.

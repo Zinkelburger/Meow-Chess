@@ -161,9 +161,9 @@ String? outsideRatingNote(Event e, Iterable<String> ids, Section s) {
   ];
   if (outside.isEmpty) return null;
   final named = outside.length > 6
-      ? [...outside.take(5), '${outside.length - 5} more']
+      ? [...outside.take(5), 'and ${outside.length - 5} more']
       : outside;
-  return '${eligibilityRule(e, s)} Outside that: ${nameList(named)}.';
+  return '${eligibilityRule(e, s)} Outside that: ${named.join('; ')}.';
 }
 
 /// What one more player does to the quad [s], said before it is done; null

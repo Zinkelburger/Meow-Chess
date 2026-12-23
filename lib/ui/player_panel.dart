@@ -2184,7 +2184,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
           summary: avoided.isEmpty
               ? 'None'
               : avoided.length <= 2
-              ? 'Avoid ${avoided.map((o) => o.name).join(', ')}'
+              ? 'Avoid ${avoided.map((o) => o.name).join('; ')}'
               : 'Avoid ${avoided.length} players',
         ),
         group('team', 'Team', [field('team')], summary: summaryOf('team')),

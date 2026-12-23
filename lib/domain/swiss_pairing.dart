@@ -838,17 +838,17 @@ List<_Board>? _pairAdjusted(
       ? 'none'
       : ([
           ...g,
-        ]..sort(_byRating)).map((c) => '${c.name} (${c.rating})').join(', ');
+        ]..sort(_byRating)).map((c) => '${c.name} (${c.rating})').join('; ');
   notes.add(
     'Accelerated pairings, round 2 ($rule): ${[
       '${names[0]} (${top.length}): ${list(top)}',
       for (var b = 0; b < uppers.length; b++) ...['${names[2 * b + 1]} (${uppers[b].length}): ${list(uppers[b])}', '${names[2 * b + 2]} (${lowers[b].length}): ${list(lowers[b])}'],
       '${names.last} (${bottom.length}): ${list(bottom)}',
-    ].join('; ')}.',
+    ].join('. ')}.',
   );
   if (adjusted.isNotEmpty) {
     notes.add(
-      'Temporary rating adjustments for this round only, +100 for a draw in an upper group and −100 in a lower one ($rule): ${adjusted.join(', ')}.',
+      'Temporary rating adjustments for this round only, +100 for a draw in an upper group and −100 in a lower one ($rule): ${adjusted.join('; ')}.',
     );
   }
   if (moves.isNotEmpty) {
@@ -1093,7 +1093,7 @@ List<_Board> _pairClasses(
     }
     rest.removeWhere(group.contains);
     notes.add(
-      '${band.name}: ${partial ? 'class-prize contenders' : 'the class'} paired among themselves ($rule): ${group.map((c) => c.name).join(', ')}.${outside.isEmpty ? '' : ' ${outside.single.name}, the bottom player of an odd group, is paired outside it.'}',
+      '${band.name}: ${partial ? 'class-prize contenders' : 'the class'} paired among themselves ($rule): ${group.map((c) => c.name).join('; ')}.${outside.isEmpty ? '' : ' ${outside.single.name}, the bottom player of an odd group, is paired outside it.'}',
     );
     notes.addAll(attempt.map((n) => '${band.name}: $n'));
   }
@@ -2025,7 +2025,7 @@ class _GroupContext {
         unratedBoards.addAll(paired);
         pool = rest;
         notes.add(
-          'Unrated players on plus scores in the $label are paired together (29J): ${paired.map((b) => '${b.upper.name}–${b.lower.name}').join(', ')}.',
+          'Unrated players on plus scores in the $label are paired together (29J): ${paired.map((b) => '${b.upper.name}–${b.lower.name}').join('; ')}.',
         );
       }
     }

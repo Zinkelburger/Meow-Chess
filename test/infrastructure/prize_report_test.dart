@@ -63,12 +63,12 @@ void main() {
   test('the text report lists prizes, awards and the pooling', () {
     final text = prizeReport(event());
     expect(text, contains('Open — 3 entries'));
-    expect(text, contains('pooled: Ann \$150, Bob \$150'));
+    expect(text, contains('pooled: Ann \$150; Bob \$150'));
     expect(text, contains('Top Under 1800'));
     expect(text, contains('Cal'));
     expect(text, contains('trophy: Cal'));
     expect(text, contains('Total paid: \$350'));
-    expect(text, contains('2 players tied at 0.5 (Ann, Bob) for 1st + 2nd: '));
+    expect(text, contains('2 players tied at 0.5 (Ann; Bob) for 1st + 2nd: '));
   });
 
   test('the PDF report prints a page per section', () async {

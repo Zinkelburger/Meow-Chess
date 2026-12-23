@@ -1037,20 +1037,20 @@ void main() {
       // non-winners 3, 4, 5, 6, 7 with the drawers +100; C2 = non-losers
       // 9, 10, 12, 14, 15 and 8 with the drawers −100. B2 has five and C2
       // six, so the highest of D2 (11, 13, 16) rises to B2.
-      expect(text, contains('A2 (2): P1 (2400), P2 (2300)'));
+      expect(text, contains('A2 (2): P1 (2400); P2 (2300)'));
       expect(
         text,
         contains(
-          'B2 (6): P3 (2300), P4 (2100), P5 (2000), P6 (1900), P7 (1900), P11 (1400)',
+          'B2 (6): P3 (2300); P4 (2100); P5 (2000); P6 (1900); P7 (1900); P11 (1400)',
         ),
       );
       expect(
         text,
         contains(
-          'C2 (6): P8 (1700), P9 (1600), P10 (1400), P12 (1300), P14 (1000), P15 (1000)',
+          'C2 (6): P8 (1700); P9 (1600); P10 (1400); P12 (1300); P14 (1000); P15 (1000)',
         ),
       );
-      expect(text, contains('D2 (2): P13 (1200), P16 (900)'));
+      expect(text, contains('D2 (2): P13 (1200); P16 (900)'));
       expect(text, contains('P8 drops from A2 to C2'));
       expect(text, contains('P11 rises from D2 to B2'));
       expect(text, contains('P3 2200→2300'));

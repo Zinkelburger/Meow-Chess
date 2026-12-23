@@ -28,8 +28,8 @@ List<Section> fideSections(Event e) =>
 String _list(Iterable<String> names) {
   final all = names.toList();
   return all.length <= 6
-      ? all.join(', ')
-      : '${all.take(5).join(', ')} and ${all.length - 5} more';
+      ? all.join('; ')
+      : '${all.take(5).join('; ')}; and ${all.length - 5} more';
 }
 
 /// B.02 1.1.x: the least time each player needs for a standard game to be

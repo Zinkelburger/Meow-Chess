@@ -711,9 +711,7 @@ String repairedNotice(Event e, Round old, Round next) {
         e.player(b.player).name,
   ];
   if (joined.isEmpty) return done;
-  final who = joined.length == 1
-      ? '${joined.single} is'
-      : '${joined.take(joined.length - 1).join(', ')} and ${joined.last} are';
+  final who = '${joined.join('; ')} ${joined.length == 1 ? 'is' : 'are'}';
   return '$done $who paired instead of taking a late-entry bye.';
 }
 
@@ -741,7 +739,7 @@ String? suggestedRepairReason(Round round, Event e) {
       for (final id in [g.white, g.black])
         if (e.player(id).withdrawn) e.player(id).name,
   };
-  return gone.isEmpty ? null : '${gone.join(', ')} withdrew';
+  return gone.isEmpty ? null : '${gone.join('; ')} withdrew';
 }
 
 /// Withdrawn players still sitting at a board that has not started, by

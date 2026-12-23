@@ -153,7 +153,7 @@ void main() {
     expect(notified, [(section.id, 1)]);
     expect(
       find.text(
-        'Round 1 paired again. Late One and Late Two are paired instead of '
+        'Round 1 paired again. Late One; Late Two are paired instead of '
         'taking a late-entry bye.',
       ),
       findsOneWidget,

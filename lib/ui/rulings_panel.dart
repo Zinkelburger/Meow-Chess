@@ -344,7 +344,7 @@ class _RulingsPanelState extends State<RulingsPanel>
             ),
             if (entry['players'] case final List<dynamic> ids
                 when ids.isNotEmpty)
-              Text(ids.map(name).join(', '), style: muted),
+              Text(ids.map(name).join('; '), style: muted),
             const SizedBox(height: 4),
             SelectableText('${entry['text'] ?? ''}'),
             if ('${entry['outcome'] ?? ''}'.trim().isNotEmpty)

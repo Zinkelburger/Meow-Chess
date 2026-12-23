@@ -79,8 +79,8 @@ Uint8List encodeDbf(
 String _list(Iterable<String> names) {
   final all = names.toList();
   return all.length <= 6
-      ? all.join(', ')
-      : '${all.take(5).join(', ')} and ${all.length - 5} more';
+      ? all.join('; ')
+      : '${all.take(5).join('; ')}; and ${all.length - 5} more';
 }
 
 /// Why [value] cannot go in a [width]-character text field, or null.

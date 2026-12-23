@@ -186,8 +186,8 @@ String _name(Event before, Event after, String id) =>
 String _list(Iterable<String> names) {
   final all = names.toList();
   return all.length <= 4
-      ? all.join(', ')
-      : '${all.take(3).join(', ')} and ${all.length - 3} more';
+      ? all.join('; ')
+      : '${all.take(3).join('; ')}; and ${all.length - 3} more';
 }
 
 String _format(Format f) => f.label;
