@@ -602,6 +602,16 @@ class _WorkspaceState extends State<Workspace> {
           workspaceFocus.requestFocus();
         }
       });
+    } else {
+      // A panel opened from a menu gives the focus back to that menu, long
+      // closed: without this no shortcut works until the next click.
+      WidgetsBinding.instance.endOfFrame.then((_) {
+        FocusManager.instance.applyFocusChangesIfNeeded();
+        final at = FocusManager.instance.primaryFocus?.context;
+        if (mounted && at != null && !at.mounted) {
+          workspaceFocus.requestFocus();
+        }
+      });
     }
   }
 

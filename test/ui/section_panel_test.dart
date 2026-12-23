@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
@@ -11,6 +12,7 @@ import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/ui/workspace.dart';
 
 import '../support.dart';
+import 'inter.dart';
 
 Future<void> mountWorkspace(
   WidgetTester tester,
@@ -62,6 +64,8 @@ String summaryOf(WidgetTester tester, String id) =>
     tester.getSemantics(find.byKey(ValueKey('section-group-$id'))).value;
 
 void main() {
+  setUpAll(loadInter);
+
   testWidgets('groups read US Chess default until a rule changes, and save', (
     tester,
   ) async {
@@ -188,22 +192,106 @@ void main() {
     expect(c.event!.sections.first.rounds, hasLength(1));
   });
 
-  testWidgets('prizes are edited inside the Prizes group', (tester) async {
+  testWidgets('prizes open as a panel of their own, which saves at once, and '
+      'come back to the settings as they were', (tester) async {
     final c = fixture(count: 8, format: Format.swiss);
     addTearDown(c.dispose);
     final q1 = c.event!.sections.first;
     await mountWorkspace(tester, c);
     await openSettings(tester, q1.id);
+    // An edit to the settings, not saved yet.
+    await tester.enterText(find.byKey(const ValueKey('field-name')), 'Top');
+    await tester.pump();
     await openGroup(tester, 'prizes');
-    await tester.ensureVisible(find.byKey(const ValueKey('add-prize')));
+    // Nothing here offers to save or to throw away.
+    expect(find.text('Save'), findsNothing);
+    expect(find.text('Discard draft'), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.text('Each change saves at once.'), findsOneWidget);
+    expect(find.text('Prizes · ${q1.name}'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('add-prize')));
     await tester.pumpAndSettle();
     final id = c.event!.sections.first.prizes.list.single.id;
-    await tester.enterText(find.byKey(ValueKey('prize-cents-$id')), '100');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    // The cursor is in the new prize's cash: type, and Done saves it.
+    tester.testTextInput.enterText('100');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('prizes-done')));
     await tester.pumpAndSettle();
-    await openGroup(tester, 'prizes');
+    expect(c.event!.sections.first.prizes.list.single.id, id);
+    expect(c.event!.sections.first.prizes.list.single.cents, 10000);
+    expect(find.byKey(const ValueKey('prizes-done')), findsNothing);
     expect(summaryOf(tester, 'prizes'), '\$100 · 1 prize');
+    // The settings still hold their edit, unsaved.
+    expect(c.event!.sections.first.name, q1.name);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('field-name')))
+          .controller!
+          .text,
+      'Top',
+    );
+    // Esc from the prizes comes back here too, and Discard draft leaves the
+    // prizes alone.
+    await openGroup(tester, 'prizes');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard draft'));
+    await tester.pumpAndSettle();
+    expect(c.event!.sections.first.prizes.list.single.cents, 10000);
+    expect(c.event!.sections.first.name, q1.name);
+  });
+
+  testWidgets('leaving for another page from the prizes brings back a setting '
+      'that cannot be saved', (tester) async {
+    final c = fixture(count: 8, format: Format.swiss);
+    addTearDown(c.dispose);
+    final q1 = c.event!.sections.first;
+    await mountWorkspace(tester, c);
+    await openSettings(tester, q1.id);
+    await tester.enterText(find.byKey(const ValueKey('field-rounds')), '99');
+    await tester.pump();
+    await openGroup(tester, 'prizes');
+    await tester.tap(find.byTooltip('History (Ctrl+H)'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('prizes-done')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('field-rounds-problem')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the keyboard works after settings opened from a menu close', (
+    tester,
+  ) async {
+    final c = fixture(count: 8, format: Format.swiss);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c);
+    await openSettings(tester, c.event!.sections.first.id);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('history-graph')), findsNothing);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('history-graph')), findsOneWidget);
+  });
+
+  testWidgets('typing a time control moves nothing under it', (tester) async {
+    final c = fixture(count: 8, format: Format.swiss);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c);
+    await openSettings(tester, c.event!.sections.first.id);
+    final below = find.text('Games per round');
+    final spot = tester.getTopLeft(below);
+    for (final typed in ['G', 'G/60', 'G/60 d5', '']) {
+      await tester.enterText(
+        find.byKey(const ValueKey('field-timeControl')),
+        typed,
+      );
+      await tester.pump();
+      expect(tester.getTopLeft(below), spot, reason: typed);
+    }
   });
 
   group('New section', () {
@@ -305,9 +393,9 @@ void main() {
         'G/25',
       );
       await tester.pumpAndSettle();
-      // The band says what the control rates as and what 5E2 adds.
+      // The band says what the control rates as and the delay it gets.
       expect(find.textContaining('Quick'), findsOneWidget);
-      expect(find.textContaining('rule 5E2'), findsOneWidget);
+      expect(find.textContaining('d3 applies'), findsOneWidget);
       await tester.tap(find.text('Two'));
       await openGroup(tester, 'players');
       await tester.enterText(

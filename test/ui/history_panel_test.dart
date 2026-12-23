@@ -5,10 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/ui/history_panel.dart';
+import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/ui/workspace.dart';
 import '../support.dart';
+import 'inter.dart';
 
 void main() {
+  setUpAll(loadInter);
+
   Future<void> mount(WidgetTester tester, TournamentController c) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
@@ -16,6 +20,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
+        theme: meowTheme(Brightness.light),
         home: Workspace(
           controller: c,
           path: ':memory:',
@@ -265,9 +270,13 @@ void main() {
         await tester.pumpAndSettle();
         // Choosing only shows the version: what it holds and what it removes.
         expect(c.graph.head, newest);
-        expect(find.text('At this point'), findsOneWidget);
-        expect(find.text('Quad 1: not paired yet'), findsOneWidget);
         expect(find.text('Removes recorded play'), findsOneWidget);
+        expect(find.text('Quad 1: not paired yet'), findsNothing);
+        await tester.ensureVisible(find.text('At this point'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('history-standing')));
+        await tester.pumpAndSettle();
+        expect(find.text('Quad 1: not paired yet'), findsOneWidget);
         await tester.ensureVisible(
           find.byKey(const ValueKey('history-restore')),
         );
@@ -464,6 +473,55 @@ void main() {
     expect(find.byType(HistoryPanel), findsNothing);
     expect(FocusManager.instance.primaryFocus, same(cursor));
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a step opens with its button in view, and does not repeat its '
+      'row', (tester) async {
+    final c = fixture(count: 24, format: Format.swiss);
+    addTearDown(c.dispose);
+    c.post((await tester.runAsync(() => c.propose()))!);
+    for (final g in c.event!.games.toList()) {
+      c.recordResult(g.id, Outcome.whiteWin);
+    }
+    await mount(tester, c);
+    tester.view.physicalSize = const Size(1366, 768);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('History (Ctrl+H)'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 8; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('history-undo-result')).hitTestable(),
+        findsOneWidget,
+        reason: 'step $i',
+      );
+      expect(
+        find.byKey(const ValueKey('history-restore')).hitTestable(),
+        findsOneWidget,
+        reason: 'step $i',
+      );
+      // The players and the score are the row's own title.
+      expect(find.text('What changed'), findsNothing);
+      expect(find.textContaining('— →'), findsNothing);
+    }
+    // Enter on a button of the row presses it; it does not move the event.
+    final head = c.graph.head;
+    Focus.of(
+      tester.element(
+        find.descendant(
+          of: find.byKey(const ValueKey('history-undo-result')),
+          matching: find.text('Fix this result'),
+        ),
+      ),
+    ).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(c.graph.head, head);
+    expect(find.byType(HistoryPanel), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 500));
   });
 
   testWidgets('a correction shows its whole note once chosen', (tester) async {

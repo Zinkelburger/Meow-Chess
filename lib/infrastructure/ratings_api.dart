@@ -133,8 +133,8 @@ class RatingsApi {
     final message = switch (status) {
       401 || 403 =>
         publicAccess
-            ? 'Public US Chess access is unavailable. Add an API key in Data sources or try later.'
-            : 'US Chess rejected this API key. Update it in Data sources.',
+            ? 'Public US Chess access is unavailable. Add an API key in Help, under Settings for every event, or try later.'
+            : 'US Chess rejected this API key. Update it in Help, under Settings for every event.',
       429 =>
         'US Chess rate limit reached. Retry later; local operation remains available.',
       _ =>

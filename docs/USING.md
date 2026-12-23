@@ -428,7 +428,7 @@ player). Ratings stay unchanged.
 
 Event details offers the same name search for the chief and assistant chief TD:
 enter a name, choose **Find by name**, then select the ID. Search uses public
-access when available or the API key in Data sources; service failures leave
+access when available or the API key in Help; service failures leave
 the identity unverified. Report city, state and ZIP refer to the tournament
 site.
 

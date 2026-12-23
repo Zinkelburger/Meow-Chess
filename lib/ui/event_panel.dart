@@ -3,7 +3,6 @@ import '../domain/fide.dart';
 import '../domain/fixed_schedule.dart';
 import '../domain/tiebreaks.dart';
 import 'pane_controls.dart';
-import 'rating_settings.dart';
 import 'select.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, mapEquals;
 import 'package:flutter/material.dart';
@@ -12,10 +11,11 @@ import '../application/tournament_controller.dart';
 import '../domain/model.dart';
 import '../domain/us_chess.dart';
 import '../domain/member_observation.dart';
+import 'help_panel.dart' show HelpPanel, settingsArticle;
 import 'history_panel.dart' show historyTime;
 import '../infrastructure/member_directory.dart';
 import 'member_identity_lookup.dart';
-import 'panels.dart' show HeldOpenNote, SavesOnLeave;
+import 'panels.dart' show Dock, DockController, HeldOpenNote, SavesOnLeave;
 import 'side_panel.dart';
 import 'drafts.dart';
 import 'workspace_actions.dart';
@@ -26,6 +26,23 @@ import 'theme.dart';
 /// Workspace-state key naming the field or group the event panel should
 /// show when it opens next; `tiebreaks` is the Standings group.
 const eventPanelFocusKey = 'event-panel-focus';
+
+/// One short line under a time control as it is typed: how US Chess rates
+/// it, or what a missing delay comes to. Blank while it cannot be read, so
+/// the line keeps its place.
+String timeControlNote(String text) {
+  if (text.trim().isEmpty) return '';
+  try {
+    final control = TimeControl.parse(text);
+    final category = control.category?.label;
+    if (category == null) return 'Not a ratable time control';
+    if (control.bonusKind != null) return category;
+    return '${category.split(' ').first} · no delay stated: '
+        'd${recommendedDelaySeconds(control)} applies, d0 for none';
+  } on TournamentException {
+    return '';
+  }
+}
 
 class EventPanel extends StatefulWidget {
   const EventPanel({
@@ -52,16 +69,16 @@ class EventPanel extends StatefulWidget {
 class EventPanelState extends State<EventPanel> with SavesOnLeave {
   static const _fields = [
     ('name', 'Event name', 1),
-    ('date', 'Date (YYYY-MM-DD)', 1),
-    ('endDate', 'Last day (optional)', 1),
+    ('date', 'First day', 1),
+    ('endDate', 'Last day', 1),
     ('time', 'Time control', 1),
     ('venue', 'Venue', 1),
     ('city', 'City', 1),
-    ('state', 'State (2 letters)', 1),
-    ('zip', 'ZIP code', 1),
+    ('state', 'State', 1),
+    ('zip', 'ZIP', 1),
     ('td', 'Chief TD US Chess ID', 1),
     ('atd', 'Assistant chief TD US Chess ID', 1),
-    ('otherTds', 'Other TDs\' US Chess IDs, comma separated', 1),
+    ('otherTds', 'Other TDs', 1),
     ('affiliate', 'Affiliate ID', 1),
     ('policy', 'Announced conditions', 3),
     ('notes', 'Notes', 4),
@@ -94,10 +111,9 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
   final fieldFocus = <String, FocusNode>{};
   static const _tiebreaksPref = 'event-panel-group-tiebreaks';
 
-  /// US Chess report fields, left out of an event no section of which is
-  /// US Chess rated (a FIDE-only event).
-  static const _usChessFields = {'td', 'atd', 'otherTds', 'affiliate'};
-
+  /// The directors and the affiliate are for the US Chess report, and left
+  /// out of an event no section of which is US Chess rated (a FIDE-only
+  /// event).
   bool get usChessRated =>
       c.event!.sections.isEmpty ||
       c.event!.sections.any((s) => !s.unrated) ||
@@ -110,7 +126,8 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
   /// Deputies are optional for FIDE registration: folded unless recorded
   /// or asked for.
   late bool deputiesOpen =
-      c.event!.fide.deputies.isNotEmpty || widget.initialField == 'deputies';
+      c.event!.fide.deputies.isNotEmpty ||
+      (widget.initialField?.startsWith('deput') ?? false);
 
   bool get fideSections =>
       hasFideSection(c.event!) || c.event!.fideTiebreaks.isNotEmpty;
@@ -377,39 +394,129 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
     }
   }
 
+  FocusNode focusOf(String field) =>
+      fieldFocus.putIfAbsent(field, () => FocusNode(debugLabel: field));
+
+  /// Puts the cursor in [field] and brings it into view. The export page
+  /// asks for the deputies as one thing; that is the first one's name.
   void focusField(String field) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final node = fieldFocus[field];
-      node?.requestFocus();
-      if (node?.context case final target?) {
+      final node = fieldFocus[field == 'deputies' ? 'deputy1' : field];
+      if (node == null) return;
+      // Around a control that is not a field: the control takes the focus.
+      (node.canRequestFocus ? node : node.traversalDescendants.firstOrNull)
+          ?.requestFocus();
+      if (node.context case final target?) {
         Scrollable.ensureVisible(target, alignment: 0.25);
       }
     });
   }
 
+  /// Lets [focusField] reach [child], which holds the focus itself.
+  Widget reachable(String field, Widget child) => Focus(
+    focusNode: focusOf(field),
+    canRequestFocus: false,
+    skipTraversal: true,
+    child: child,
+  );
+
   String? problemWith(String key) =>
       problem?.field == key ? problem!.message : null;
 
-  /// A FIDE registration field: saved with the event fields by Save.
-  Widget fideField(String key, String label) => Padding(
-    padding: const EdgeInsets.only(top: 4, bottom: 8),
-    child: TextField(
-      key: ValueKey('event-$key'),
-      controller: text[key],
-      focusNode: fieldFocus.putIfAbsent(key, () => FocusNode(debugLabel: key)),
-      textCapitalization: key == 'federation'
-          ? TextCapitalization.characters
-          : TextCapitalization.words,
-      decoration: InputDecoration(
-        labelText: label,
-        errorText: problemWith(key),
-        errorMaxLines: 6,
+  /// One of [_fields]. [label] is for a field whose heading already says
+  /// whose it is; [problemBelow] for one too narrow to hold its problem,
+  /// which [together] then writes under it.
+  Widget field(
+    String key, {
+    String? label,
+    String? hint,
+    String? helper,
+    bool problemBelow = false,
+    TextCapitalization capitals = TextCapitalization.none,
+  }) {
+    final (_, name, lines) = _fields.firstWhere((f) => f.$1 == key);
+    final problem = problemWith(key);
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      child: TextField(
+        key: ValueKey('event-$key'),
+        controller: text[key],
+        focusNode: focusOf(key),
+        maxLines: lines,
+        textCapitalization: capitals,
+        decoration: InputDecoration(
+          labelText: label ?? name,
+          hintText: hint,
+          helperText: helper,
+          helperMaxLines: 2,
+          alignLabelWithHint: lines > 1,
+          errorText: problemBelow ? null : problem,
+          error: problemBelow && problem != null
+              ? const SizedBox.shrink()
+              : null,
+          errorMaxLines: 6,
+        ),
+        onChanged: (_) => edited(),
+        onEditingComplete: keepCursor,
+        onSubmitted: (_) => commit(),
       ),
-      onChanged: (_) => edited(),
-      onEditingComplete: keepCursor,
-      onSubmitted: (_) => commit(),
-    ),
+    );
+  }
+
+  /// Short fields sharing a row, each as wide as given or, given null, as
+  /// what is left. A problem is a whole sentence under the row. At large
+  /// text the fields would clip, so they stand under each other.
+  Widget together(List<(String, double?, String?)> fields) {
+    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final (key, _, hint) in fields) field(key, hint: hint)],
+      );
+    }
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (i, (key, width, hint)) in fields.indexed) ...[
+              if (i > 0) const SizedBox(width: 8),
+              if (width == null)
+                Expanded(child: field(key, hint: hint, problemBelow: true))
+              else
+                SizedBox(
+                  width: width,
+                  child: field(key, hint: hint, problemBelow: true),
+                ),
+            ],
+          ],
+        ),
+        for (final (key, _, _) in fields)
+          if (problemWith(key) case final problem?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  problem,
+                  key: ValueKey('event-$key-problem'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+
+  /// The settings that are not this event's: they used to stand here.
+  void openSettings(DockController dock) => dock.show(
+    'help',
+    HelpPanel(controller: c, onClose: dock.close, articleId: settingsArticle),
   );
 
   @override
@@ -417,10 +524,15 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
     final colors = Theme.of(context).colorScheme;
     final muted = TextStyle(color: colors.onSurfaceVariant, fontSize: 13);
     const role = TextStyle(fontWeight: FontWeight.w600);
-    Widget heading(String label) => Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 8),
-      child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+    Widget heading(String label, {double top = 24}) => Padding(
+      padding: EdgeInsets.only(top: top, bottom: 8),
+      child: Semantics(
+        header: true,
+        child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+      ),
     );
+    final time = text['time']!.text;
+    final dock = Dock.maybeOf(context);
     final showFide =
         hasFideSection(c.event!) ||
         !c.event!.fide.isEmpty ||
@@ -469,62 +581,68 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
         ),
       ],
       children: [
-        for (final (key, label, lines) in _fields)
-          if (!_fideFields.contains(key) &&
-              (usChessRated || !_usChessFields.contains(key))) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 8),
-              child: TextField(
-                key: ValueKey('event-$key'),
-                controller: text[key],
-                focusNode: fieldFocus.putIfAbsent(
-                  key,
-                  () => FocusNode(debugLabel: key),
-                ),
-                maxLines: lines,
-                decoration: InputDecoration(
-                  labelText: label,
-                  hintText: key == 'endDate'
-                      ? 'YYYY-MM-DD'
-                      : key == 'td' || key == 'atd'
-                      ? 'ID or name to search'
-                      : null,
-                  alignLabelWithHint: lines > 1,
-                  errorText: problemWith(key),
-                  errorMaxLines: 6,
-                ),
-                onChanged: (_) => edited(),
-                onEditingComplete: keepCursor,
-                onSubmitted: (_) => commit(),
-              ),
+        heading('Event', top: 0),
+        field('name'),
+        together(const [
+          ('date', null, 'YYYY-MM-DD'),
+          ('endDate', null, 'YYYY-MM-DD'),
+        ]),
+        field('time'),
+        // Always a line here, so typing a time control moves nothing.
+        Padding(
+          key: delayHint(time) == null
+              ? null
+              : const ValueKey('event-time-hint'),
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            timeControlNote(time),
+            style: muted.copyWith(fontSize: 12),
+          ),
+        ),
+        heading('Place', top: 16),
+        field('venue'),
+        together(const [
+          ('city', null, null),
+          ('state', 68, null),
+          ('zip', 80, null),
+        ]),
+        if (usChessRated) ...[
+          heading('Directors', top: 16),
+          for (final key in ['td', 'atd']) ...[
+            field(key, hint: 'ID or name to search'),
+            MemberIdentityLookup(
+              key: ValueKey('event-identity-$key'),
+              id: text[key]!,
+              lookup: (id) => widget.identityLookup(id),
+              search: widget.memberSearch,
+              onSelected: (member) {
+                text[key]!.text = member.id;
+                edited();
+              },
             ),
-            // Rule 5E2: an unstated delay means the recommended minimum.
-            if (key == 'time' && delayHint(text[key]!.text) != null)
-              Padding(
-                key: const ValueKey('event-time-hint'),
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(delayHint(text[key]!.text)!, style: muted),
-              ),
-            if (key == 'td' || key == 'atd')
-              MemberIdentityLookup(
-                key: ValueKey('event-identity-$key'),
-                id: text[key]!,
-                lookup: (id) => widget.identityLookup(id),
-                search: widget.memberSearch,
-                onSelected: (member) {
-                  text[key]!.text = member.id;
-                  edited();
-                },
-              ),
           ],
+          field('otherTds', helper: 'US Chess IDs, separated by commas'),
+          field('affiliate'),
+        ],
+        heading('Notes', top: 16),
+        field('policy'),
+        field('notes'),
         // FIDE registration, shown once a section is FIDE rated: short
         // labels under each role so nothing clips at large text.
         if (showFide) ...[
           heading('FIDE'),
           Text('Chief arbiter', style: role),
-          fideField('chiefArbiter', 'Name'),
-          fideField('chiefArbiterId', 'FIDE ID'),
-          fideField('federation', 'Event federation'),
+          field(
+            'chiefArbiter',
+            label: 'Name',
+            capitals: TextCapitalization.words,
+          ),
+          field('chiefArbiterId', label: 'FIDE ID'),
+          field(
+            'federation',
+            label: 'Event federation (3 letters)',
+            capitals: TextCapitalization.characters,
+          ),
           DisclosureGroup(
             key: const ValueKey('group-deputies'),
             headerKey: const ValueKey('event-group-deputies'),
@@ -538,19 +656,20 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
             children: [
               for (final n in [1, 2]) ...[
                 Text(n == 1 ? 'First deputy' : 'Second deputy', style: role),
-                fideField('deputy$n', 'Name'),
-                fideField('deputy${n}Id', 'FIDE ID'),
+                field(
+                  'deputy$n',
+                  label: 'Name',
+                  capitals: TextCapitalization.words,
+                ),
+                field('deputy${n}Id', label: 'FIDE ID'),
               ],
             ],
           ),
         ],
         heading('Standings'),
-        Focus(
-          focusNode: fieldFocus.putIfAbsent(
-            'tiebreaks',
-            () => FocusNode(debugLabel: 'tiebreaks'),
-          ),
-          child: DisclosureGroup(
+        reachable(
+          'tiebreaks',
+          DisclosureGroup(
             key: const ValueKey('group-tiebreaks'),
             headerKey: const ValueKey('event-group-tiebreaks'),
             title: 'Tie-breaks',
@@ -637,36 +756,50 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
         heading('Reporting'),
         // Chapter 10: online events are rated under the online categories
         // and are never dual-rated; the rating preflight says so.
-        PlainCheckRow(
-          key: const ValueKey('event-online'),
-          title: const Text('Online event'),
-          subtitle: Text(
-            'Played online. Uses the online ratings only.',
+        reachable(
+          'online',
+          PlainCheckRow(
+            key: const ValueKey('event-online'),
+            title: const Text('Online event'),
+            subtitle: Text(
+              'Played online. Uses the online ratings only.',
+              style: muted,
+            ),
+            value: c.event!.online,
+            onChanged: (value) {
+              FocusScope.of(context).unfocus();
+              try {
+                c.change(
+                  value
+                      ? 'Mark as online event'
+                      : 'Mark as over-the-board event',
+                  c.event!.copy(online: value),
+                );
+                setState(() {});
+              } catch (e) {
+                setState(() => error = plainMessage(e));
+              }
+            },
+          ),
+        ),
+        // Where a director who set them here before looks for them.
+        Padding(
+          padding: const EdgeInsets.only(top: 24, bottom: 8),
+          child: Text(
+            'The default rating type and the US Chess API key are the same '
+            'for every event. They are in Help.',
             style: muted,
           ),
-          value: c.event!.online,
-          onChanged: (value) {
-            FocusScope.of(context).unfocus();
-            try {
-              c.change(
-                value ? 'Mark as online event' : 'Mark as over-the-board event',
-                c.event!.copy(online: value),
-              );
-              setState(() {});
-            } catch (e) {
-              setState(() => error = plainMessage(e));
-            }
-          },
         ),
-        heading('Data sources'),
-        const RatingSettings(),
-        const SizedBox(height: 24),
-        Text(
-          'US Chess API key (optional). Without a key, try the public service. Public access may change.',
-          style: muted,
-        ),
-        const SizedBox(height: 8),
-        const ApiKeyField(),
+        if (dock != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              key: const ValueKey('event-settings'),
+              onPressed: () => openSettings(dock),
+              child: const Text('Settings for every event'),
+            ),
+          ),
       ],
     );
   }

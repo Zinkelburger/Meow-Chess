@@ -100,7 +100,7 @@ its sections and time
 (`lib/domain/recovery.dart`, derived from the saved states, so no separate record can
 drift). Choosing one selects that version's row. It shows the same "Undoes" and
 "Removes recorded play" details and needs the same button press as any other move.
-Each row's details begin with **At this point**: how far each section had got and
+Each row's details end with **At this point**, closed until asked for: how far each section had got and
 how many people were registered. When the event is on an earlier version, a banner
 names the newest version and offers **Return to latest**. If that return would remove
 play or change a result later rounds were paired on, it opens the row for review
