@@ -32,6 +32,9 @@ import 'rating_review_panel.dart';
 import 'select.dart';
 import 'workspace_status.dart' show showUndoNotice;
 import '../domain/pairing.dart';
+import '../domain/round_facts.dart';
+import 'players_view_model.dart' show playerGames;
+import 'result_format.dart' show pointsText;
 
 class PlayerPanel extends StatefulWidget {
   const PlayerPanel({
@@ -108,6 +111,7 @@ class PlayerPanelState extends State<PlayerPanel> {
   static const _groups = [
     'pairing',
     'missed',
+    'games',
     'byes',
     'uschess',
     'fide',
@@ -1536,6 +1540,48 @@ class PlayerPanelState extends State<PlayerPanel> {
                 ),
               const SizedBox(height: 8),
             ], summary: why.summary),
+        if (s != null && s.rounds.isNotEmpty)
+          if (playerGames(e, s, p.id) case final games when games.isNotEmpty)
+            group(
+              'games',
+              'Games',
+              [
+                Table(
+                  key: const ValueKey('panel-games'),
+                  columnWidths: const {
+                    0: IntrinsicColumnWidth(),
+                    1: IntrinsicColumnWidth(),
+                    2: IntrinsicColumnWidth(),
+                    3: FlexColumnWidth(),
+                  },
+                  children: [
+                    for (final g in games)
+                      TableRow(
+                        children: [
+                          for (final (text, style) in [
+                            ('R${g.round}', muted),
+                            (
+                              g.mark,
+                              fact.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            (g.color, muted),
+                            (g.opponent, fact),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                right: 12,
+                                bottom: 6,
+                              ),
+                              child: Text(text, style: style),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+              ],
+              summary: pointsText(cumulativeScores(e, s, p.id).lastOrNull ?? 0),
+            ),
         // Withdrawn players take zero-point byes; the pill already says so.
         if (open.isNotEmpty && !p.withdrawn)
           group('byes', 'Byes', [

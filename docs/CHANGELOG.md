@@ -52,6 +52,26 @@ From a review in which mock directors ran whole events and tried to break them.
     pointed out. An imported Byes column that names rounds ("R3" or "3, 5")
     gives half-point byes, and the import says who has them.
 
+- **Side by side with SwissSys 11.** The same event was run and printed in both
+  programs: the scores and shared places agreed. What Meow-Chess lacked is in:
+  - **Result slips** for players to mark and sign, ten to a page, are beside
+    **Pairing sheets** in the print panel. A board with its result in gets none.
+  - A sheet printed again shows the results already entered, the list by name
+    gives the opponent's rating, and a crosstable of 16 fits one page.
+  - **Edit pairings** works while a round is being played. Boards with a result
+    keep their players, and the bye can be swapped like a board.
+  - **Re-pair unstarted boards** has a tick for each board to pair again, with
+    **All** and **None**.
+  - Crosstable cells name the color and opponent ("W12"), and **Games** on a
+    player's card lists everyone they have met.
+  - "Round 4 can be paired after 2 more results" is a link to those boards.
+  - A section's first prizes can be worked out from the fund: enter the cash
+    and a split such as 50/30/20, with class prizes if wanted.
+  - **Ctrl+1** to **Ctrl+9** (⌘ on a Mac) choose a section tab in the desktop
+    app. Browsers keep these keys for their own tabs.
+  - On a laptop screen the tools above the boards take one line fewer, leaving
+    room for two more boards.
+
 - **Nothing typed is lost.** Leaving **Event details**, **Set up**, the report
   details or a team by Esc or any other way saves what was typed, with
   **Undo**. A field that is wrong keeps the panel open and is brought into

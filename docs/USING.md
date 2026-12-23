@@ -116,8 +116,28 @@ white on board 1, and **Undo** flips it back.
 
 After a withdrawal once games are under way, **Re-pair unstarted boards**
 (also in **Change pairings**) keeps the boards that have a result and pairs the rest
-again without the withdrawn players. It asks for the reason; reprint the
-sheets afterwards.
+again without the withdrawn players. Every waiting board starts ticked; untick
+one to leave it as it is, or use **None** and tick only the boards to change.
+It asks for the reason; reprint the sheets afterwards.
+
+**Edit pairings** swaps two players by clicking one and then the other. It
+works until every board has its result: boards with a result are not offered,
+and the player with the bye can be swapped with someone at a board. The boards
+stay where they are while you edit, even when the swap crosses score groups. It
+says when a swap makes players meet again, puts team-mates together or gives
+someone a second full-point bye, and leaves the choice to you.
+
+When a section waits for results, "Round 4 can be paired after 2 more results"
+is a link: it shows only the boards still missing one, with the cursor on the
+first.
+
+In the crosstable each cell has the score and, beside it, the color and the
+opponent's pairing number: **W12** is White against number 12. (Where a round is two games against one
+opponent, each half gives the number alone.) **Games** on a
+player's card lists their games by round with the opponent's name and rating.
+
+**Ctrl+1** to **Ctrl+9** (⌘ on a Mac) choose a section tab, **Ctrl+1** being the
+first one shown. In the browser version these keys belong to the browser.
 
 ### Results from the club website
 
@@ -227,8 +247,13 @@ or round-robin grid names the board under each opponent. **Also list every
 player by name** adds one list for the whole hall, by last name, with section,
 board, color and opponent; printing one section lists its round alone. When a
 round is printed for all sections, the panel names any section that has no such
-round. Each section starts on a fresh page;
+round. A sheet printed again after results are in has them in its result boxes. Each section starts on a fresh page;
 large Swiss sections continue onto additional pages as needed.
+
+**Result slips**, beside **Pairing sheets** in the same panel, print a slip for
+each board to cut out and hand to the players: names, ratings, boxes for the
+result and a line for each to sign. There are ten to a page, for boards without
+a result only. A quad or round robin prints them for every round still to play.
 
 The first print asks for a printer; later prints use the saved device, with the
 paper, tray and two-sided settings it has in your computer's printer settings.
@@ -284,6 +309,11 @@ limits half-point byes"). Each Swiss section also gets its **pairing quality**
 round by round, as counts out of what they could have been: boards inside one
 score group, players who got the color they were due, third games in a row with
 one color, and repeat pairings. **Copy report** puts all of it on the clipboard.
+
+A section without prizes starts from its fund: enter the cash and how to split
+it by place, such as **50/30/20**, and add class prizes (Under 1800, Under
+1600) if you want them. The prizes it will make show before **Create these prizes**
+makes them, and each can be changed afterwards.
 
 In the prize table, each prize says how many entrants can win it, and warns
 when nobody can, which usually means a mistyped rating range. The **Awards**

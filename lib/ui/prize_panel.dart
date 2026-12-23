@@ -255,6 +255,14 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text('No prizes yet.', style: muted),
           ),
+        if (table.isEmpty)
+          _QuickStart(
+            key: ValueKey('quick-prizes-${s.id}'),
+            fundCents: table.fundCents,
+            newId: widget.controller.newId,
+            onCreate: (fund, prizes) =>
+                apply((t) => t.copy(fundCents: fund, list: prizes)),
+          ),
         for (final p in table.list) _prizeRow(context, s, table, p, canWin),
         const SizedBox(height: 8),
         Wrap(
@@ -532,6 +540,206 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
           ],
         ],
       ),
+    );
+  }
+}
+
+/// The first prizes of a section worked out from its fund: the cash, how the
+/// places share it, and a prize for each class, with the result written out
+/// before anything is saved. Shown while the section has no prizes; one step
+/// that Undo takes back.
+class _QuickStart extends StatefulWidget {
+  const _QuickStart({
+    required this.fundCents,
+    required this.newId,
+    required this.onCreate,
+    super.key,
+  });
+
+  /// The announced fund, offered as the cash to split.
+  final int fundCents;
+  final String Function() newId;
+  final void Function(int fundCents, List<Prize> prizes) onCreate;
+
+  @override
+  State<_QuickStart> createState() => _QuickStartState();
+}
+
+class _QuickStartState extends State<_QuickStart> {
+  late final fund = TextEditingController(text: _money(widget.fundCents));
+  final split = TextEditingController(text: '50/30/20');
+  final under = TextEditingController(), underCash = TextEditingController();
+  int roundCents = 500;
+
+  static const _splits = ['100', '60/40', '50/30/20', '40/30/20/10'];
+
+  @override
+  void didUpdateWidget(_QuickStart old) {
+    super.didUpdateWidget(old);
+    if (old.fundCents != widget.fundCents) fund.text = _money(widget.fundCents);
+  }
+
+  @override
+  void dispose() {
+    for (final field in [fund, split, under, underCash]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  static List<int> _numbers(String text, String label) => [
+    for (final part in text.split(RegExp(r'[^0-9.]+')))
+      if (part.isNotEmpty) _whole(part, label),
+  ];
+
+  (int, List<Prize>) work(String Function() newId) {
+    final cents = _cents(fund.text, 'Cash to split');
+    return (
+      cents,
+      splitFund(
+        fundCents: cents,
+        split: _numbers(split.text, 'Each share'),
+        under: _numbers(under.text, 'Each class rating'),
+        underCents: _cents(underCash.text, 'Each class prize'),
+        roundCents: roundCents,
+        newId: newId,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final muted = TextStyle(color: colors.onSurfaceVariant, fontSize: 13);
+    String said;
+    var ready = false;
+    if (fund.text.trim().isEmpty) {
+      said = 'Enter the cash to see the prizes.';
+    } else {
+      try {
+        final (_, prizes) = work(() => '-');
+        said = [
+          for (final p in prizes) '${p.title} ${dollars(p.cents)}',
+        ].join(' · ');
+        ready = true;
+      } catch (e) {
+        said = plainMessage(e);
+      }
+    }
+    Widget input(
+      String key,
+      TextEditingController controller,
+      String label, {
+      String? hint,
+    }) => TextField(
+      key: ValueKey(key),
+      controller: controller,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        isDense: true,
+      ),
+      onChanged: (_) => setState(() {}),
+      onEditingComplete: keepCursor,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 4),
+        Text(
+          'Work them out from the fund',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: input('quick-fund', fund, 'Cash to split \$')),
+            const SizedBox(width: 8),
+            Expanded(
+              child: PlainSelect<int>(
+                key: const ValueKey('quick-round'),
+                label: 'Round places to',
+                value: roundCents,
+                options: const [
+                  SelectOption(100, r'$1'),
+                  SelectOption(500, r'$5'),
+                  SelectOption(1000, r'$10'),
+                ],
+                onChanged: (v) => setState(() => roundCents = v),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        input('quick-split', split, 'Share of each place, %', hint: '50/30/20'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final preset in _splits)
+              ChoiceChip(
+                key: ValueKey('quick-split-$preset'),
+                chipAnimationStyle: noChipAnimation,
+                showCheckmark: false,
+                label: Text(preset == '100' ? '1st only' : preset),
+                selected: split.text.trim() == preset,
+                onSelected: (_) => setState(() => split.text = preset),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: input(
+                'quick-under',
+                under,
+                'Class prizes under',
+                hint: '1800, 1600, 1400',
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: input('quick-under-cash', underCash, 'Each \$'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        // Three lines whatever it says, so the button stays put as the
+        // director types.
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: MediaQuery.textScalerOf(context).scale(60),
+          ),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              said,
+              key: const ValueKey('quick-preview'),
+              style: ready
+                  ? TextStyle(fontSize: 13, color: colors.onSurface)
+                  : muted,
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            key: const ValueKey('quick-create'),
+            onPressed: !ready
+                ? null
+                : () {
+                    final (cents, prizes) = work(widget.newId);
+                    widget.onCreate(cents, prizes);
+                  },
+            child: const Text('Create these prizes'),
+          ),
+        ),
+        const Divider(height: 24),
+      ],
     );
   }
 }

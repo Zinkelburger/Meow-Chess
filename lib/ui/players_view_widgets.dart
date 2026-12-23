@@ -1440,7 +1440,12 @@ class _PlayerRow extends StatelessWidget {
             constraints: standingsOnly
                 ? const BoxConstraints(minHeight: 32)
                 : null,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            // The crosstable's score boxes are two lines tall; closer
+            // edges keep its rows the height they are without games.
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: standingsOnly ? 1.5 : 4,
+            ),
             decoration: BoxDecoration(
               color: open || ticked ? colors.surfaceContainerHigh : null,
               border: Border(
@@ -1701,6 +1706,8 @@ class _RoundCell extends StatelessWidget {
 class _CellBox extends StatelessWidget {
   const _CellBox({
     required this.game,
+    required this.caption,
+    required this.half,
     required this.player,
     required this.round,
     required this.node,
@@ -1713,6 +1720,12 @@ class _CellBox extends StatelessWidget {
     required this.onTap,
   });
   final Game game;
+
+  /// Whom the player met and with which color ([seatCaption]).
+  final String caption;
+
+  /// One of two or more games side by side in the round's column.
+  final bool half;
   final Player player;
   final int round;
   final FocusNode node;
@@ -1729,6 +1742,7 @@ class _CellBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final g = game, p = player;
+    final mark = scoreMark(g.outcome, white: scoresAsWhite(g, p.id));
     node.skipTraversal = !entry;
     return Focus(
       focusNode: node,
@@ -1744,24 +1758,45 @@ class _CellBox extends StatelessWidget {
               key: ValueKey('standing-score-${g.id}-${p.id}'),
               onTap: onTap,
               child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 2),
+                margin: EdgeInsets.symmetric(horizontal: half ? 1 : 2),
                 // The ring is a pixel thicker and takes it from the padding.
-                padding: EdgeInsets.symmetric(vertical: focused ? 3 : 4),
+                padding: EdgeInsets.symmetric(
+                  vertical: focused ? 0 : 1,
+                  horizontal: focused || half ? 0 : 1,
+                ),
                 decoration: scoreBoxLook(
                   colors,
                   waiting: !g.outcome.resolved,
                   focused: focused,
                 ),
-                child: Text(
-                  scoreMark(g.outcome, white: scoresAsWhite(g, p.id)).isEmpty
-                      ? '—'
-                      : scoreMark(g.outcome, white: scoresAsWhite(g, p.id)),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    height: 1,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      mark.isEmpty ? '—' : mark,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    // A number past 99 is all that has to shrink.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        caption,
+                        key: ValueKey('cell-opponent-${g.id}-${p.id}'),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1,
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

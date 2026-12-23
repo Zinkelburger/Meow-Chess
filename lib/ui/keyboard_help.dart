@@ -63,6 +63,13 @@ class KeyboardHelpPanel extends StatelessWidget {
       'Anywhere',
       null,
       [
+        _Shortcut(
+          [shortcutLabel('1'), shortcutLabel('9')],
+          'Go to a section tab',
+          detail:
+              '1 is All sections, 2 the first section. A web browser keeps '
+              'these keys for its own tabs',
+        ),
         _Shortcut([shortcutLabel('L')], 'Find a player'),
         _Shortcut([shortcutLabel('P')], 'Print this view'),
         _Shortcut([shortcutLabel('Z')], 'Undo'),

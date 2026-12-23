@@ -325,4 +325,68 @@ void main() {
     c.undo();
     expect(of(1).list, isEmpty);
   });
+
+  testWidgets('the first prizes are worked out from the fund in one step', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final c = fixture();
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: meowTheme(Brightness.light),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 360,
+              child: PrizeTablePanel(
+                controller: c,
+                sectionId: c.event!.sections.first.id,
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder at(String key) => find.byKey(ValueKey(key));
+    String preview() => tester.widget<Text>(at('quick-preview')).data!;
+    final create = at('quick-create');
+    expect(tester.widget<OutlinedButton>(create).onPressed, isNull);
+    final place = tester.getRect(create);
+    await tester.enterText(at('quick-fund'), '725');
+    await tester.pump();
+    expect(preview(), '1st \$360 · 2nd \$220 · 3rd \$145');
+    await tester.enterText(at('quick-under'), '1600, 1800');
+    await tester.pump();
+    expect(preview(), 'Enter the cash for each class prize.');
+    await tester.enterText(at('quick-under-cash'), '50');
+    await tester.tap(at('quick-split-60/40'));
+    await tester.pump();
+    expect(
+      preview(),
+      '1st \$375 · 2nd \$250 · 1st Under 1800 \$50 · 1st Under 1600 \$50',
+    );
+    expect(tester.getRect(create), place, reason: 'typing moves nothing');
+    await tester.enterText(at('quick-split'), '60/30');
+    await tester.pump();
+    expect(preview(), 'The places add up to 90%, not 100%.');
+    await tester.enterText(at('quick-split'), '60 40');
+    await tester.pump();
+    final head = c.graph.head;
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    final table = c.event!.sections.first.prizes;
+    expect(table.fundCents, 72500);
+    expect([for (final p in table.list) p.cents], [37500, 25000, 5000, 5000]);
+    expect(create, findsNothing);
+    c.undo();
+    expect(c.graph.head, head);
+    await tester.pumpAndSettle();
+    expect(create, findsOneWidget);
+  });
 }

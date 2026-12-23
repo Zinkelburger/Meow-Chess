@@ -248,6 +248,72 @@ class Prize {
   }
 }
 
+/// A prize table from its fund: [fundCents] split between the places by
+/// [split], whole percentages adding up to 100 (50/30/20), after setting
+/// aside [underCents] for one prize under each rating in [under]. Places are
+/// rounded to [roundCents], and 1st takes what rounding leaves over, so the
+/// prizes add up to the fund. Throws in words when the terms cannot be met.
+List<Prize> splitFund({
+  required int fundCents,
+  required List<int> split,
+  required String Function() newId,
+  List<int> under = const [],
+  int underCents = 0,
+  int roundCents = 500,
+}) {
+  if (fundCents <= 0) {
+    throw const TournamentException('Enter the cash to split.');
+  }
+  if (split.isEmpty || split.any((share) => share <= 0)) {
+    throw const TournamentException(
+      'Enter a percentage for each place, such as 50/30/20.',
+    );
+  }
+  final sum = split.fold(0, (a, b) => a + b);
+  if (sum != 100) {
+    throw TournamentException('The places add up to $sum%, not 100%.');
+  }
+  for (final (i, share) in split.indexed) {
+    if (i > 0 && share > split[i - 1]) {
+      throw TournamentException(
+        '${_ordinal(i + 1)} place gets more than ${_ordinal(i)}.',
+      );
+    }
+  }
+  if (under.isNotEmpty && underCents <= 0) {
+    throw const TournamentException('Enter the cash for each class prize.');
+  }
+  if (under.toSet().length != under.length) {
+    throw const TournamentException('A class rating is listed twice.');
+  }
+  final forPlaces = fundCents - under.length * underCents;
+  if (forPlaces <= 0) {
+    throw const TournamentException(
+      'The class prizes use up the whole fund. Lower them or raise the fund.',
+    );
+  }
+  final later = [
+    for (final share in split.skip(1))
+      (forPlaces * share / 100 / roundCents).round() * roundCents,
+  ];
+  final first = later.fold(forPlaces, (left, cents) => left - cents);
+  final places = [first, ...later];
+  for (final (i, cents) in places.indexed) {
+    if (cents <= 0 || (i > 0 && cents > places[i - 1])) {
+      throw TournamentException(
+        '${dollars(forPlaces)} is too little to split ${split.length} ways '
+        'in steps of ${dollars(roundCents)}.',
+      );
+    }
+  }
+  return [
+    for (final (i, cents) in places.indexed)
+      Prize(id: newId(), place: i + 1, cents: cents),
+    for (final rating in [...under]..sort((a, b) => b.compareTo(a)))
+      Prize(id: newId(), kind: PrizeKind.under, max: rating, cents: underCents),
+  ];
+}
+
 /// The next place among the prizes of [p]'s kind and class in [others]: 1
 /// for the first of them.
 int nextPrizePlace(Prize p, Iterable<Prize> others) => others

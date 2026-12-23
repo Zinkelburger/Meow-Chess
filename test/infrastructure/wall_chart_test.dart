@@ -201,8 +201,10 @@ void main() {
     // Alphabetical: Alice is listed before Bob, Bob before Carol.
     final start = named.indexOf('Round2byname');
     final tail = named.substring(start);
+    // Each opponent carries their rating, in parentheses the helper leaves
+    // a backslash of.
     expect(
-      tail,
+      tail.replaceAll(RegExp(r'(\d{4}|UNR|NEW)\\'), ''),
       contains('Alice1BlackCarolBob2WhiteDeeCarol1WhiteAliceDee2BlackBob'),
     );
   });

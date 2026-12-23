@@ -17,21 +17,6 @@ class BoardRow {
   final Game game;
 }
 
-/// The boards of [round] that have not started: no result and no pairing
-/// assumption on any of their games (both games of a double-game board
-/// count together), in board order.
-List<int> unstartedBoards(Round round) {
-  final started = {
-    for (final g in round.games)
-      if (g.outcome != Outcome.unreported || g.pairingAssumption != null)
-        g.board,
-  };
-  return {
-    for (final g in round.games)
-      if (!started.contains(g.board)) g.board,
-  }.toList()..sort();
-}
-
 /// One player's score box, as focus and the saved view name it:
 /// '$gameId-w' or '$gameId-b'.
 String boxKey(String gameId, bool white) => '$gameId-${white ? 'w' : 'b'}';
@@ -220,6 +205,7 @@ SheetLayout layoutSheet({
   required bool everySection,
   required bool missingOnly,
   required String query,
+  Map<int, int>? heldGroups,
 }) {
   final bySection = <(String, int), List<BoardRow>>{};
   for (final r in visible) {
@@ -249,7 +235,9 @@ SheetLayout layoutSheet({
     final before = s.format == Format.swiss && r.number > 1
         ? scoresBefore(event, s, r.number)
         : null;
-    int group(Game g) => math.max(before?[g.white] ?? 0, before?[g.black] ?? 0);
+    int group(Game g) =>
+        heldGroups?[g.board] ??
+        math.max(before?[g.white] ?? 0, before?[g.black] ?? 0);
     final grouped =
         before != null && boards.map((b) => group(b.game)).toSet().length > 1;
     int? last;
@@ -644,7 +632,7 @@ String entryContext(
       r.games.isEmpty) {
     return null;
   }
-  return (section: s, round: r, boards: unstartedBoards(r));
+  return (section: s, round: r, boards: r.unstartedBoards);
 }
 
 /// The section whose round on screen can be paired again as a whole: one
@@ -714,7 +702,7 @@ String flippedNotice(Event e, Round next, {List<String> also = const []}) {
 /// The reason re-pairing starts with: the withdrawal that usually prompts
 /// it. Null when nobody on a board not started has withdrawn.
 String? suggestedRepairReason(Round round, Event e) {
-  final waiting = unstartedBoards(round).toSet();
+  final waiting = round.unstartedBoards.toSet();
   final gone = {
     for (final g in round.games.where((g) => waiting.contains(g.board)))
       for (final id in [g.white, g.black])
@@ -726,7 +714,7 @@ String? suggestedRepairReason(Round round, Event e) {
 /// Withdrawn players still sitting at a board that has not started, by
 /// name and board, once per board.
 List<(String, int)> withdrawnOnUnstarted(Round round, Event e) {
-  final waiting = unstartedBoards(round).toSet();
+  final waiting = round.unstartedBoards.toSet();
   return [
     for (final g in round.games.where((g) => waiting.contains(g.board)))
       if (g.leg == 1)
@@ -743,18 +731,71 @@ List<(String, int)> withdrawnOnUnstarted(Round round, Event e) {
     ? (pick: picked == id ? null : id, swapWith: null)
     : (pick: null, swapWith: picked);
 
-/// The games of [round] with players [a] and [b] in each other's places.
-/// Two players on one board swap colours.
-List<Game> swapInRound(Round round, String a, String b) {
+/// The score group each board of [round] stands under, by board number: the
+/// higher of its two players' scores before the round. Kept while pairings
+/// are edited, so a swap moves two names and no heading or board
+/// ([layoutSheet]'s `heldGroups`).
+Map<int, int> boardGroups(Event e, Section s, Round round) {
+  final before = scoresBefore(e, s, round.number);
+  return {
+    for (final g in round.games)
+      g.board: math.max(before[g.white] ?? 0, before[g.black] ?? 0),
+  };
+}
+
+/// The players whose places in [round] can still be edited by hand: those on
+/// boards that have not started, and the holder of the bye the pairing gave.
+/// Empty once every board has started, when there is nobody to trade with. A
+/// bughouse bye belongs to two people, so it is not traded by one name.
+Set<String> swappablePlayers(Round round) {
+  final waiting = round.unstartedBoards.toSet();
+  if (waiting.isEmpty) return const {};
+  return {
+    for (final g in round.games)
+      if (waiting.contains(g.board)) ...[g.white, g.black],
+    if (round.games.every((g) => g.whitePartner.isEmpty))
+      for (final b in round.byes)
+        if (b.allocated) b.player,
+  };
+}
+
+/// The games and byes of [round] with players [a] and [b] in each other's
+/// places. Two players on one board swap colours; one of them may hold the
+/// round's bye. A bughouse partnership moves as one.
+({List<Game> games, List<ByeAward> byes}) swapInRound(
+  Round round,
+  String a,
+  String b,
+) {
+  final partner = {
+    for (final g in round.games) ...{
+      g.white: g.whitePartner,
+      g.black: g.blackPartner,
+    },
+  };
   String swapped(String x) => x == a
       ? b
       : x == b
       ? a
       : x;
-  return [
-    for (final g in round.games)
-      g.copy(white: swapped(g.white), black: swapped(g.black)),
-  ];
+  String partnerOf(String x) => partner[swapped(x)] ?? '';
+  return (
+    games: [
+      for (final g in round.games)
+        g.copy(
+          white: swapped(g.white),
+          black: swapped(g.black),
+          whitePartner: partnerOf(g.white),
+          blackPartner: partnerOf(g.black),
+        ),
+    ],
+    byes: [
+      for (final x in round.byes)
+        x.allocated
+            ? ByeAward(swapped(x.player), x.points, x.reason, allocated: true)
+            : x,
+    ],
+  );
 }
 
 /// What the Pairings page remembers between visits, saved as a map whose

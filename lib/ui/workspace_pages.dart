@@ -154,6 +154,7 @@ class PairingControl extends StatelessWidget {
     required this.onPairSideGame,
     required this.onFinish,
     required this.onSetUp,
+    required this.onShowMissing,
     super.key,
   });
 
@@ -170,6 +171,9 @@ class PairingControl extends StatelessWidget {
 
   /// Opens Set up, where a section's rounds are set.
   final VoidCallback onSetUp;
+
+  /// Goes to the boards the next round waits for.
+  final VoidCallback onShowMissing;
   final ValueChanged<String> onPairSideGame;
 
   @override
@@ -289,6 +293,15 @@ class PairingControl extends StatelessWidget {
     // The caution leads: it is the one to read before pressing.
     final caution = state.caution;
     final note = [?caution, ?state.why].join(' ');
+    // Waiting for results, the words lead to the boards without one.
+    final leads =
+        caution == null &&
+        !state.setUp &&
+        event.sections.any(
+          (s) =>
+              (section == null ? !s.sideGames : s.id == section!.id) &&
+              s.rounds.any((r) => !r.complete),
+        );
     final scale = MediaQuery.textScalerOf(context).scale(1);
     final small = label != null && room < _tight * scale;
     final beside =
@@ -317,25 +330,34 @@ class PairingControl extends StatelessWidget {
                   Flexible(
                     // Its lines may not hold it all; hovering does.
                     child: Tooltip(
-                      message: note,
-                      excludeFromSemantics: true,
-                      child: Text(
-                        note,
-                        key: const ValueKey('post-blocked'),
-                        style:
-                            (caution == null
-                                    ? muted
-                                    : TextStyle(color: colors.onSurface))
-                                .copyWith(
-                                  fontSize: small ? 12 : 13,
-                                  height: _noteLeading,
-                                ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: small ? 3 : 2,
-                        // Beside its mark, the words start at it.
-                        textAlign: caution == null
-                            ? TextAlign.right
-                            : TextAlign.left,
+                      message: leads
+                          ? 'Show the boards without a result'
+                          : note,
+                      excludeFromSemantics: !leads,
+                      child: InkWell(
+                        key: const ValueKey('show-missing'),
+                        canRequestFocus: leads,
+                        onTap: leads ? onShowMissing : null,
+                        child: Text(
+                          note,
+                          key: const ValueKey('post-blocked'),
+                          style:
+                              (leads
+                                      ? TextStyle(color: colors.primary)
+                                      : caution == null
+                                      ? muted
+                                      : TextStyle(color: colors.onSurface))
+                                  .copyWith(
+                                    fontSize: small ? 12 : 13,
+                                    height: _noteLeading,
+                                  ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: small ? 3 : 2,
+                          // Beside its mark, the words start at it.
+                          textAlign: caution == null
+                              ? TextAlign.right
+                              : TextAlign.left,
+                        ),
                       ),
                     ),
                   ),

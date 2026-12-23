@@ -72,6 +72,12 @@ void main() {
     },
   );
 
+  test('result slips: ten to a sheet, for the boards still to play', () async {
+    final bytes = await sheet('slips', printSwiss(count: 24), ReportKind.slips);
+    expect(pdfPages(bytes), hasLength(2));
+    expect(words(bytes, 0), contains('White won'));
+  });
+
   test('a round robin grid splits only when it cannot fit across', () async {
     final bytes = await reportPdf(
       printRoundRobin(count: 12, played: 0),

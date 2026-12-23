@@ -37,6 +37,7 @@ Map<String, Rect> layout(WidgetTester tester) {
 bool moves(String key) =>
     key.startsWith('(player-row') ||
     key == 'post-blocked' ||
+    key == 'show-missing' ||
     RegExp(
       r'^(number|player|rank|round|standing-score|game|score|bye|bye-player)-',
     ).hasMatch(key);

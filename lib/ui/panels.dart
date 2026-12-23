@@ -1268,6 +1268,7 @@ class _PrintPanelState extends State<PrintPanel> {
       final what = switch (widget.kind) {
         ReportKind.sections => 'player-list',
         ReportKind.packet || ReportKind.pairings => 'pairing-sheets',
+        ReportKind.slips => 'result-slips',
         ReportKind.standings => 'standings',
         ReportKind.crosstable => 'crosstable',
         ReportKind.wallChart => 'wall-chart',
@@ -1423,6 +1424,7 @@ class _PrintPanelState extends State<PrintPanel> {
     final what = switch (widget.kind) {
       ReportKind.sections => 'Player list',
       ReportKind.packet || ReportKind.pairings => 'Pairing sheets',
+      ReportKind.slips => 'Result slips',
       ReportKind.standings => 'Standings',
       ReportKind.crosstable => 'Crosstable',
       ReportKind.wallChart => 'Wall chart',
@@ -1436,12 +1438,13 @@ class _PrintPanelState extends State<PrintPanel> {
         widget.kind == ReportKind.prizes;
     final pairingSheet =
         widget.kind == ReportKind.packet || widget.kind == ReportKind.pairings;
+    final slips = widget.kind == ReportKind.slips;
     String scopeLabel(Section s) {
       if (widget.kind == ReportKind.conditions) return 'Whole event';
       if (widget.kind == ReportKind.sections) {
         return '${s.players.length} ${s.players.length == 1 ? 'player' : 'players'}';
       }
-      if (pairingSheet && hasFixedSchedule(s) && !s.sideGames) {
+      if ((pairingSheet || slips) && hasFixedSchedule(s) && !s.sideGames) {
         return 'All rounds';
       }
       final number =
@@ -1499,7 +1502,24 @@ class _PrintPanelState extends State<PrintPanel> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             if (ranking) ...[
-                              _kinds(context),
+                              _kinds(
+                                const ValueKey('print-ranking-kind'),
+                                const [
+                                  (ReportKind.standings, 'Standings'),
+                                  (ReportKind.crosstable, 'Crosstable'),
+                                  (ReportKind.wallChart, 'Wall chart'),
+                                  (ReportKind.prizes, 'Prizes'),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                            ] else if (pairingSheet || slips) ...[
+                              _kinds(const ValueKey('print-pairing-kind'), [
+                                (
+                                  slips ? ReportKind.packet : widget.kind,
+                                  'Pairing sheets',
+                                ),
+                                (ReportKind.slips, 'Result slips'),
+                              ]),
                               const SizedBox(height: 8),
                             ],
                             // Side by side while they fit, one above the other
@@ -1526,6 +1546,14 @@ class _PrintPanelState extends State<PrintPanel> {
                                 ),
                               ],
                             ),
+                            if (slips)
+                              Text(
+                                'One slip for each board without a result, '
+                                'ten to a page. Players mark it, sign and '
+                                'hand it in.',
+                                key: const ValueKey('print-slips-note'),
+                                style: muted,
+                              ),
                             if (leftOut.isNotEmpty)
                               Text(
                                 'Not on these sheets, with no round '
@@ -1703,17 +1731,12 @@ class _PrintPanelState extends State<PrintPanel> {
   /// Which sheet of the same standings: each a whole word on its own chip,
   /// close enough to share one line at the usual text size and wrapping
   /// whole at a larger one.
-  Widget _kinds(BuildContext context) => Wrap(
-    key: const ValueKey('print-ranking-kind'),
+  Widget _kinds(Key key, List<(ReportKind, String)> choices) => Wrap(
+    key: key,
     spacing: 4,
     runSpacing: 4,
     children: [
-      for (final (kind, label) in const [
-        (ReportKind.standings, 'Standings'),
-        (ReportKind.crosstable, 'Crosstable'),
-        (ReportKind.wallChart, 'Wall chart'),
-        (ReportKind.prizes, 'Prizes'),
-      ])
+      for (final (kind, label) in choices)
         ChoiceChip(
           key: ValueKey('print-kind-${kind.name}'),
           chipAnimationStyle: noChipAnimation,
@@ -1731,9 +1754,15 @@ class _PrintPanelState extends State<PrintPanel> {
               context,
               widget.controller?.event ?? snapshot,
               sectionId: widget.sectionId,
+              // The rankings say which round they are after themselves.
+              roundNumber:
+                  kind == ReportKind.slips || widget.kind == ReportKind.slips
+                  ? widget.roundNumber
+                  : null,
               ceiling: widget.ceiling,
               forPrizes: widget.forPrizes,
               kind: kind,
+              printing: widget.printing,
             );
           },
         ),

@@ -89,9 +89,10 @@ nothing to create: print the sheet and start.
   round** pairs the whole round again in one click: a walk-up is paired in,
   a withdrawal is left out. **Undo** puts the first pairings back.
 - **A withdrawal once games are under way.** **Re-pair unstarted boards**
-  keeps the boards that have results and pairs the rest again.
+  keeps the boards that have results and pairs the rest again. Untick a board
+  to leave it as it is too.
 - **Two players paired wrongly.** **Edit pairings** swaps players on boards
-  that have no result yet. It says when a swap makes players meet again or
+  that have no result yet, and can give the bye to someone else. It says when a swap makes players meet again or
   puts team-mates together, and leaves the choice to you.
 
 ## Results

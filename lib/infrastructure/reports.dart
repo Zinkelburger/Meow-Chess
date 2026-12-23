@@ -17,12 +17,16 @@ import '../domain/scheveningen.dart';
 import '../domain/standings.dart';
 import '../domain/team_standings.dart';
 import '../domain/us_chess.dart' hide reportName;
+import 'result_slips.dart';
 
 export '../domain/round_facts.dart';
 
 enum ReportKind {
   packet,
   pairings,
+
+  /// One slip for each board still to finish, to mark, sign and hand in.
+  slips,
   standings,
   crosstable,
   wallChart,
@@ -562,6 +566,17 @@ String _ratedName(Event event, Section section, String id) {
   return '${reportName(p.name)} (${chartRating(event, section, p)})';
 }
 
+/// What one side of [game] scored, for the Result box of a sheet printed
+/// again after play began: 1, ½ or 0, with X and F for a forfeit. Empty
+/// until the result is in, for the players to write.
+String _boxResult(Game game, {required bool white}) {
+  final outcome = game.outcome;
+  if (!outcome.resolved) return '';
+  final points = white ? outcome.whiteScore : outcome.blackScore;
+  if (!outcome.played) return points == 2 ? 'X' : 'F';
+  return _halves(points);
+}
+
 /// The rating [player] is paired by in [section] as a chart shows it: a
 /// FIDE-rated section goes by its FIDE order's ratings, any other by the
 /// player's own, with `NEW` or `UNR` for none ([wallChartRating]). The
@@ -606,17 +621,18 @@ List<pw.Widget> _roundRobinPairingGrid(
     final seats = roundSeats(round, player);
     final bye = round.byes.where((b) => b.player == player).firstOrNull;
     final labels = seats.isEmpty
-        ? [(bye == null ? '-' : 'Bye', '')]
+        ? [(bye == null ? '-' : 'Bye', '', '')]
         : [
             for (final seat in seats)
               (
                 (seat.white ? 'W' : 'B') + opponentLabel(seat.opponent),
                 'board ${seat.game.board}',
+                _boxResult(seat.game, white: seat.white),
               ),
           ];
     return pw.Row(
       children: [
-        for (final (index, (text, board)) in labels.indexed)
+        for (final (index, (text, board, result)) in labels.indexed)
           pw.Expanded(
             child: pw.Container(
               decoration: pw.BoxDecoration(
@@ -642,7 +658,16 @@ List<pw.Widget> _roundRobinPairingGrid(
                       ],
                     ),
                   ),
-                  pw.SizedBox(height: 33),
+                  pw.Container(
+                    height: 33,
+                    alignment: pw.Alignment.center,
+                    child: result.isEmpty
+                        ? null
+                        : pw.Text(
+                            result,
+                            style: const pw.TextStyle(fontSize: 14),
+                          ),
+                  ),
                 ],
               ),
             ),
@@ -754,7 +779,6 @@ Future<Uint8List> reportPdf(
   if (kind == ReportKind.conditions) {
     return conditionsPdf(source, a4: a4, font: font, bold: bold);
   }
-  final doc = pw.Document();
   final scopes = [
     for (final s in source.sections)
       if (s.players.isNotEmpty &&
@@ -767,6 +791,24 @@ Future<Uint8List> reportPdf(
               s.rounds.any((r) => r.number == roundNumber)))
         s,
   ];
+  if (kind == ReportKind.slips) {
+    final boards = resultSlipBoards(
+      source,
+      sections: scopes,
+      rounds: {
+        for (final s in scopes) s.id: roundNumbers?[s.id] ?? roundNumber,
+      },
+    );
+    if (boards.isEmpty) {
+      throw TournamentException(
+        scopes.any((s) => s.rounds.isNotEmpty)
+            ? 'Every board already has its result, so no slips are needed.'
+            : 'Pairings have not been created yet.',
+      );
+    }
+    return resultSlipsPdf(source, boards, a4: a4, font: font, bold: bold);
+  }
+  final doc = pw.Document();
   // Several sections in one hall get one list by name, for a player who does
   // not know which sheet to read.
   final hall = scopes.length > 1;
@@ -823,6 +865,7 @@ Future<Uint8List> reportPdf(
       double cap = 110,
       double fontSize = 12,
       double padding = 6,
+      double? rowPadding,
     }) => widgets.add(
       pw.TableHelper.fromTextArray(
         headers: headers,
@@ -841,7 +884,10 @@ Future<Uint8List> reportPdf(
           fontSize: fontSize,
           fontWeight: pw.FontWeight.bold,
         ),
-        cellPadding: pw.EdgeInsets.all(padding),
+        cellPadding: pw.EdgeInsets.symmetric(
+          horizontal: padding,
+          vertical: rowPadding ?? padding,
+        ),
       ),
     );
     if (kind == ReportKind.sections) {
@@ -955,7 +1001,7 @@ Future<Uint8List> reportPdf(
               for (final g in round.games)
                 [
                   '${g.board}${scope.doubleGames ? ' / ${g.leg}' : ''}',
-                  '',
+                  _boxResult(g, white: true),
                   // A bughouse side is both partners.
                   [
                     g.white,
@@ -965,7 +1011,7 @@ Future<Uint8List> reportPdf(
                     g.black,
                     if (g.blackPartner.isNotEmpty) g.blackPartner,
                   ].map((id) => _ratedName(source, scope, id)).join(' / '),
-                  '',
+                  _boxResult(g, white: false),
                 ],
             ],
             tableWidth: pw.TableWidth.max,
@@ -1331,6 +1377,9 @@ Future<Uint8List> reportPdf(
             : games > 6
             ? 4
             : 6,
+        // The cells are two lines tall already: closer rows put a section of
+        // sixteen on one page.
+        rowPadding: games > 14 ? 1 : 2,
       );
       widgets.add(
         pw.Text(
@@ -1814,7 +1863,8 @@ List<pw.Widget> _alphabeticalPairings(
             ...where,
             '${seat.game.board}${scope.doubleGames ? ' / ${seat.game.leg}' : ''}',
             seat.white ? 'White' : 'Black',
-            filed(seat.opponent),
+            '${filed(seat.opponent)} '
+                '(${chartRating(source, scope, source.player(seat.opponent))})',
           ],
         ));
       }
