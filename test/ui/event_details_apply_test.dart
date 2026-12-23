@@ -264,11 +264,6 @@ void main() {
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    debugPrint(
-      [
-        for (final t in tester.widgetList<Text>(find.byType(Text))) t.data,
-      ].join('|'),
-    );
     expect(find.byKey(const ValueKey('api-key')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

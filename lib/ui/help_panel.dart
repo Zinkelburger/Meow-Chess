@@ -343,7 +343,7 @@ const helpArticles = [
     ],
   ),
   // Last, so a search for a subject opens the article about it first. Its
-  // controls stand under their headings: see [_HelpPanelState.control].
+  // controls stand under their headings: see [_HelpPanelState.controls].
   HelpArticle(
     settingsArticle,
     'Settings for every event',
@@ -440,21 +440,6 @@ class _HelpPanelState extends State<HelpPanel> {
     }
   }
 
-  Widget? fideSwitch(BuildContext context) => switch (FideMode.maybeOf(
-    context,
-  )) {
-    null => null,
-    final mode => PlainCheckRow(
-      key: const ValueKey('fide-mode'),
-      title: const Text('FIDE features'),
-      subtitle: const Text(
-        'Off, only US Chess choices are offered. Sections already FIDE rated keep working. Applies to every event on this computer.',
-      ),
-      value: mode.on,
-      onChanged: mode.onChanged,
-    ),
-  };
-
   /// What is set under a heading of the settings article.
   List<Widget> controls(BuildContext context, String heading) => [
     const SizedBox(height: 12),
@@ -474,9 +459,12 @@ class _HelpPanelState extends State<HelpPanel> {
   @override
   Widget build(BuildContext context) {
     final article = helpArticles.where((a) => a.id == active).firstOrNull;
-    final matches = helpArticles
-        .where((a) => a.matches(search.text.trim()))
-        .toList();
+    // Read again as Enter is pressed: it can come before the next frame.
+    List<HelpArticle> found() => [
+      for (final a in helpArticles)
+        if (a.matches(search.text.trim())) a,
+    ];
+    final matches = found();
     return SidePanel(
       title: 'Help',
       onClose: widget.onClose,
@@ -493,8 +481,8 @@ class _HelpPanelState extends State<HelpPanel> {
           // Enter opens the first article, and the next search can be typed.
           onEditingComplete: keepCursor,
           onSubmitted: (_) {
-            if (article != null || search.text.trim().isEmpty) return;
-            if (matches.firstOrNull case final first?) {
+            if ((active ?? '').isNotEmpty || search.text.trim().isEmpty) return;
+            if (found().firstOrNull case final first?) {
               widget.controller.workspaceState.write('help-article', first.id);
               setState(() => active = first.id);
             }
@@ -536,7 +524,17 @@ class _HelpPanelState extends State<HelpPanel> {
           Text(article.title, style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 8),
           Text(article.summary),
-          if (article.id == 'fide') ?fideSwitch(context),
+          if (article.id == 'fide')
+            if (FideMode.maybeOf(context) case final mode?)
+              PlainCheckRow(
+                key: const ValueKey('fide-mode'),
+                title: const Text('FIDE features'),
+                subtitle: const Text(
+                  'Off, only US Chess choices are offered. Sections already FIDE rated keep working. Applies to every event on this computer.',
+                ),
+                value: mode.on,
+                onChanged: mode.onChanged,
+              ),
           for (final (heading, text) in article.sections) ...[
             const SizedBox(height: 24),
             Text(heading, style: Theme.of(context).textTheme.titleMedium),

@@ -325,11 +325,7 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
                 // The filter ends where the rows end, in a line that keeps
                 // its height when there is nothing to filter.
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: MediaQuery.textScalerOf(
-                      context,
-                    ).scale(controlHeight),
-                  ),
+                  constraints: BoxConstraints(minHeight: 40),
                   child: Wrap(
                     spacing: 16,
                     runSpacing: 8,
