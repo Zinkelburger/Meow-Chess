@@ -27,6 +27,11 @@ From a review in which mock directors ran whole events and tried to break them.
   - The message about a change sits at the right of the status bar, covers no
     button, and leaves after ten seconds, at the next change, or when the event
     closes. Its **Undo** always takes back the change it names.
+  - The cursor never comes to rest on a finished board by itself. After a swap,
+    a re-pairing or a closed panel it could, and the next result typed then
+    replaced one already in.
+  - After a result found by searching, the cursor is back in **Search**, ready
+    for the next slip.
   - Keys typed faster than the screen can draw all count, each on its own
     board.
   - Esc after a board search brings every board back. A no-show in the first
@@ -70,8 +75,9 @@ From a review in which mock directors ran whole events and tried to break them.
     change it takes back.
   - **New section** can take ticked players out of a round that is paired but
     not started.
-  - A bye can be given in a round that is paired and not started, and a
-    withdrawn player reinstated into it, each in one step with one **Undo**.
+  - In a round that is paired and not started, a bye can be given, or taken back
+    when the player turns up, and a withdrawn player reinstated, each in one
+    step with one **Undo**.
   - A late entry's rating can be corrected until they are paired, and Tab goes
     from the US Chess ID straight to the rating.
   - **Create pairings** says how many registration notes nobody has reviewed. A
