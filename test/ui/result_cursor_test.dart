@@ -24,7 +24,7 @@ Future<TournamentController> paired(
       Player(
         id: 'p$i',
         name: 'Player ${i.toString().padLeft(2, '0')}',
-        rating: 2000 - i * 37,
+        rating: 2000 - i * (n > 40 ? 20 : 37),
       ),
   ]);
   c.addSection('Open', Format.swiss, 4);
