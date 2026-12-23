@@ -333,6 +333,7 @@ class WorkspaceStatusBar extends StatelessWidget {
     this.onMoveBack,
     this.saved = true,
     this.warning,
+    this.warningFocus,
     this.saving = false,
     this.printing,
     this.printingNow = false,
@@ -344,6 +345,9 @@ class WorkspaceStatusBar extends StatelessWidget {
   /// saved" would no longer be true, and [warning] says why.
   final bool saved;
   final StatusWarning? warning;
+
+  /// Puts the cursor on the last of [warning]'s buttons.
+  final FocusNode? warningFocus;
 
   /// While the last change is still on its way to where it is kept, as in
   /// the browser: "Event saved" would not be true yet.
@@ -469,6 +473,11 @@ class WorkspaceStatusBar extends StatelessWidget {
         (sum, a) => sum + textWidth(context, a.label, buttonTextOf(12)) + 22,
       );
 
+  static WidgetStateProperty<Color> _ifFocused(Color focused, Color rest) =>
+      WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.focused) ? focused : rest,
+      );
+
   /// [w] on one line, its words in at most [room].
   Widget _warning(
     BuildContext context,
@@ -509,15 +518,20 @@ class WorkspaceStatusBar extends StatelessWidget {
               padding: const EdgeInsets.only(left: 4),
               child: OutlinedButton(
                 onPressed: a.run,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: colors.onError,
-                  backgroundColor: colors.error,
-                  side: BorderSide(color: colors.onError),
-                  minimumSize: const Size(0, 22),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  textStyle: buttonTextOf(12),
-                ),
+                focusNode: a == w.actions.last ? warningFocus : null,
+                style:
+                    OutlinedButton.styleFrom(
+                      side: BorderSide(color: colors.onError),
+                      minimumSize: const Size(0, 22),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: buttonTextOf(12),
+                    ).copyWith(
+                      // The page's focus ring is lost on red: the button
+                      // with the cursor is filled instead.
+                      foregroundColor: _ifFocused(colors.error, colors.onError),
+                      backgroundColor: _ifFocused(colors.onError, colors.error),
+                    ),
                 child: Text(a.label),
               ),
             ),

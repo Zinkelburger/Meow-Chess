@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
+import 'package:meow_chess/domain/history.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/domain/standings.dart';
 import 'package:meow_chess/infrastructure/dbf_export.dart';
@@ -67,6 +68,67 @@ Matcher refuses(String text) => throwsA(
 );
 
 void main() {
+  group('a new player added to a section is one step', () {
+    test('before it is paired, and after, with the byes chosen', () async {
+      final c = swiss();
+      addTearDown(c.dispose);
+      var head = c.graph.head;
+      c.addPlayer(walkIn('early', memberId: ''), open(c).id);
+      expect(open(c).players, contains('early'));
+      expect(c.graph.back, head);
+      expect(c.undoLabel, 'Add Walk In to Open');
+      expect(c.event!.transitions, isEmpty);
+      expect(
+        summarizeStep(
+          c.repository.snapshot(head!),
+          c.repository.snapshot(c.graph.head!),
+        ),
+        (title: 'Added Walk In to Open', context: ''),
+      );
+
+      await post(c);
+      finish(c);
+      await post(c);
+      head = c.graph.head;
+      final before = c.event!;
+      c.addPlayer(walkIn('late'), open(c).id, lateByes: const {1: 0});
+      expect(c.event!.player('late').byes, {1: 0, 2: 1});
+      expect(
+        [
+          for (final r in open(c).rounds)
+            r.byes.singleWhere((b) => b.player == 'late').points,
+        ],
+        [0, 1],
+      );
+      expect(summarizeStep(before, c.event!).title, 'Added Walk In to Open');
+      expect(
+        describeChanges(before, c.event!).join('\n'),
+        isNot(contains(': added')),
+      );
+      expect(c.graph.back, head);
+      c.undo();
+      expect(c.event!.players.any((p) => p.id == 'late'), isFalse);
+      expect(open(c).toJson(), before.sections.single.toJson());
+    });
+
+    test('and nothing is saved when either half is refused', () async {
+      final c = swiss(count: 4, format: Format.roundRobin);
+      addTearDown(c.dispose);
+      await post(c);
+      final head = c.graph.head;
+      expect(
+        () => c.addPlayer(walkIn('late'), open(c).id),
+        refuses('has started'),
+      );
+      expect(
+        () => c.addPlayer(walkIn('twin', memberId: '12000000'), open(c).id),
+        refuses('belongs to Given0 Family0'),
+      );
+      expect(c.graph.head, head);
+      expect(c.event!.players, hasLength(4));
+    });
+  });
+
   test('a late entry joins while the round is being played', () async {
     final c = swiss();
     addTearDown(c.dispose);

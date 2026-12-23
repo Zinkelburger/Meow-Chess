@@ -546,7 +546,20 @@ List<String> describeChanges(
   final newPlayers = {for (final p in after.players) p.id: p};
   final added = after.players.where((p) => !oldPlayers.containsKey(p.id));
   final removed = before.players.where((p) => !newPlayers.containsKey(p.id));
-  if (added.isNotEmpty) {
+  // One new entry put straight into a section is one thing done.
+  final entrant = added.length == 1 ? added.single : null;
+  final enteredIn = entrant == null
+      ? null
+      : after.sections
+            .where(
+              (s) =>
+                  s.players.contains(entrant.id) &&
+                  before.sections.any((o) => o.id == s.id),
+            )
+            .firstOrNull;
+  if (enteredIn != null) {
+    out.add('Added ${entrant!.name} to ${enteredIn.name}');
+  } else if (added.isNotEmpty) {
     out.add(
       'Added ${added.length == 1 ? '' : '${added.length} players: '}${_list(added.map((p) => p.name))}',
     );
@@ -768,7 +781,9 @@ List<String> describeChanges(
     if (settings.isNotEmpty) out.add('$label: ${settings.join(', ')}');
     final joined = s.players.where((id) => !o.players.contains(id));
     final left = o.players.where((id) => !s.players.contains(id));
-    if (joined.isNotEmpty) out.add('$label: added ${_list(joined.map(name))}');
+    final told = s.id == enteredIn?.id ? entrant!.id : null;
+    final others = joined.where((id) => id != told);
+    if (others.isNotEmpty) out.add('$label: added ${_list(others.map(name))}');
     if (left.isNotEmpty) out.add('$label: removed ${_list(left.map(name))}');
     // Round 1 numbers the section by rating as it is posted; taking it back
     // undoes that, and neither is a change of its own.

@@ -303,6 +303,54 @@ void main() {
     });
   }
 
+  testWidgets('a reason to allow a player in is kept until it is used', (
+    tester,
+  ) async {
+    final c = fixture(format: Format.swiss);
+    addTearDown(c.dispose);
+    c.change(
+      'Set range',
+      c.event!.copy(
+        sections: [
+          for (final s in c.event!.sections) s.copy(ratingCeiling: 1900),
+        ],
+      ),
+    );
+    await mountPlayers(tester, c);
+    const why = 'Won the last two';
+    Future<void> close() async {
+      await tester.tap(find.byTooltip('Close (Esc)'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('panel-name')), findsNothing);
+    }
+
+    await openCard(tester, 'p0');
+    await type(tester, 'range-reason', why);
+    // Another player's card has its own.
+    await openCard(tester, 'p1');
+    expect(fieldText(tester, 'range-reason'), isEmpty);
+    await close();
+    await openCard(tester, 'p0');
+    expect(fieldText(tester, 'range-reason'), why);
+
+    // An edit saved beside it does not take it along.
+    await type(tester, 'rating', '1950');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(c.event!.player('p0').rating, 1950);
+    expect(fieldText(tester, 'range-reason'), why);
+    expect(find.textContaining('Not saved yet'), findsNothing);
+    await close();
+    await openCard(tester, 'p0');
+    expect(fieldText(tester, 'range-reason'), why);
+
+    await tester.tap(find.byKey(const ValueKey('panel-range-allow')));
+    await tester.pumpAndSettle();
+    expect(c.event!.sections.first.rangeExceptions, {'p0': why});
+    expect(c.workspaceState.read('draft-player-p0'), '');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the computer checkbox has a plain label', (tester) async {
     final c = fixture(format: Format.swiss);
     addTearDown(c.dispose);

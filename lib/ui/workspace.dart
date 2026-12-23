@@ -92,8 +92,10 @@ class WorkspaceState extends State<Workspace> {
   bool pairing = false;
   bool historyOpen = false;
 
-  /// The Undo or Redo step History was opened to review, if any.
-  int? historyReview;
+  /// The Undo or Redo step History was opened to review, if any, and how
+  /// many have been.
+  (int node, int time)? historyReview;
+  int _reviews = 0;
 
   /// Whether the director opened History just now, rather than finding it
   /// open with the event.
@@ -193,6 +195,7 @@ class WorkspaceState extends State<Workspace> {
     sectionScroll.dispose();
     FocusManager.instance.removeListener(keepShortcuts);
     workspaceFocus.dispose();
+    _saveCopy.dispose();
     c.removeListener(eventChanged);
     c.workspaceState.removeListener(stateChanged);
     dock.printStatus.removeListener(printStatusChanged);
@@ -253,7 +256,11 @@ class WorkspaceState extends State<Workspace> {
   /// The event changed, or a backup ran or failed.
   void eventChanged() {
     final revision = c.event?.revision;
-    if (revision != _seen && mounted) changeSaved(context);
+    if (revision != _seen) {
+      if (mounted) changeSaved(context);
+      // There is more to lose than when leaving was last refused.
+      _refused = false;
+    }
     _seen = revision;
     _backupRead = false;
     announced++;
@@ -616,12 +623,16 @@ class WorkspaceState extends State<Workspace> {
   void redo() => step(c.graph.forward, c.redo);
 
   /// A routine step moves at once. One with consequences opens History on
-  /// that step, where they are listed beside the button that commits it.
+  /// that step, where they are listed beside the button that commits it. What
+  /// is typed in an open form is saved before History takes its place; that
+  /// is then the last change, so nothing is undone until the next press.
   void step(int? node, void Function({bool acceptLosses}) move) {
     if (node == null) return;
     try {
       if (historyNeedsReview(c, node)) {
-        setState(() => historyReview = node);
+        final head = c.graph.head;
+        if (!dock.canLeave() || c.graph.head != head) return;
+        setState(() => historyReview = (node, ++_reviews));
         dock.claim('history');
         return;
       }
@@ -702,11 +713,17 @@ class WorkspaceState extends State<Workspace> {
   /// Whether the last try to leave the event was refused.
   bool _refused = false;
 
+  /// On the button that saves a copy, while the event's file is missing.
+  final _saveCopy = FocusNode(debugLabel: 'save a copy');
+
   /// Asks what is open to save what is typed in it before the window closes
   /// or another event opens. False when it cannot: it stays open, showing
-  /// why. The second try in a row is let go, so nobody is trapped; what was
-  /// typed is kept as a draft in the event.
-  bool canLeave() {
+  /// why. False too while the event's file is missing, with the cursor on
+  /// Save a copy, unless the way out is that copy ([toCopy]). The second try
+  /// in a row is let go, so nobody is trapped; what was typed is kept as a
+  /// draft in the event.
+  bool canLeave({bool toCopy = false}) {
+    c.checkFile();
     var saved = false;
     try {
       saved = dock.canLeave();
@@ -719,14 +736,25 @@ class WorkspaceState extends State<Workspace> {
       );
       if (mounted) showFailure(context, error);
     }
-    final leave = saved || _refused;
+    final gone = !toCopy && c.fileProblem != null;
+    final leave = saved && !gone || _refused;
     _refused = !leave;
+    if (!leave && gone) {
+      // The warning may only be on its way to the screen.
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (mounted) _saveCopy.requestFocus();
+        })
+        ..scheduleFrame();
+    }
     return leave;
   }
 
-  /// Close event, after the open panel has saved what it holds.
+  /// Close event, after the open panel has saved what it holds. With the
+  /// event's file missing it waits once, as the window does.
   void closeEvent() {
-    if (dock.close()) widget.onClose();
+    c.checkFile();
+    if (c.fileProblem == null ? dock.close() : canLeave()) widget.onClose();
   }
 
   void keyboardHelp() => dock.id == 'keyboard-help'
@@ -1308,6 +1336,7 @@ class WorkspaceState extends State<Workspace> {
       saving: !c.repository.stored,
       saved: c.fileProblem == null,
       warning: warning,
+      warningFocus: _saveCopy,
       moved: returnTo == null ? _moved : 'The event is on an earlier version',
       moveBack: switch (move?.verb) {
         'Undid' => 'Redo',
@@ -1362,14 +1391,14 @@ class WorkspaceState extends State<Workspace> {
             (
               label: 'Open that copy',
               run: () {
-                if (canLeave()) widget.onOpenCopy?.call(kept);
+                if (canLeave(toCopy: true)) widget.onOpenCopy?.call(kept);
               },
             ),
           (
             label: kIsWeb ? 'Download a copy' : 'Save a copy…',
             // What is typed goes into the copy.
             run: () async {
-              if (!canLeave()) return;
+              if (!canLeave(toCopy: true)) return;
               final copy = await WorkspaceActions(context, c).saveCopy();
               if (copy != null) widget.onOpenCopy?.call(copy);
             },

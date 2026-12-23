@@ -2,7 +2,7 @@ part of 'tournament_controller_core.dart';
 
 /// Section structure: creating and removing sections, separate entries, and
 /// moving or swapping players between sections.
-mixin _SectionCommands on _CommandContext {
+mixin _SectionCommands on _CommandContext, _RosterCommands {
   /// A side game or ladder entry keeps this person's identity but starts a
   /// separate score and history. Ordinary registration still rejects duplicates.
   Player addSectionEntry(String playerId, String sectionId) {
@@ -298,9 +298,45 @@ mixin _SectionCommands on _CommandContext {
     String sectionId, {
     Map<int, int> byes = const {},
   }) {
-    final e = event!, target = _section(sectionId);
+    if (ids.isEmpty) return;
+    final entered = _enteredLate(event!, ids, sectionId, byes);
+    change(entered.action, entered.event);
+  }
+
+  /// Registers [player], who is new, and puts them in [sectionId], in one
+  /// step that one Undo takes back. A section already paired takes them as
+  /// [enterLate] does, with the missed-round byes of [lateByes]. When the
+  /// section cannot take them nothing is saved.
+  void addPlayer(
+    Player player,
+    String sectionId, {
+    Map<int, int> lateByes = const {},
+  }) {
+    playerNotice = null;
+    _refuseTakenId(event!, player);
+    _checkAssignedRatings(event!, player);
+    final target = _section(sectionId);
+    final e = event!.copy(players: [...event!.players, player]);
+    change(
+      'Add ${player.name} to ${target.name}',
+      target.rounds.isEmpty
+          // An entry, as a late one is, and no move between sections.
+          ? _movedInto(e, [
+              player.id,
+            ], sectionId)!.event.copy(transitions: e.transitions)
+          : _enteredLate(e, [player.id], sectionId, lateByes).event,
+    );
+  }
+
+  /// [e] with the players [ids] entered as [enterLate] says, not saved.
+  ({String action, Event event}) _enteredLate(
+    Event e,
+    List<String> ids,
+    String sectionId,
+    Map<int, int> byes,
+  ) {
+    final target = _section(sectionId);
     final entering = ids.toSet();
-    if (entering.isEmpty) return;
     if (target.rounds.isEmpty) {
       throw TournamentException(
         '${target.name} has not been paired; add the players to it directly.',
@@ -403,9 +439,10 @@ mixin _SectionCommands on _CommandContext {
           ),
       ],
     );
-    change(
-      '${names.length == 1 ? 'Enter ${names.single}' : 'Enter ${names.length} players'} late in ${target.name}$byeNote',
-      e.copy(
+    return (
+      action:
+          '${names.length == 1 ? 'Enter ${names.single}' : 'Enter ${names.length} players'} late in ${target.name}$byeNote',
+      event: e.copy(
         // The byes stay on the player too, so a round posted again gives
         // the same bye and the half-point bye limit counts them.
         players: [

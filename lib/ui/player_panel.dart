@@ -232,6 +232,9 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
   /// section's range.
   final allowReason = TextEditingController();
   late FormDraft draft;
+
+  /// What the draft holds beside the player's own fields, as it starts.
+  static const _aside = {'moveReason': '', 'moveTarget': '', 'allowReason': ''};
   final joinDraft = TextEditingController();
   final moveTarget = TextEditingController();
   String? error;
@@ -285,7 +288,12 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
   /// The last player added, confirmed under the add form, and what about
   /// it needs a second look: no section, a rating outside the range, a quad
   /// no longer of four.
-  String? added, addedNote;
+  String? added, addedNote, _addedId;
+
+  /// Whether what is said of the last player added still holds: Undo may
+  /// have taken them back.
+  bool get addedStands =>
+      added != null && c.event!.players.any((p) => p.id == _addedId);
 
   /// The section a new player joins; null leaves them unsectioned.
   late String? joinSection = widget.sectionId;
@@ -355,13 +363,9 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
         'join': joinDraft,
         'moveReason': reason,
         'moveTarget': moveTarget,
+        'allowReason': allowReason,
       },
-      {
-        ...stored(widget.player),
-        'join': widget.sectionId ?? '',
-        'moveReason': '',
-        'moveTarget': '',
-      },
+      {...stored(widget.player), 'join': widget.sectionId ?? '', ..._aside},
     );
     moveTo = c.event!.sections.any((s) => s.id == moveTarget.text)
         ? moveTarget.text
@@ -374,8 +378,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
     draft.reset({
       ...stored(widget.player),
       'join': widget.sectionId ?? '',
-      'moveReason': '',
-      'moveTarget': '',
+      ..._aside,
     });
     joinSection = widget.sectionId;
     moveTo = null;
@@ -665,20 +668,28 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
     );
     final ok = attempt(() {
       final saved = editedPlayer(v, adding ? null : fresh);
-      c.savePlayer(saved);
+      if (adding) {
+        joined = addNew(saved);
+        _addedId = saved.id;
+      } else {
+        c.savePlayer(saved);
+      }
       notice = c.playerNotice;
-      if (adding) joined = joinNew(saved);
       // Show the saved capitals rather than leaving the panel looking unsaved.
       if (!adding) {
         text['state']!.text = saved.state;
         text['memberExpires']!.text = membershipOnFile(saved);
       }
+      // No part of this save: they stay a draft until they are used.
+      final waiting = {
+        for (final t in [reason, moveTarget, allowReason]) t: t.text,
+      };
       draft.reset({
         ...stored(adding ? null : saved),
         'join': joinSection ?? '',
-        'moveReason': reason.text,
-        'moveTarget': moveTarget.text,
+        ..._aside,
       });
+      waiting.forEach((field, typed) => field.text = typed);
     });
     // What the last one did would read as if this one were in too.
     if (!ok && adding) setState(() => added = null);
@@ -697,12 +708,13 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
     return ok;
   }
 
-  /// Puts a walk-up straight into [joinSection]. Returns where they went,
-  /// or, when that cannot happen yet, why; the player stays added either way.
-  ({String? into, String? problem, String? note}) joinNew(Player p) {
+  /// Adds a walk-up straight into [joinSection]. Returns where they went,
+  /// or, when that cannot happen yet, why; the player is added either way.
+  ({String? into, String? problem, String? note}) addNew(Player p) {
     final before = c.event!;
     final s = before.sections.where((s) => s.id == joinSection).firstOrNull;
     if (s == null) {
+      c.savePlayer(p);
       return (
         into: null,
         problem: null,
@@ -713,8 +725,8 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
       );
     }
     try {
-      c.movePlayers(
-        [p.id],
+      c.addPlayer(
+        p,
         s.id,
         lateByes: {
           if (lateByePoints == 0)
@@ -732,6 +744,8 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
       ].join(' ');
       return (into: s.name, problem: null, note: note.isEmpty ? null : note);
     } catch (error) {
+      // Refuses again, for the form to show, when the entry is at fault.
+      c.savePlayer(p);
       return (
         into: null,
         note: null,
@@ -1363,7 +1377,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
               FilledButton(onPressed: commit, child: const Text('Add')),
               // Beside the button just pressed, where it is seen; there is
               // no draft to discard then.
-              if (added != null && !draft.dirty)
+              if (addedStands && !draft.dirty)
                 Expanded(
                   child: Text(
                     'Added $added',
@@ -1393,7 +1407,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
             child: DraftStatus(draft: draft, pending: 'Player not added yet'),
           ),
           ?problem,
-          if (addedNote case final note? when added != null)
+          if (addedNote case final note? when addedStands)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
@@ -1478,7 +1492,9 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
         if (dirty || error != null || notice != null) ...[
           DraftStatus(
             draft: draft,
-            pending: heldOpen
+            pending: !dirty
+                ? null
+                : heldOpen
                 ? 'Not saved yet'
                 : 'Not saved yet · saves when this card closes',
           ),
