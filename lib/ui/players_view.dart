@@ -1103,8 +1103,20 @@ class _PlayersViewState extends State<PlayersView> {
     entryCell = widget.standingsOnly
         ? entryCellFor(order, _cellsShown(), activeResult)
         : null;
+    // By section: a number says who somebody is only within their own.
+    final numbered = [
+      for (final (s, players) in layout.groups)
+        (
+          s,
+          players,
+          {
+            for (final id in s?.players ?? const <String>[])
+              id: ?layout.numbers[id],
+          },
+        ),
+    ];
     final items = <Widget>[
-      for (final (s, players) in layout.groups) ...[
+      for (final (s, players, numbers) in numbered) ...[
         if (!widget.standingsOnly || widget.sectionId == null)
           _GroupHeader(
             section: s,
@@ -1148,7 +1160,7 @@ class _PlayersViewState extends State<PlayersView> {
               p,
               s,
               s == null ? null : layout.tables[s.id]?[p.id],
-              layout.numbers,
+              numbers,
             ),
           ],
         // Scholastic team awards: the Teams table under the individuals.
@@ -1453,7 +1465,7 @@ class _PlayersViewState extends State<PlayersView> {
 
   /// [p]'s cell for round [r]: a score box for each game, focused and keyed
   /// here, or a bye mark.
-  /// [numbers] are the players' pairing numbers.
+  /// [numbers] are the pairing numbers of the players in [s].
   Widget _roundCell(Player p, Section? s, int r, Map<String, int> numbers) {
     if (s != null && r > s.plannedRounds) {
       return _RoundCell.blank(width: columns.roundWidth);
@@ -1474,8 +1486,8 @@ class _PlayersViewState extends State<PlayersView> {
               game: g,
               // Two games share the column: both are against one opponent,
               // once with each color, so the number says it all.
-              caption: seats.length > 1
-                  ? '${numbers[seat.opponent] ?? ''}'
+              caption: seats.length > 1 && numbers.containsKey(seat.opponent)
+                  ? '${numbers[seat.opponent]}'
                   : seatCaption(seat, numbers),
               half: seats.length > 1,
               player: p,

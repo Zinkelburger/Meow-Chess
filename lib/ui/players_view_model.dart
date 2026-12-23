@@ -452,7 +452,8 @@ List<Seat> seatsOf(Event e, Section s, int round, String playerId) {
 
 /// What a crosstable cell says under its score: the color played and the
 /// opponent's pairing number, as "W12", or the color alone for an opponent
-/// without a number (one who has left the section).
+/// without one in [numbers], those of the section the row is in: another
+/// section's number would name somebody else here.
 String seatCaption(Seat seat, Map<String, int> numbers) =>
     '${seat.white ? 'W' : 'B'}${numbers[seat.opponent] ?? ''}';
 
