@@ -1,4 +1,5 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Keeps Up and Down working in text fields inside a [SelectionArea].
 ///
@@ -59,4 +60,51 @@ class _Vertical extends ContextAction<DirectionalCaretMovementIntent> {
     if (callingAction case final field?) return field.invoke(intent);
     return Actions.maybeInvoke(outer, intent);
   }
+}
+
+/// The menu a right-click on the page opens (Copy, Select all), put away as
+/// any menu is: by a click elsewhere, or by a key. Flutter's own stays up
+/// until its selection area is clicked, which a button or a page change
+/// never does. The [SelectionArea]'s `contextMenuBuilder`.
+class SelectionMenu extends StatefulWidget {
+  const SelectionMenu(this.region, {super.key});
+  final SelectableRegionState region;
+
+  static Widget build(BuildContext context, SelectableRegionState region) =>
+      SelectionMenu(region);
+
+  @override
+  State<SelectionMenu> createState() => _SelectionMenuState();
+}
+
+class _SelectionMenuState extends State<SelectionMenu> {
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_key);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_key);
+    super.dispose();
+  }
+
+  /// Esc is spent on the menu, so a panel beside it stays open; any other
+  /// key goes on to do its work, Ctrl+C on the selection included.
+  KeyEventResult _key(KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    ContextMenuController.removeAny();
+    return event.logicalKey == LogicalKeyboardKey.escape
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) => TapRegion(
+    onTapOutside: (_) => ContextMenuController.removeAny(),
+    child: AdaptiveTextSelectionToolbar.selectableRegion(
+      selectableRegionState: widget.region,
+    ),
+  );
 }

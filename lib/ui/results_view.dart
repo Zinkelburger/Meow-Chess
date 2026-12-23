@@ -1489,6 +1489,7 @@ class ResultsViewState extends State<ResultsView> {
             ),
           ),
           SheetBye(:final bye, :final round, :final every) => (_) => _ByeRow(
+            controller: c,
             bye: bye,
             player: e.player(bye.player),
             round: round,

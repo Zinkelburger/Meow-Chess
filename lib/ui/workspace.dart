@@ -781,6 +781,7 @@ class _WorkspaceState extends State<Workspace> {
             child: Scaffold(
               // Names, IDs, scores and messages can be dragged over and copied.
               body: SelectionArea(
+                contextMenuBuilder: SelectionMenu.build,
                 child: TextFieldKeysInSelection(
                   child: SafeArea(
                     child: Column(

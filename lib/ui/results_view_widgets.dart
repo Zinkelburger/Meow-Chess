@@ -1649,6 +1649,7 @@ class _ScoreGroup extends StatelessWidget {
 /// A bye, listed after the boards.
 class _ByeRow extends StatelessWidget {
   const _ByeRow({
+    required this.controller,
     required this.bye,
     required this.player,
     required this.round,
@@ -1659,6 +1660,7 @@ class _ByeRow extends StatelessWidget {
     required this.onPickSwap,
     required this.onShowPlayer,
   });
+  final TournamentController controller;
   final ByeAward bye;
   final Player player;
   final int round;
@@ -1676,90 +1678,109 @@ class _ByeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final p = player, b = bye;
+    void menu(Offset at) => showPlayerMenu(
+      context,
+      controller,
+      p.id,
+      at,
+      onByes: (id) => onShowPlayer(id, focus: 'byes'),
+    );
     final name = Text(
       p.name,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(fontSize: 14),
     );
-    return Container(
-      key: ValueKey(every ? 'bye-${p.id}-$round' : 'bye-${p.id}'),
-      constraints: const BoxConstraints(minHeight: _row),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
+    // The whole row answers a right-click, as a board's names do.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapDown: swapping
+          ? null
+          : (details) => menu(details.globalPosition),
+      child: Container(
+        key: ValueKey(every ? 'bye-${p.id}-$round' : 'bye-${p.id}'),
+        constraints: const BoxConstraints(minHeight: _row),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: colors.outlineVariant.withValues(alpha: 0.5),
+            ),
+          ),
         ),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: _boardWidth(context),
-            child: Text(
-              'Bye',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: colors.onSurfaceVariant,
+        child: Row(
+          children: [
+            SizedBox(
+              width: _boardWidth(context),
+              child: Text(
+                'Bye',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
-          SizedBox(
-            width: _scoreWidth(context),
-            child: Text(
-              halves(b.points),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(width: 12),
-          if (swapping) ...[
-            Expanded(
-              child: _SwapName(
-                key: ValueKey('swap-bye-${p.id}'),
-                picked: picked,
-                concern: concern,
-                onPick: () => onPickSwap(p.id),
-                child: name,
+            SizedBox(
+              width: _scoreWidth(context),
+              child: Text(
+                halves(b.points),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-            // Framed as wide as White's name on the boards above.
-            const Spacer(),
-          ] else
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                spacing: 8,
-                children: [
-                  // The grid is one Tab stop; names are not.
-                  Flexible(
-                    child: ExcludeFocusTraversal(
-                      child: InkWell(
-                        key: ValueKey(
-                          every
-                              ? 'bye-player-${p.id}-$round'
-                              : 'bye-player-${p.id}',
+            const SizedBox(width: 12),
+            if (swapping) ...[
+              Expanded(
+                child: _SwapName(
+                  key: ValueKey('swap-bye-${p.id}'),
+                  picked: picked,
+                  concern: concern,
+                  onPick: () => onPickSwap(p.id),
+                  child: name,
+                ),
+              ),
+              // Framed as wide as White's name on the boards above.
+              const Spacer(),
+            ] else
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  spacing: 8,
+                  children: [
+                    // The grid is one Tab stop; names are not.
+                    Flexible(
+                      child: ExcludeFocusTraversal(
+                        child: InkWell(
+                          key: ValueKey(
+                            every
+                                ? 'bye-player-${p.id}-$round'
+                                : 'bye-player-${p.id}',
+                          ),
+                          onTap: () => onShowPlayer(p.id),
+                          child: name,
                         ),
-                        onTap: () => onShowPlayer(p.id),
-                        child: name,
                       ),
                     ),
-                  ),
-                  // The points are in the score column; a pairing bye needs
-                  // no further words.
-                  if (!b.allocated)
-                    Text(
-                      b.reason.toLowerCase(),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: colors.onSurfaceVariant,
+                    // The points are in the score column; a pairing bye needs
+                    // no further words.
+                    if (!b.allocated)
+                      Text(
+                        b.reason.toLowerCase(),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

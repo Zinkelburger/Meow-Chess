@@ -1,0 +1,455 @@
+// What a director running a weekend Swiss ran into: late entries, byes asked
+// for after the pairings are up, a player who comes back, and the menus.
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/application/tournament_controller.dart';
+import 'package:meow_chess/domain/model.dart';
+import 'package:meow_chess/domain/rating_update.dart';
+import 'package:meow_chess/domain/round_facts.dart';
+import 'package:meow_chess/ui/result_correction_panel.dart';
+import 'package:meow_chess/ui/results_view.dart';
+import 'package:meow_chess/ui/workspace.dart' show postState;
+
+import '../application/late_entry_test.dart' show finish, open, post, swiss;
+import '../support.dart' show fixture;
+import 'workspace_host.dart';
+
+Finder key(String name) => find.byKey(ValueKey(name));
+
+Future<void> page(WidgetTester tester, String name) async {
+  await tester.tap(find.text(name).first);
+  await tester.pumpAndSettle();
+}
+
+/// The player's name on the Players page or on the boards.
+Future<void> rightClick(WidgetTester tester, Finder target) async {
+  await tester.tapAt(
+    tester.getCenter(target),
+    buttons: kSecondaryButton,
+    kind: PointerDeviceKind.mouse,
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Adds "Late, Larry" to the paired section, rated [rating].
+String enterLate(TournamentController c, {int rating = 0}) {
+  c.savePlayer(
+    Player(
+      id: 'late',
+      name: 'Late, Larry',
+      rating: rating,
+      memberId: '12999999',
+      state: 'MA',
+    ),
+  );
+  c.movePlayers(['late'], open(c).id);
+  return 'late';
+}
+
+void planRounds(TournamentController c, int rounds) => c.change(
+  'Set the rounds',
+  c.event!.copy(sections: [open(c).copy(plannedRounds: rounds)]),
+);
+
+void main() {
+  // The app's own font: the test font is twice as wide, and what fits is
+  // part of the question here.
+  setUpAll(() async {
+    final inter = FontLoader('Inter');
+    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+      inter.addFont(rootBundle.load('assets/fonts/Inter-$weight.ttf'));
+    }
+    await inter.load();
+  });
+
+  group('a walk-up\'s rating', () {
+    testWidgets('is typed right after the ID', (tester) async {
+      final c = swiss();
+      addTearDown(c.dispose);
+      await tester.runAsync(() => post(c));
+      await mountWorkspace(tester, c);
+      await page(tester, 'Players');
+      await pickTab(tester, open(c).id);
+      await tester.tap(find.text('Add player').first);
+      await tester.pumpAndSettle();
+      for (final typed in ['Late, Larry', '12999999', '1550']) {
+        tester.testTextInput.enterText(typed);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      String text(String field) =>
+          tester.widget<TextField>(key('panel-$field')).controller!.text;
+      expect(text('memberId'), '12999999');
+      expect(text('rating'), '1550');
+      // The ID's buttons come next, so the keyboard still reaches them.
+      expect(
+        Focus.of(tester.element(find.text('Find by name'))).hasFocus,
+        isTrue,
+      );
+      final add = tester.getRect(find.widgetWithText(FilledButton, 'Add'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+      final late = c.event!.players.last;
+      expect((late.name, late.rating), ('Late, Larry', 1550));
+      // Confirmed beside the button, which has not moved.
+      expect(tester.getRect(find.widgetWithText(FilledButton, 'Add')), add);
+      final said = find.text('Added Late, Larry to Open');
+      expect(said.hitTestable(), findsOneWidget);
+      expect(tester.getRect(said).top, lessThan(add.bottom));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('can be put right until they are paired', (tester) async {
+      final c = swiss();
+      addTearDown(c.dispose);
+      await tester.runAsync(() => post(c));
+      final late = enterLate(c);
+      final numbers = pairingNumbers(c.event!, open(c));
+      expect(numbers[late], 7);
+      await mountWorkspace(tester, c);
+      await page(tester, 'Players');
+      bool locked() => tester.widget<TextField>(key('panel-rating')).readOnly;
+      await tester.tap(find.text('Late, Larry'));
+      await tester.pumpAndSettle();
+      expect(locked(), isFalse);
+      await tester.enterText(key('panel-rating'), '1850');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(c.event!.player(late).rating, 1850);
+      // Second by rating, and still number 7: round 1 fixed the numbers.
+      expect(pairingNumbers(c.event!, open(c)), numbers);
+      finish(c);
+      await tester.runAsync(() => post(c));
+      await tester.pumpAndSettle();
+      expect(
+        open(c).rounds.last.games.any((g) {
+          return g.white == late || g.black == late;
+        }),
+        isTrue,
+      );
+      expect(locked(), isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test(
+      'stays for anyone paired, and where the ratings drew the schedule',
+      () {
+        final late = Player(id: 'late', name: 'Late', rating: 1500);
+        final a = Player(id: 'a', name: 'A', rating: 1600);
+        final b = Player(id: 'b', name: 'B', rating: 1400);
+        bool fixed(
+          Player p, {
+          Format format = Format.swiss,
+          bool fide = false,
+        }) => pairingRatingFixed(
+          Event(
+            id: 'e',
+            name: 'E',
+            date: '2026-12-12',
+            players: [a, b, late],
+            sections: [
+              Section(
+                id: 's',
+                name: 'S',
+                players: const ['a', 'b', 'late'],
+                format: format,
+                fideRated: fide,
+                rounds: [
+                  Round(
+                    number: 1,
+                    games: [Game(id: 'g', white: 'a', black: 'b', board: 1)],
+                    byes: const [ByeAward('late', 1, 'Late entry')],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          p,
+        );
+        expect(fixed(late), isFalse);
+        expect(fixed(a), isTrue);
+        expect(fixed(b), isTrue);
+        expect(fixed(late, fide: true), isTrue);
+        expect(fixed(late, format: Format.roundRobin), isTrue);
+      },
+    );
+  });
+
+  test('Create pairings says how many notes nobody has dealt with', () {
+    final c = swiss();
+    addTearDown(c.dispose);
+    expect(postState(c.event!, null).caution, isNull);
+    c.change(
+      'Notes',
+      c.event!.copy(
+        players: [
+          for (final p in c.event!.players)
+            p.id == 'p0' || p.id == 'p1'
+                ? p.copy(registrationNote: 'Byes: 1')
+                : p,
+        ],
+      ),
+    );
+    final state = postState(c.event!, null);
+    expect(state.caution, '2 registration notes not reviewed.');
+    // Said, never a reason to hold the pairings back.
+    expect(state.label, isNotNull);
+    c.markNoteHandled('p0');
+    expect(
+      postState(c.event!, open(c)).caution,
+      '1 registration note not reviewed.',
+    );
+    c.markNoteHandled('p1');
+    expect(postState(c.event!, null).caution, isNull);
+  });
+
+  testWidgets('a bye in the round just paired unpairs it, in one step', (
+    tester,
+  ) async {
+    final c = swiss();
+    addTearDown(c.dispose);
+    await tester.runAsync(() => post(c));
+    finish(c);
+    planRounds(c, 1);
+    await mountWorkspace(tester, c);
+    await page(tester, 'Players');
+    // Every round is played: the menu still leads to the answer.
+    await rightClick(tester, find.text('Given0 Family0'));
+    await tester.tap(find.text('Byes…'));
+    await tester.pumpAndSettle();
+    expect(key('no-byes-left'), findsOneWidget);
+    expect(key('unpair-bye-1'), findsNothing);
+    planRounds(c, 2);
+    await tester.runAsync(() => post(c));
+    await tester.pumpAndSettle();
+    expect(key('no-byes-left'), findsNothing);
+    final steps = c.graph.nodes.length;
+    await tester.ensureVisible(key('unpair-bye-1'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('unpair-bye-1'));
+    await tester.pumpAndSettle();
+    expect(open(c).rounds, hasLength(1));
+    expect(c.event!.player('p0').byes, {2: 1});
+    expect(c.graph.nodes.length, steps + 1);
+    expect(find.textContaining('create pairings again'), findsOneWidget);
+    await tester.tap(key('undo-notice-undo'));
+    await tester.pumpAndSettle();
+    expect(open(c).rounds, hasLength(2));
+    expect(c.event!.player('p0').byes, isEmpty);
+    expect(open(c).rounds.last.games.length, 3);
+    // Paired again, the round leaves them out with half a point.
+    c.unpairForBye('p0', 1);
+    await tester.runAsync(() => post(c));
+    final bye = open(c).rounds.last.byes.firstWhere((b) => b.player == 'p0');
+    expect((bye.points, bye.allocated), (1, false));
+    // Once it has started, nothing takes it back.
+    c.recordResult(open(c).rounds.last.games.first.id, Outcome.draw);
+    expect(() => c.unpairForBye('p1', 1), throwsA(isA<TournamentException>()));
+    expect(open(c).rounds, hasLength(2));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a player reinstated is told when they play, and can be put in '
+      'the round not started', (tester) async {
+    final c = swiss();
+    addTearDown(c.dispose);
+    await tester.runAsync(() => post(c));
+    finish(c);
+    c.setWithdrawn(['p5'], true);
+    await tester.runAsync(() => post(c));
+    await mountWorkspace(tester, c);
+    await page(tester, 'Pairings');
+    final row = key('bye-p5');
+    expect(row, findsOneWidget);
+    await rightClick(tester, row);
+    expect(find.text('Unpair round 2 and reinstate'), findsOneWidget);
+    await tester.tap(find.text('Reinstate from round 3'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('They play from round 3.'), findsOneWidget);
+    expect(open(c).rounds, hasLength(2));
+    // The round missed is on the card, theirs to be made a half-point bye.
+    await tester.tap(key('bye-player-p5'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(key('missed-bye-grid'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: key('missed-bye-grid'), matching: key('bye-2-1')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      open(c).rounds.last.byes.firstWhere((b) => b.player == 'p5').points,
+      1,
+    );
+    c.undo();
+    c.undo();
+    await tester.pumpAndSettle();
+    expect(c.event!.player('p5').withdrawn, isTrue);
+    final steps = c.graph.nodes.length;
+    await rightClick(tester, row);
+    // The card, still open, offers the same.
+    await tester.tap(find.text('Unpair round 2 and reinstate').last);
+    await tester.pumpAndSettle();
+    expect(c.graph.nodes.length, steps + 1);
+    expect(open(c).rounds, hasLength(1));
+    expect(c.event!.player('p5').withdrawn, isFalse);
+    await tester.runAsync(() => post(c));
+    expect(
+      open(c).rounds.last.games.expand((g) => [g.white, g.black]),
+      contains('p5'),
+    );
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a search leads to a player in another section', (tester) async {
+    final c = fixture(format: Format.swiss);
+    addTearDown(c.dispose);
+    final [first, second] = c.event!.sections;
+    final other = c.event!.player(second.players.first);
+    await mountWorkspace(tester, c);
+    await page(tester, 'Players');
+    await pickTab(tester, first.id);
+    await tester.enterText(key('player-search'), other.name);
+    await tester.pumpAndSettle();
+    expect(find.text('No matches'), findsNothing);
+    await tester.tap(find.text('${other.name} is in ${second.name}'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(
+              of: key('player-search'),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller
+          .text,
+      other.name,
+    );
+    expect(find.byKey(ValueKey(('player-row', other.id))), findsOneWidget);
+    expect(
+      find.byKey(ValueKey(('player-row', second.players[1]))),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the menu for selected text goes with Esc, a click or another '
+      'page, and still copies', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final c = swiss();
+    addTearDown(c.dispose);
+    await tester.runAsync(() => post(c));
+    await mountWorkspace(tester, c);
+    await page(tester, 'Pairings');
+    final legend = find.textContaining('D draw').last;
+    final menu = find.text('Select all');
+    // Its panel stays open on the Esc that closes the menu.
+    await tester.tap(key('help'));
+    await tester.pumpAndSettle();
+    Future<void> openMenu() async {
+      await rightClick(tester, legend);
+      expect(menu, findsOneWidget);
+    }
+
+    await openMenu();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(find.byTooltip('Close (Esc)'), findsOneWidget);
+    await openMenu();
+    await page(tester, 'Players');
+    expect(menu, findsNothing);
+    await page(tester, 'Pairings');
+    await openMenu();
+    await chord(tester, LogicalKeyboardKey.digit2);
+    expect(menu, findsNothing);
+    // Text dragged over is still copied from the menu.
+    final from = tester.getTopLeft(legend) + const Offset(1, 6);
+    final drag = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+    await drag.moveTo(from + const Offset(80, 0));
+    await drag.up();
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+      from + const Offset(30, 0),
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(copied, isNotEmpty);
+    expect(menu, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('a bye row has the boards\' own right-click menu', (
+    tester,
+  ) async {
+    final c = swiss(count: 5);
+    addTearDown(c.dispose);
+    await tester.runAsync(() => post(c));
+    await mountWorkspace(tester, c);
+    await page(tester, 'Pairings');
+    await rightClick(tester, find.text('Bye').last);
+    expect(find.text('Select all'), findsNothing);
+    expect(find.text('Byes…'), findsOneWidget);
+    expect(find.text('Move…'), findsOneWidget);
+    expect(find.textContaining('Withdraw'), findsWidgets);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Byes…'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('the corrected score is on screen above the rounds pinned '
+      'below', (tester) async {
+    final c = swiss(count: 4);
+    addTearDown(c.dispose);
+    await tester.runAsync(() => post(c));
+    finish(c);
+    await tester.runAsync(() => post(c));
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await page(tester, 'Pairings');
+    openResultCorrection(
+      tester.element(find.byType(ResultsView)),
+      c,
+      c.event!.games.first.id,
+    );
+    await tester.pumpAndSettle();
+    final box = key('correction-score-change');
+    final choices = tester.getRect(key('correction-draw'));
+    expect(box.hitTestable(), findsOneWidget);
+    expect(find.descendant(of: box, matching: find.text('1 → ')), findsNothing);
+    await tester.tap(key('correction-draw'));
+    await tester.pumpAndSettle();
+    expect(box.hitTestable(), findsOneWidget);
+    expect(find.descendant(of: box, matching: find.text('1 → ')), findsOne);
+    expect(find.descendant(of: box, matching: find.text('0 → ')), findsOne);
+    expect(
+      find.descendant(of: box, matching: find.text('0.5')),
+      findsNWidgets(2),
+    );
+    expect(tester.getRect(key('correction-draw')), choices);
+    await tester.pumpWidget(const SizedBox());
+  });
+}
