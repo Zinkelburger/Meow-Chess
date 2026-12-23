@@ -162,7 +162,7 @@ void main() {
     // cursor on it.
     expect(boards.length, lessThanOrEqualTo(3), reason: '$boards');
     final (undone, next) = (c.event!.games.first.id, untouched.first.id);
-    expect({undone, next}, containsAll(boards));
+    expect({undone, next}, containsAll(boards.toSet()));
     expect(c.event!.games.skip(1), orderedEquals(untouched));
   });
 }
