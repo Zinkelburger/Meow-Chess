@@ -293,6 +293,47 @@ void main() {
       }
     });
 
+    test('scores that no longer run down the boards go to the names', () {
+      // Corrected after round 2 was paired and kept: f beat e and h beat g,
+      // so board 4 starts a point above board 3.
+      final paired = swiss();
+      final s = paired.copy(
+        rounds: [
+          paired.rounds.first.copy(
+            games: [
+              for (final g in paired.rounds.first.games)
+                g.board > 2 ? g.copy(outcome: Outcome.blackWin) : g,
+            ],
+          ),
+          paired.rounds.last,
+        ],
+      );
+      final selection = RoundSelection();
+      SheetLayout lay(Event e) => layoutSheet(
+        event: e,
+        shown: [(s, s.rounds.last)],
+        visible: boardRows([s], selection),
+        selection: selection,
+        everySection: false,
+        missingOnly: false,
+        query: '',
+      );
+      final e = event([s]);
+      final items = lay(e).items;
+      expect(items.whereType<SheetScoreGroup>(), isEmpty);
+      final boards = items.whereType<SheetBoard>().toList();
+      expect(boards.last.before, containsPair('open-f', 2));
+      expect(boards.first.before, containsPair('open-a', 2));
+      // A player kept at one board is out of order for another reason.
+      final seated = e.copy(
+        players: [
+          for (final p in e.players)
+            p.id == 'open-f' ? p.copy(fixedBoard: 4) : p,
+        ],
+      );
+      expect(lay(seated).items.whereType<SheetScoreGroup>(), isNotEmpty);
+    });
+
     test('names sections when every one is shown, and lists matching byes', () {
       final s = Section(
         id: 's',
