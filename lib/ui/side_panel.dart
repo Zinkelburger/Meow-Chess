@@ -94,7 +94,7 @@ class SidePanel extends StatelessWidget {
         bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
         child: Container(
           width: width,
-          margin: const EdgeInsets.fromLTRB(0, 0, 24, 16),
+          margin: const EdgeInsets.fromLTRB(0, 0, pageGutter, 16),
           decoration: BoxDecoration(
             color: colors.surfaceContainerLowest,
             border: Border.all(color: colors.outlineVariant),

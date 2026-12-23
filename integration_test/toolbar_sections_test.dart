@@ -90,6 +90,16 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(960, 600));
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(WorkspaceToolbar)).height, 48);
+    // The pages share the bar with the event name and the tools.
+    for (final page in ['players', 'results', 'reports']) {
+      expect(
+        find.descendant(
+          of: find.byType(WorkspaceToolbar),
+          matching: find.byKey(ValueKey('page-$page')),
+        ),
+        findsOneWidget,
+      );
+    }
     expect(
       tester.getCenter(find.text('Players').first).dy,
       lessThan(tester.getCenter(find.byKey(const ValueKey('section-tabs'))).dy),
@@ -133,6 +143,13 @@ void main() {
     await tester.pumpAndSettle();
     c.post((await tester.runAsync(() => c.propose()))!);
     await tester.tap(find.text('Pairings').first);
+    await tester.pumpAndSettle();
+    // What makes sections is one named button away on Pairings.
+    await tester.tap(find.byKey(const ValueKey('sections-menu')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('new-section')), findsOneWidget);
+    expect(find.byKey(const ValueKey('set-up-sections')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sections-menu')));
     await tester.pumpAndSettle();
     await capture('toolbar-rounds-small');
     await tester.ensureVisible(

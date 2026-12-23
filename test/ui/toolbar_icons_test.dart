@@ -20,7 +20,13 @@ void main() {
     expect(icon(tester, 'undo'), Icons.undo);
     expect(icon(tester, 'redo'), Icons.redo);
     // A way out of the event, not the × that closes a panel.
-    expect(icon(tester, 'close-event'), Icons.logout);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('close-event')),
+        matching: find.byIcon(Icons.logout),
+      ),
+      findsOneWidget,
+    );
     expect(find.byTooltip('Close event'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('close-event')));
     await tester.pumpAndSettle();

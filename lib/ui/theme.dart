@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 /// Every button, field and toggle shares this height so rows line up.
 const double controlHeight = 36;
 
+/// The page's edge, left and right: sheets, headings, search boxes and strips
+/// start here, and the last control of a row ends here. Words inside a tab, a
+/// button or a table start 12 further in, on one line down the page.
+const double pageGutter = 16;
+
 /// Keyboard focus is a ring of this width in [focusRing], on every control.
 const double focusRingWidth = 2;
 

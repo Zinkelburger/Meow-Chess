@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../application/diagnostics.dart';
+import 'theme.dart' show pageGutter;
 
 /// Small enough for a 1366x768 laptop at 125% scaling (about 1093x614 logical
 /// pixels, less the taskbar), where 600 pixels of height did not fit.
@@ -34,7 +35,7 @@ class WorkspaceToolbar extends StatelessWidget {
     return Container(
       // Grows with large text instead of clipping it.
       constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: pageGutter, vertical: 4),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         border: Border(bottom: BorderSide(color: colors.outlineVariant)),

@@ -232,7 +232,7 @@ class _WorkspaceState extends State<Workspace> {
   /// Each region as last built, with what it was built from. Flutter leaves
   /// a region alone when it is handed the same widget again, so a change
   /// redraws only the regions that show it: a typed result leaves the top
-  /// bar alone, and a panel opening leaves the page row and the tabs.
+  /// bar alone, and a panel opening leaves the tabs.
   final _kept = <String, (Object, Widget)>{};
 
   /// [region] as [build] makes it, or as kept while [from] is unchanged.
@@ -283,6 +283,8 @@ class _WorkspaceState extends State<Workspace> {
       view = next;
     });
     remember();
+    // The strip has more beside its tabs on one page than on another.
+    revealSection();
     return true;
   }
 
@@ -746,6 +748,7 @@ class _WorkspaceState extends State<Workspace> {
                           'top bar',
                           (
                             e.name,
+                            view,
                             eventOpen,
                             dock.id,
                             historyOpen,
@@ -755,6 +758,8 @@ class _WorkspaceState extends State<Workspace> {
                             eventName: e.name,
                             eventOpen: eventOpen,
                             onToggleEvent: toggleEvent,
+                            view: view,
+                            onGo: go,
                             helpOpen: dock.id == 'help',
                             onHelp: help,
                             rulingsOpen: dock.id == 'rulings',
@@ -783,33 +788,10 @@ class _WorkspaceState extends State<Workspace> {
                           ),
                         ),
                         if (e.practice) const PracticeBanner(),
-                        keep(
-                          'page row',
-                          (view, e, c.pairingEvent, sectionId, pairing),
-                          () => WorkspacePageRow(
-                            view: view,
-                            onGo: go,
-                            reserveAction: offersPairingControl(
-                              e,
-                              c.pairingEvent,
-                            ),
-                            notice: NoticeSlot(controller: c, onUndo: undo),
-                            action: PairingControl(
-                              event: e,
-                              pairingEvent: c.pairingEvent,
-                              section: section,
-                              pairing: pairing,
-                              onPair: pair,
-                              onPairSideGame: pairSideGame,
-                              onFinish: () => go(TaskView.reports),
-                              onSetUp: setUp,
-                            ),
-                          ),
-                        ),
                         if (showSections)
                           keep(
                             'tabs',
-                            (e, sectionId),
+                            (view, e, c.pairingEvent, sectionId, pairing),
                             () => SectionTabs(
                               event: e,
                               sectionId: sectionId,
@@ -821,6 +803,18 @@ class _WorkspaceState extends State<Workspace> {
                               onNewSection: newSection,
                               onEditQuadPairings: editQuadPairings,
                               onSetUp: setUp,
+                              action: view != TaskView.results
+                                  ? null
+                                  : PairingControl(
+                                      event: e,
+                                      pairingEvent: c.pairingEvent,
+                                      section: section,
+                                      pairing: pairing,
+                                      onPair: pair,
+                                      onPairSideGame: pairSideGame,
+                                      onFinish: () => go(TaskView.reports),
+                                      onSetUp: setUp,
+                                    ),
                             ),
                           ),
                         Expanded(
@@ -1263,6 +1257,7 @@ class _WorkspaceState extends State<Workspace> {
           : backedUp == null
           ? 'Backups on'
           : 'Backup $backedUp',
+      notice: NoticeSlot(controller: c, onUndo: undo),
       summary:
           '${e.players.length} ${e.players.length == 1 ? 'player' : 'players'} · ${e.sections.length} ${e.sections.length == 1 ? 'section' : 'sections'} · ${widget.path}',
       onBackups: showBackups,

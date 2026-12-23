@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../application/tournament_controller.dart';
+import 'pane_controls.dart' show textWidth;
 import 'theme.dart';
 
 /// What the last change did, shown in the [NoticeSlot] for a while.
@@ -48,7 +50,7 @@ void showNotice(
 ) => _say(context, controller, message, undo: false);
 
 /// Says what just changed, with Undo, without stopping the work. It shows
-/// in the workspace's [NoticeSlot], where it covers nothing, and leaves by
+/// in the workspace's [NoticeSlot], where it covers no control, and leaves by
 /// itself: after a while, or as soon as a later change means Undo would
 /// take back something else.
 void showUndoNotice(
@@ -57,14 +59,19 @@ void showUndoNotice(
   String message,
 ) => _say(context, controller, message, undo: true);
 
-/// Where notices show: a place kept free for them, so one coming or going
-/// moves nothing and hides nothing.
+/// Where notices show: the right end of the status bar on every page, over
+/// the file's path, so one coming or going moves nothing and covers no
+/// control and no board.
 class NoticeSlot extends StatefulWidget {
   const NoticeSlot({required this.controller, required this.onUndo, super.key});
   final TournamentController controller;
 
   /// Takes back the last change, as Undo in the top bar does.
   final VoidCallback onUndo;
+
+  /// How tall a notice is: the status bar keeps as much.
+  static double heightOf(BuildContext context) =>
+      math.max(28, MediaQuery.textScalerOf(context).scale(22));
 
   /// How long a notice stays.
   static const stays = Duration(seconds: 10);
@@ -150,7 +157,7 @@ class _NoticeSlotState extends State<NoticeSlot> {
       container: true,
       child: Container(
         key: const ValueKey('undo-notice'),
-        height: MediaQuery.textScalerOf(context).scale(controlHeight),
+        height: NoticeSlot.heightOf(context),
         padding: const EdgeInsets.only(left: 12, right: 4),
         decoration: BoxDecoration(
           color: colors.inverseSurface,
@@ -160,12 +167,13 @@ class _NoticeSlotState extends State<NoticeSlot> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Flexible(
-              // Two lines may not hold it all; hovering does.
+              // One line may not hold it all; hovering does.
               child: Tooltip(
                 message: n.message,
+                excludeFromSemantics: true,
                 child: Text(
                   n.message,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
@@ -181,7 +189,11 @@ class _NoticeSlotState extends State<NoticeSlot> {
                 key: const ValueKey('undo-notice-undo'),
                 onPressed: () => undo(n),
                 style: TextButton.styleFrom(
-                  foregroundColor: colors.inversePrimary,
+                  // The notice is dark in both themes, so its blue is the light one.
+                  foregroundColor:
+                      Theme.of(context).brightness == Brightness.dark
+                      ? colors.primary
+                      : colors.inversePrimary,
                   minimumSize: const Size(0, 28),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
@@ -217,7 +229,7 @@ class PracticeBanner extends StatelessWidget {
     return Container(
       key: const ValueKey('practice-banner'),
       color: background,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: pageGutter, vertical: 8),
       child: Row(
         children: [
           Icon(Icons.science_outlined, size: 18, color: ink),
@@ -314,6 +326,7 @@ class WorkspaceStatusBar extends StatelessWidget {
     this.saving = false,
     this.printing,
     this.printingNow = false,
+    this.notice = const SizedBox.shrink(),
     super.key,
   });
 
@@ -349,6 +362,10 @@ class WorkspaceStatusBar extends StatelessWidget {
   final String summary;
   final VoidCallback onBackups;
 
+  /// Says what just changed, at the right: [NoticeSlot]. It takes its room
+  /// from [summary], never from what is safe or from a button.
+  final Widget notice;
+
   /// Whether a draft or workspace setting could not be written.
   final bool workspaceStateFailed;
   final VoidCallback onRetryWorkspaceState;
@@ -365,131 +382,171 @@ class WorkspaceStatusBar extends StatelessWidget {
     );
     return Container(
       key: const ValueKey('status-bar'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: pageGutter, vertical: 2),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: colors.outlineVariant)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            Icon(
-              fileProblem != null
-                  ? Icons.warning_amber
-                  : saving
-                  ? Icons.hourglass_empty
-                  : Icons.check,
-              size: 14,
-              color: fileProblem == null
-                  ? colors.onSurfaceVariant
-                  : colors.error,
-            ),
-            const SizedBox(width: 4),
-            if (fileProblem != null)
-              Text(
-                fileProblem!,
-                key: const ValueKey('status-saved'),
-                style: style.copyWith(color: colors.error),
-              )
-            else
-              // "Saving…" takes the room of the words that replace it.
-              Stack(
-                children: [
-                  Visibility(
-                    visible: !saving,
-                    maintainSize: true,
-                    maintainAnimation: true,
-                    maintainState: true,
-                    child: Text(
-                      savedAt == null ? 'Event saved' : 'Event saved $savedAt',
-                      key: const ValueKey('status-saved'),
-                      style: style,
-                    ),
-                  ),
-                  if (saving)
-                    Text(
-                      'Saving…',
-                      key: const ValueKey('status-saving'),
-                      style: style,
-                    ),
-                ],
+      child: SizedBox(
+        height: NoticeSlot.heightOf(context),
+        child: LayoutBuilder(
+          builder: (context, bar) => Row(
+            children: [
+              Expanded(child: _facts(colors, style)),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.max(120, bar.maxWidth - _kept(context, style)),
+                ),
+                child: notice,
               ),
-            ExcludeSemantics(child: Text('  ·  ', style: style)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static const _between = '  ·  ';
+
+  String get _savedText =>
+      fileProblem ?? (savedAt == null ? 'Event saved' : 'Event saved $savedAt');
+
+  static const _unsaved = 'Draft or workspace state not saved';
+
+  /// The room a notice leaves: for everything but [summary].
+  double _kept(BuildContext context, TextStyle style) {
+    double words(String text) => textWidth(context, text, style);
+    double button(String text) =>
+        textWidth(context, text, buttonTextOf(12)) + 8;
+    return 18 +
+        words(_savedText) +
+        words(_between) +
+        button(backup) +
+        (moved == null
+            ? 0
+            : words(_between) + words(moved!) + button(moveBack ?? '')) +
+        (printing == null ? 0 : words(_between) + 18 + words(printing!)) +
+        (workspaceStateFailed
+            ? words(_between) + words(_unsaved) + button('Retry')
+            : 0) +
+        12;
+  }
+
+  /// What is safe, then what just happened, then the event in brief.
+  Widget _facts(ColorScheme colors, TextStyle style) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        Icon(
+          fileProblem != null
+              ? Icons.warning_amber
+              : saving
+              ? Icons.hourglass_empty
+              : Icons.check,
+          size: 14,
+          color: fileProblem == null ? colors.onSurfaceVariant : colors.error,
+        ),
+        const SizedBox(width: 4),
+        if (fileProblem != null)
+          Text(
+            fileProblem!,
+            key: const ValueKey('status-saved'),
+            style: style.copyWith(color: colors.error),
+          )
+        else
+          // "Saving…" takes the room of the words that replace it.
+          Stack(
+            children: [
+              Visibility(
+                visible: !saving,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: Text(
+                  _savedText,
+                  key: const ValueKey('status-saved'),
+                  style: style,
+                ),
+              ),
+              if (saving)
+                Text(
+                  'Saving…',
+                  key: const ValueKey('status-saving'),
+                  style: style,
+                ),
+            ],
+          ),
+        ExcludeSemantics(child: Text(_between, style: style)),
+        TextButton(
+          key: const ValueKey('status-backup'),
+          onPressed: onBackups,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 24),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            textStyle: buttonTextOf(12),
+          ),
+          child: Text(backup),
+        ),
+        // What comes and goes sits after Event saved and Backup, so
+        // they never shift sideways; only the summary at the end moves.
+        if (moved != null) ...[
+          ExcludeSemantics(child: Text(_between, style: style)),
+          Text(moved!, key: const ValueKey('status-moved'), style: style),
+          if (moveBack != null && onMoveBack != null)
             TextButton(
-              key: const ValueKey('status-backup'),
-              onPressed: onBackups,
+              key: const ValueKey('status-move-back'),
+              onPressed: onMoveBack,
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 24),
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 textStyle: buttonTextOf(12),
               ),
-              child: Text(backup),
+              child: Text(moveBack!),
             ),
-            // What comes and goes sits after Event saved and Backup, so
-            // they never shift sideways; only the summary at the end moves.
-            if (moved != null) ...[
-              ExcludeSemantics(child: Text('  ·  ', style: style)),
-              Text(moved!, key: const ValueKey('status-moved'), style: style),
-              if (moveBack != null && onMoveBack != null)
-                TextButton(
-                  key: const ValueKey('status-move-back'),
-                  onPressed: onMoveBack,
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 24),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    textStyle: buttonTextOf(12),
-                  ),
-                  child: Text(moveBack!),
-                ),
-            ],
-            // Always here, so a screen reader hears each change; it takes
-            // no room while there is nothing to say.
-            Semantics(
-              key: const ValueKey('status-print'),
-              container: true,
-              liveRegion: true,
-              child: printing == null
-                  ? const SizedBox.shrink()
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ExcludeSemantics(child: Text('  ·  ', style: style)),
-                        Icon(
-                          printingNow ? Icons.print_outlined : Icons.check,
-                          size: 14,
-                          color: colors.onSurface,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          printing!,
-                          style: style.copyWith(
-                            color: colors.onSurface,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+        ],
+        // Always here, so a screen reader hears each change; it takes
+        // no room while there is nothing to say.
+        Semantics(
+          key: const ValueKey('status-print'),
+          container: true,
+          liveRegion: true,
+          child: printing == null
+              ? const SizedBox.shrink()
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExcludeSemantics(child: Text(_between, style: style)),
+                    Icon(
+                      printingNow ? Icons.print_outlined : Icons.check,
+                      size: 14,
+                      color: colors.onSurface,
                     ),
-            ),
-            ExcludeSemantics(child: Text('  ·  ', style: style)),
-            Text(summary, overflow: TextOverflow.ellipsis, style: style),
-            if (workspaceStateFailed) ...[
-              Text(
-                ' · Draft or workspace state not saved',
-                style: TextStyle(color: colors.error),
-              ),
-              TextButton(
-                onPressed: onRetryWorkspaceState,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 24),
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  textStyle: buttonTextOf(12),
+                    const SizedBox(width: 4),
+                    Text(
+                      printing!,
+                      style: style.copyWith(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
-                child: const Text('Retry'),
-              ),
-            ],
-          ],
         ),
-      ),
-    );
-  }
+        if (workspaceStateFailed) ...[
+          ExcludeSemantics(child: Text(_between, style: style)),
+          Text(_unsaved, style: style.copyWith(color: colors.error)),
+          TextButton(
+            onPressed: onRetryWorkspaceState,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 24),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              textStyle: buttonTextOf(12),
+            ),
+            child: const Text('Retry'),
+          ),
+        ],
+        ExcludeSemantics(child: Text(_between, style: style)),
+        Text(summary, overflow: TextOverflow.ellipsis, style: style),
+      ],
+    ),
+  );
 }

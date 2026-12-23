@@ -1,0 +1,389 @@
+// The strips at the top of the workspace: the event name, the page tabs and
+// the tools share one bar, and the page's next step stands beside the section
+// tabs. Drawn with the app's own font, because what fits depends on it.
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/application/tournament_controller.dart';
+import 'package:meow_chess/domain/model.dart';
+import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
+import 'package:meow_chess/ui/theme.dart';
+
+import '../support.dart';
+import 'workspace_host.dart';
+
+const longName = 'Greater Boston Fall Scholastic Championship and Open 2026';
+const pages = ['page-players', 'page-results', 'page-reports'];
+const tools = [
+  'rulings',
+  'check-event',
+  'scoreboard',
+  'help',
+  'keyboard-help',
+  'undo',
+  'redo',
+  'close-event',
+];
+
+Finder k(String key) => find.byKey(ValueKey(key));
+
+/// [names] as Swiss sections of [each] players, four rounds each.
+TournamentController swiss(
+  List<String> names, {
+  int each = 6,
+  String event = 'Club Open',
+}) {
+  final c = TournamentController(SqliteEventRepository(':memory:'))
+    ..create(event);
+  c.importPlayers([
+    for (var i = 0; i < names.length * each; i++)
+      Player(
+        id: 'p$i',
+        name: 'Player ${'$i'.padLeft(2, '0')}',
+        rating: 2000 - i * 17,
+        memberId: '${12000000 + i}',
+      ),
+  ]);
+  c.change(
+    'Sections',
+    c.event!.copy(
+      sections: [
+        for (final (n, name) in names.indexed)
+          Section(
+            id: 's$n',
+            name: name,
+            format: Format.swiss,
+            plannedRounds: 4,
+            boardStart: 1 + 20 * n,
+            players: [for (var i = 0; i < each; i++) 'p${n * each + i}'],
+          ),
+      ],
+    ),
+  );
+  return c;
+}
+
+void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final loader = FontLoader('Inter');
+    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+      loader.addFont(rootBundle.load('assets/fonts/Inter-$weight.ttf'));
+    }
+    await loader.load();
+  });
+
+  Rect at(WidgetTester tester, String key) => tester.getRect(k(key));
+
+  Future<void> page(WidgetTester tester, String key) async {
+    await tester.tap(k(key));
+    await tester.pumpAndSettle();
+  }
+
+  bool said(String key, String word) =>
+      find
+          .descendant(of: k(key), matching: find.text(word))
+          .evaluate()
+          .length ==
+      1;
+
+  for (final (size, scale, words, close, oneLine) in [
+    (const Size(1920, 1080), 1.0, true, true, true),
+    (const Size(1366, 768), 1.0, true, true, true),
+    (const Size(1200, 768), 1.0, false, true, true),
+    (const Size(1000, 700), 1.0, false, false, true),
+    (const Size(960, 540), 1.0, false, false, true),
+    (const Size(1366, 768), 1.5, false, false, true),
+    (const Size(1000, 700), 1.5, false, false, false),
+    (const Size(960, 540), 2.0, false, false, false),
+  ]) {
+    testWidgets('the top bar holds everything, whole and apart, at '
+        '${size.width.toInt()} wide and ${scale}x', (tester) async {
+      final c = swiss(['Open'], event: longName);
+      addTearDown(c.dispose);
+      await mountWorkspace(tester, c, size: size, scale: scale);
+      expect(tester.takeException(), isNull);
+      final all = {
+        for (final key in ['event-details', ...pages, ...tools])
+          key: at(tester, key),
+      };
+      final window = Offset.zero & size;
+      for (final MapEntry(:key, :value) in all.entries) {
+        expect(window.expandToInclude(value), window, reason: key);
+        for (final other in all.entries) {
+          if (other.key == key) continue;
+          expect(value.overlaps(other.value), isFalse, reason: '$key $other');
+        }
+      }
+      // The whole name shows, on two lines at most.
+      final name = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.descendant(
+            of: k('event-details'),
+            matching: find.text(longName),
+          ),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(name.didExceedMaxLines, isFalse);
+      expect(said('rulings', 'Rulings'), words);
+      expect(said('check-event', 'Check event'), words);
+      expect(said('scoreboard', 'Scoreboard'), words);
+      expect(said('close-event', 'Close event'), close);
+      expect(
+        (at(tester, 'page-players').center.dy -
+                    at(tester, 'event-details').center.dy)
+                .abs() <
+            1,
+        oneLine,
+      );
+      expect(at(tester, 'close-event').right, size.width - pageGutter);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('the page tabs stay where they are while the event is open', (
+    tester,
+  ) async {
+    final c = swiss(['Open', 'Reserve']);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    List<Rect> tabs() => [for (final key in pages) at(tester, key)];
+    final before = tabs(), strip = at(tester, 'section-tabs');
+    c.change('Rename', c.event!.copy(name: longName));
+    await tester.pumpAndSettle();
+    expect(tabs(), before);
+    expect(at(tester, 'section-tabs'), strip);
+    for (final key in ['help', 'rulings', 'check-event']) {
+      await page(tester, key);
+      expect(tabs(), before, reason: key);
+    }
+    for (final key in pages.reversed) {
+      await page(tester, key);
+      expect(tabs(), before, reason: key);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a name too long even for two lines is whole in its tooltip', (
+    tester,
+  ) async {
+    final name = List.filled(4, 'Championship of the Commonwealth').join(' ');
+    final c = swiss(['Open'], event: name);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1000, 700));
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('$name\nEvent details'), findsOneWidget);
+    expect(
+      at(tester, 'event-details').right,
+      lessThan(at(tester, 'page-players').left),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a page tab says which page is shown, and Close event is named '
+      'once', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final c = swiss(['Open']);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await page(tester, 'page-results');
+    for (final key in pages) {
+      expect(
+        tester.getSemantics(k(key)),
+        isSemantics(isButton: true, isSelected: key == 'page-results'),
+        reason: key,
+      );
+    }
+    expect(
+      tester.getSemantics(k('close-event')),
+      isSemantics(label: 'Close event', tooltip: '', isButton: true),
+    );
+    // A word shorter than what the tool is keeps the whole of it at hand.
+    expect(find.byTooltip('Rulings, penalties and appeals'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    semantics.dispose();
+  });
+
+  testWidgets('Tab goes from the name to the pages, then the tools, then the '
+      'section tabs and the next step', (tester) async {
+    final c = swiss(['Open']);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await page(tester, 'page-results');
+    final order = [
+      'event-details',
+      ...pages,
+      'rulings',
+      'close-event',
+      'section-chip-all',
+      'section-chip-s0',
+      'sections-menu',
+      'pair-next-round',
+    ];
+    await tabTo(tester, k(order.first));
+    final seen = <String>[order.first];
+    for (var i = 0; i < 40 && seen.last != order.last; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      FocusManager.instance.primaryFocus!.context!.visitAncestorElements((e) {
+        if (e.widget.key case ValueKey<String>(
+          :final value,
+        ) when order.contains(value)) {
+          seen.add(value);
+          return false;
+        }
+        return true;
+      });
+    }
+    expect(seen, order);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final (size, ownLine) in [
+    (const Size(1366, 768), false),
+    (const Size(1000, 700), true),
+  ]) {
+    testWidgets('the next step comes, changes and goes at '
+        '${size.width.toInt()} wide without moving a tab', (tester) async {
+      final c = swiss(['Open', 'Reserve', 'Championship Invitational']);
+      addTearDown(c.dispose);
+      await mountWorkspace(tester, c, size: size);
+      await page(tester, 'page-results');
+      await pickTab(tester, 's0');
+      expect(k('page-action-line'), ownLine ? findsOneWidget : findsNothing);
+      Map<String, Rect> places() => {
+        for (final key in [
+          'section-tabs',
+          'section-chip-all',
+          'section-chip-s0',
+          'section-chip-s1',
+          'section-chip-s2',
+          'sections-menu',
+          ownLine ? 'page-action-line' : 'page-action',
+        ])
+          key: at(tester, key),
+        // Its own words change length; where it starts does not.
+        'round-line': at(tester, 'round-line').topLeft & Size.zero,
+      };
+      final before = places();
+      void still(String when) {
+        expect(places(), before, reason: when);
+        expect(tester.takeException(), isNull, reason: when);
+      }
+
+      // Ready to pair: blue, at the page's right edge.
+      expect(tester.widget<FilledButton>(k('pair-next-round')).enabled, isTrue);
+      expect(at(tester, 'pair-next-round').right, size.width - pageGutter);
+      if (!ownLine) {
+        expect(
+          at(
+            tester,
+            'section-tabs',
+          ).expandToInclude(at(tester, 'pair-next-round')),
+          at(tester, 'section-tabs'),
+        );
+      }
+      for (var round = 1; round <= 4; round++) {
+        c.post((await tester.runAsync(() => c.propose()))!);
+        await tester.pumpAndSettle();
+        // Held back: nothing blue, and why.
+        expect(k('pair-next-round'), findsNothing);
+        expect(k('post-blocked'), findsOneWidget);
+        still('round $round paired');
+        for (final s in c.event!.sections) {
+          for (final g in s.rounds.last.games) {
+            c.recordResult(g.id, Outcome.draw);
+          }
+          await tester.pumpAndSettle();
+          still('round $round of ${s.name} in');
+        }
+      }
+      // Every round played: Finish & export is the one next step.
+      final finish = find.widgetWithText(FilledButton, 'Finish & export');
+      expect(finish, findsOneWidget);
+      expect(find.text('All rounds played'), findsOneWidget);
+      expect(tester.getRect(finish).right, size.width - pageGutter);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('quads keep a place for Finish & export from the start', (
+    tester,
+  ) async {
+    final c = fixture(count: 24);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1000, 700));
+    await page(tester, 'page-results');
+    final tabs = at(tester, 'section-tabs'),
+        menu = at(tester, 'sections-menu'),
+        place = at(tester, 'page-action');
+    expect(menu.right, 1000 - pageGutter);
+    for (var round = 1; round <= 3; round++) {
+      c.post((await tester.runAsync(() => c.propose()))!);
+      for (final g in c.event!.games.toList()) {
+        if (!g.outcome.resolved) c.recordResult(g.id, Outcome.draw);
+      }
+    }
+    await tester.pumpAndSettle();
+    final finish = find.widgetWithText(FilledButton, 'Finish & export');
+    expect(finish, findsOneWidget);
+    expect(place.expandToInclude(tester.getRect(finish)), place);
+    expect(at(tester, 'section-tabs'), tabs);
+    expect(at(tester, 'sections-menu'), menu);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Set up, New section and Edit quad pairings are named on '
+      'Players and one named button away on Pairings', (tester) async {
+    final c = fixture(count: 8);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    const names = ['Set up', 'New section', 'Edit quad pairings'];
+    for (final name in names) {
+      expect(find.widgetWithText(OutlinedButton, name), findsOneWidget);
+    }
+    await page(tester, 'page-results');
+    for (final name in names) {
+      expect(find.text(name), findsNothing);
+    }
+    for (final (key, panel) in [
+      ('edit-quad-pairings', find.byKey(const ValueKey('save-quad-pairings'))),
+      ('new-section', find.byKey(const ValueKey('new-section-panel'))),
+      ('set-up-sections', find.byKey(const ValueKey('set-up'))),
+    ]) {
+      await page(tester, 'page-results');
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Sections'));
+      await tester.pump();
+      for (final name in names) {
+        expect(find.widgetWithText(MenuItemButton, name), findsOneWidget);
+      }
+      await tester.tap(k(key));
+      await tester.pumpAndSettle();
+      expect(panel, findsOneWidget, reason: key);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('one page edge, and one line for the words inside it', (
+    tester,
+  ) async {
+    final c = swiss(['Open']);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    double left(String key, String words) => tester
+        .getRect(find.descendant(of: k(key), matching: find.text(words)))
+        .left;
+    expect(left('event-details', 'Club Open'), pageGutter + 12);
+    expect(left('section-chip-all', 'All sections'), pageGutter + 12);
+    expect(at(tester, 'close-event').right, 1366 - pageGutter);
+    expect(at(tester, 'new-section').right, 1366 - pageGutter);
+    await page(tester, 'page-results');
+    expect(at(tester, 'round-line').left, pageGutter);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

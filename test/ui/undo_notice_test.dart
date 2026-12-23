@@ -1,6 +1,7 @@
 // The notice that says what just changed, with Undo: it leaves by itself,
 // never offers an Undo that would do something else or nothing, stays with
-// its own event, and covers neither a board nor the status line.
+// its own event, and covers neither a board nor a control nor what the status
+// bar says of the save.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,6 +99,41 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final brightness in Brightness.values) {
+    testWidgets('its Undo can be read in the ${brightness.name} theme', (
+      tester,
+    ) async {
+      final c = await paired(tester);
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: meowTheme(brightness),
+          home: Scaffold(
+            body: Builder(
+              builder: (inner) {
+                context = inner;
+                return NoticeSlot(controller: c, onUndo: () {});
+              },
+            ),
+          ),
+        ),
+      );
+      showUndoNotice(context, c, 'Changed');
+      await tester.pump();
+      final ink = tester
+          .widget<TextButton>(undo)
+          .style!
+          .foregroundColor!
+          .resolve({})!;
+      final back =
+          (tester.widget<Container>(notice).decoration! as BoxDecoration)
+              .color!;
+      final (a, b) = (ink.computeLuminance(), back.computeLuminance());
+      expect((a + .05) / (b + .05), greaterThan(4.5));
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('closing the event takes it along, and another event opens '
       'without it', (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
@@ -170,27 +206,40 @@ void main() {
       Map<String, Rect> places() => {
         for (final key in [
           'status-bar',
+          'status-saved',
           'status-backup',
           'board-column-header',
           'round-line',
           'event-details',
           'undo',
           'section-chip-all',
+          'sections-menu',
+          'post-blocked',
+          'page-players',
+          'page-results',
+          'page-reports',
         ])
           if (find.byKey(ValueKey(key)).evaluate().isNotEmpty)
             key: tester.getRect(find.byKey(ValueKey(key))),
-        for (final page in ['Players', 'Pairings', 'Export'])
-          page: tester.getRect(find.widgetWithText(TextButton, page).first),
       };
       final before = places();
       await tester.sendKeyEvent(LogicalKeyboardKey.digit0);
       await tester.pump();
       await tester.pump();
-      expect(places(), before);
+      // What the next step waits for is said anew, right-aligned.
+      expect(
+        {...places()}..remove('post-blocked'),
+        {...before}..remove('post-blocked'),
+      );
       final at = tester.getRect(notice);
       expect(at.width, greaterThan(200));
       expect((Offset.zero & size).contains(at.bottomRight), isTrue);
+      // It lies in the status bar, over the file's path at most.
+      final bar = before['status-bar']!;
+      expect(bar.contains(at.topLeft), isTrue);
+      expect(bar.expandToInclude(at), bar);
       for (final MapEntry(:key, :value) in before.entries) {
+        if (key == 'status-bar') continue;
         // In a window this low the page scrolls to the board being entered,
         // and its heading passes under the notice like any scrolled text.
         if (key == 'round-line' && size.height < 600) continue;

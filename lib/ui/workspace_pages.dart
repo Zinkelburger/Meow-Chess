@@ -6,164 +6,63 @@ import '../domain/eligibility.dart';
 import '../domain/model.dart';
 import '../domain/pairing.dart';
 import 'membership_style.dart' show attentionColor;
-import 'theme.dart' show controlHeight;
+import 'pane_controls.dart' show textWidth;
+import 'theme.dart' show buttonTextOf, controlHeight;
 
 enum TaskView { players, results, reports }
 
-/// The page buttons (Players, Pairings, Export) with the page's main
-/// action at the right. Narrow windows put the action under the pages.
-class WorkspacePageRow extends StatelessWidget {
-  const WorkspacePageRow({
-    required this.view,
-    required this.onGo,
-    required this.action,
-    this.reserveAction = true,
-    this.notice = const SizedBox.shrink(),
-    super.key,
-  });
+/// The page tabs in the top bar: Players, Pairings and Export.
+class PageTabs extends StatelessWidget {
+  const PageTabs({required this.view, required this.onGo, super.key});
   final TaskView view;
   final ValueChanged<TaskView> onGo;
 
-  /// Shown on Pairings only: [PairingControl].
-  final Widget action;
+  static const _names = {
+    TaskView.players: 'Players',
+    TaskView.results: 'Pairings',
+    TaskView.reports: 'Export',
+  };
+  static const _gap = 4.0;
 
-  /// Whether some section of the event has something to show in [action]:
-  /// its line is then kept on Pairings whichever section is chosen, so
-  /// changing section never shifts the page. With nothing to show anywhere
-  /// a narrow window keeps no empty line for it.
-  final bool reserveAction;
-
-  /// Says what just changed, between the pages and the action: the room
-  /// there is kept free for it, so it covers no board and moves nothing.
-  final Widget notice;
-
-  /// The most room [notice] is promised beside a wide action.
-  static const _noticeRoom = 300.0;
+  /// The room the tabs take.
+  static double widthOf(BuildContext context) =>
+      _names.values.fold(0.0, (w, name) {
+        return w + textWidth(context, name, buttonTextOf(14)).ceil() + 24;
+      }) +
+      _gap * (_names.length - 1);
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    child: LayoutBuilder(
-      builder: (context, layout) {
-        final colors = Theme.of(context).colorScheme;
-        final pages = Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          children: [
-            for (final (task, label) in [
-              (TaskView.players, 'Players'),
-              (TaskView.results, 'Pairings'),
-              (TaskView.reports, 'Export'),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: TextButton(
-                  onPressed: () => onGo(task),
-                  style: TextButton.styleFrom(
-                    backgroundColor: view == task ? colors.onSurface : null,
-                    foregroundColor: view == task
-                        ? colors.surface
-                        : colors.onSurface,
-                    minimumSize: const Size(0, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  child: Text(label),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: _gap,
+      children: [
+        for (final MapEntry(key: task, value: name) in _names.entries)
+          // One node: the page's name and whether it is the one shown.
+          MergeSemantics(
+            child: Semantics(
+              selected: view == task,
+              child: TextButton(
+                key: ValueKey('page-${task.name}'),
+                onPressed: () => onGo(task),
+                style: TextButton.styleFrom(
+                  backgroundColor: view == task ? colors.onSurface : null,
+                  foregroundColor: view == task
+                      ? colors.surface
+                      : colors.onSurface,
+                  minimumSize: const Size(0, 32),
+                  // What [widthOf] measures.
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  textStyle: buttonTextOf(14),
                 ),
+                child: Text(name),
               ),
-          ],
-        );
-        final shown = view != TaskView.results
-            ? const SizedBox.shrink()
-            : action;
-        // One control tall whether or not Create pairings is offered for
-        // the section chosen, so changing section never shifts the page.
-        final reserved = BoxConstraints(
-          minHeight: MediaQuery.textScalerOf(context).scale(controlHeight),
-        );
-        final scale = MediaQuery.textScalerOf(context).scale(1);
-        if (layout.maxWidth / scale < 1050) {
-          // The three page buttons leave the rest of their line free. In a
-          // window too narrow even for that, the notice lies over them
-          // rather than over the boards.
-          final beside = layout.maxWidth / scale >= 560;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (beside)
-                Row(
-                  children: [
-                    pages,
-                    const SizedBox(width: 12),
-                    // No taller than the page buttons, so the line keeps its
-                    // height as a notice comes.
-                    Expanded(
-                      child: SizedBox(
-                        height: 32 * scale,
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: notice,
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Stack(
-                  children: [
-                    SizedBox(width: layout.maxWidth, child: pages),
-                    Positioned.fill(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: notice,
-                      ),
-                    ),
-                  ],
-                ),
-              if (view == TaskView.results && reserveAction)
-                ConstrainedBox(
-                  key: const ValueKey('page-action-line'),
-                  constraints: reserved,
-                  child: Align(alignment: Alignment.centerRight, child: shown),
-                ),
-            ],
-          );
-        }
-        return ConstrainedBox(
-          constraints: reserved,
-          child: Row(
-            children: [
-              pages,
-              const SizedBox(width: 24),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, rest) => Row(
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: notice,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: math.max(
-                            0,
-                            rest.maxWidth - 12 - _noticeRoom * scale,
-                          ),
-                        ),
-                        child: shown,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        );
-      },
-    ),
-  );
+      ],
+    );
+  }
 }
 
 /// What Create pairings would do: its [label], [why] it is held back,
@@ -233,35 +132,13 @@ enum PairingOffer {
       .toList();
   if (needingPairings.isEmpty) return (offer: PairingOffer.none, state: null);
   final state = postState(event.copy(sections: needingPairings), null);
-  // With every section chosen, why nothing can be paired is said only while
-  // no section has players; after that each section's page says it.
-  final explained =
-      state.why != null &&
-      (state.label != null ||
-          state.setUp ||
-          event.sections.isEmpty ||
-          event.sections.every((s) => s.players.isEmpty));
-  if (state.complete || (state.label == null && !explained)) {
+  // With every section chosen too, why nothing can be paired is said: its
+  // place is kept, and an empty one says nothing about what comes next.
+  if (state.complete || (state.label == null && state.why == null)) {
     return (offer: PairingOffer.none, state: null);
   }
-  return (
-    offer: PairingOffer.pairings,
-    state: (
-      label: state.label,
-      why: explained ? state.why : null,
-      complete: false,
-      setUp: state.setUp,
-      caution: state.caution,
-    ),
-  );
+  return (offer: PairingOffer.pairings, state: state);
 }
-
-/// Whether All sections or any one section has something to show in
-/// [PairingControl]: the Pairings page keeps a line for it then.
-bool offersPairingControl(Event event, Event pairingEvent) => [
-  null,
-  ...event.sections,
-].any((s) => pairingOffer(event, pairingEvent, s).offer != PairingOffer.none);
 
 /// The Create pairings button, labelled with what it will pair: the chosen
 /// section's next round, or every ready section's with All sections chosen.
@@ -305,35 +182,51 @@ class PairingControl extends StatelessWidget {
       case PairingOffer.none:
         return const SizedBox.shrink();
       case PairingOffer.sideGame:
-        return Align(
-          alignment: Alignment.centerRight,
-          child: FilledButton.icon(
-            key: const ValueKey('pair-side-game'),
-            onPressed: () => onPairSideGame(section!.id),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Pair a side game'),
-          ),
+        return FilledButton.icon(
+          key: const ValueKey('pair-side-game'),
+          onPressed: () => onPairSideGame(section!.id),
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('Pair a side game'),
         );
       case PairingOffer.eventComplete:
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.check_circle_outline, size: 18, color: colors.onSurface),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                key: const ValueKey('event-complete'),
-                'All rounds played',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 16),
-            OutlinedButton(
-              onPressed: onFinish,
-              child: const Text('Finish & export'),
-            ),
-          ],
+        return LayoutBuilder(
+          key: const ValueKey('event-complete'),
+          builder: (context, box) {
+            const words = 'All rounds played';
+            const style = TextStyle(fontWeight: FontWeight.w600);
+            // Where the words would be cut, the button says enough.
+            final said =
+                box.maxWidth >=
+                26 +
+                    textWidth(context, words, style) +
+                    16 +
+                    finishWidth(context);
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (said) ...[
+                  Icon(
+                    Icons.check_circle_outline,
+                    size: 18,
+                    color: colors.onSurface,
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(words, style: style),
+                  const SizedBox(width: 16),
+                ],
+                Flexible(
+                  child: FilledButton(
+                    onPressed: onFinish,
+                    child: const Text(
+                      'Finish & export',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         );
       case PairingOffer.sectionComplete:
         return Text(
@@ -345,101 +238,153 @@ class PairingControl extends StatelessWidget {
           textAlign: TextAlign.right,
         );
       case PairingOffer.pairings:
-        final label = state!.label;
-        // The caution leads: it is the one to read before pressing.
-        final caution = state.caution;
-        final note = [?caution, ?state.why].join(' ');
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (note.isNotEmpty)
-              Flexible(
-                child: Padding(
-                  padding: EdgeInsets.only(right: label == null ? 0 : 12),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (caution != null) ...[
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          key: const ValueKey('post-caution'),
-                          size: 18,
-                          color: attentionColor(colors),
-                          semanticLabel: 'Caution',
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Flexible(
-                        // Two lines may not hold it all; hovering does.
-                        child: Tooltip(
-                          message: caution == null ? '' : note,
-                          child: Text(
-                            note,
-                            key: const ValueKey('post-blocked'),
-                            style: caution == null
-                                ? muted
-                                : TextStyle(color: colors.onSurface),
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 2,
-                            // Beside its mark, the words start at it.
-                            textAlign: caution == null
-                                ? TextAlign.right
-                                : TextAlign.left,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            // Setting the rounds is the next step while nothing can be
-            // paired without it; beside Create pairings it is the quieter
-            // of the two.
-            if (state.setUp)
-              Padding(
-                padding: EdgeInsets.only(
-                  left: note.isEmpty || label != null ? 0 : 12,
-                  right: label == null ? 0 : 8,
-                ),
-                child: label == null
-                    ? FilledButton(
-                        key: const ValueKey('pair-set-up'),
-                        onPressed: onSetUp,
-                        child: const Text('Set up sections'),
-                      )
-                    : OutlinedButton(
-                        key: const ValueKey('pair-set-up'),
-                        onPressed: onSetUp,
-                        child: const Text('Set up sections'),
-                      ),
-              ),
-            if (label != null)
-              Flexible(
-                // Never squeezed out by the note beside it.
-                flex: 2,
-                // While pairing, the label stays and an hourglass takes the
-                // arrow's place: the button keeps its size, so nothing in
-                // the row moves.
-                child: FilledButton.icon(
-                  key: const ValueKey('pair-next-round'),
-                  onPressed: pairing ? null : onPair,
-                  icon: pairing
-                      ? const Icon(
-                          Icons.hourglass_top,
-                          key: ValueKey('pairing-progress'),
-                          size: 18,
-                          semanticLabel: 'Creating pairings',
-                        )
-                      : const Icon(Icons.arrow_forward, size: 18),
-                  iconAlignment: IconAlignment.end,
-                  label: section == null
-                      ? Text(label, overflow: TextOverflow.ellipsis)
-                      : _sectionLabel(label, section),
-                ),
-              ),
-          ],
+        return LayoutBuilder(
+          builder: (context, box) =>
+              _pairings(context, state!, box.maxWidth, muted),
         );
     }
+  }
+
+  /// Below this much room, at the normal text size, a note beside the button
+  /// is set small on up to three lines rather than cut.
+  static const _tight = 640.0;
+
+  /// How tall the control can get in [width]: a line of its own keeps as
+  /// much, so nothing under it moves.
+  static double heightIn(BuildContext context, double width) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return math.max(
+      controlHeight,
+      (width < _tight * scale ? 3 * 12 : 2 * 13) * _noteLeading * scale,
+    );
+  }
+
+  static const _noteLeading = 1.25;
+
+  /// The least a note is left beside a button that could use all the room.
+  static const _noteRoom = 150.0;
+
+  /// The room Finish & export takes by itself.
+  static double finishWidth(BuildContext context) =>
+      _buttonWidth(context, 'Finish & export');
+
+  /// The room a plain button named [label] takes.
+  static double _buttonWidth(BuildContext context, String label) =>
+      textWidth(context, label, buttonTextOf(14)).ceil() + 26;
+
+  /// Create pairings with what is to be said beside it, in [room]. The
+  /// button is as wide as its words need, and a long section name in it gives
+  /// way before the note does.
+  Widget _pairings(
+    BuildContext context,
+    PostState state,
+    double room,
+    TextStyle muted,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final label = state.label;
+    // The caution leads: it is the one to read before pressing.
+    final caution = state.caution;
+    final note = [?caution, ?state.why].join(' ');
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final small = label != null && room < _tight * scale;
+    final beside =
+        (state.setUp ? _buttonWidth(context, 'Set up sections') + 8 : 0.0) +
+        (note.isEmpty ? 0.0 : 12 + math.min(_noteRoom * scale, room / 3));
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (note.isNotEmpty)
+          Flexible(
+            child: Padding(
+              padding: EdgeInsets.only(right: label == null ? 0 : 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (caution != null) ...[
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      key: const ValueKey('post-caution'),
+                      size: 18,
+                      color: attentionColor(colors),
+                      semanticLabel: 'Caution',
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    // Its lines may not hold it all; hovering does.
+                    child: Tooltip(
+                      message: note,
+                      excludeFromSemantics: true,
+                      child: Text(
+                        note,
+                        key: const ValueKey('post-blocked'),
+                        style:
+                            (caution == null
+                                    ? muted
+                                    : TextStyle(color: colors.onSurface))
+                                .copyWith(
+                                  fontSize: small ? 12 : 13,
+                                  height: _noteLeading,
+                                ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: small ? 3 : 2,
+                        // Beside its mark, the words start at it.
+                        textAlign: caution == null
+                            ? TextAlign.right
+                            : TextAlign.left,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        // Setting the rounds is the next step while nothing can be paired
+        // without it; beside Create pairings it is the quieter of the two.
+        if (state.setUp)
+          Padding(
+            padding: EdgeInsets.only(
+              left: note.isEmpty || label != null ? 0 : 12,
+              right: label == null ? 0 : 8,
+            ),
+            child: label == null
+                ? FilledButton(
+                    key: const ValueKey('pair-set-up'),
+                    onPressed: onSetUp,
+                    child: const Text('Set up sections'),
+                  )
+                : OutlinedButton(
+                    key: const ValueKey('pair-set-up'),
+                    onPressed: onSetUp,
+                    child: const Text('Set up sections'),
+                  ),
+          ),
+        if (label != null)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: math.max(0, room - beside)),
+            // While pairing, the label stays and an hourglass takes the
+            // arrow's place: the button keeps its size, so nothing in the
+            // row moves.
+            child: FilledButton.icon(
+              key: const ValueKey('pair-next-round'),
+              onPressed: pairing ? null : onPair,
+              icon: pairing
+                  ? const Icon(
+                      Icons.hourglass_top,
+                      key: ValueKey('pairing-progress'),
+                      size: 18,
+                      semanticLabel: 'Creating pairings',
+                    )
+                  : const Icon(Icons.arrow_forward, size: 18),
+              iconAlignment: IconAlignment.end,
+              label: section == null
+                  ? Text(label, overflow: TextOverflow.ellipsis)
+                  : _sectionLabel(label, section!),
+            ),
+          ),
+      ],
+    );
   }
 
   /// "Create pairings · Open · Round 2" with a long section name cut short
@@ -448,22 +393,10 @@ class PairingControl extends StatelessWidget {
     builder: (context, box) {
       const start = 'Create pairings · ';
       final end = ' · Round ${section.rounds.length + 1}';
-      final style = DefaultTextStyle.of(context).style;
-      double width(String text) {
-        final painter = TextPainter(
-          text: TextSpan(text: text, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          maxLines: 1,
-        )..layout();
-        final width = painter.width;
-        painter.dispose();
-        return width;
-      }
 
       // Too narrow even for the words around the name: one line, cut at
       // the end like any other label.
-      if (box.maxWidth < width('$start…$end')) {
+      if (box.maxWidth < textWidth(context, '$start…$end', const TextStyle())) {
         return Text(label, softWrap: false, overflow: TextOverflow.ellipsis);
       }
       return Semantics(
