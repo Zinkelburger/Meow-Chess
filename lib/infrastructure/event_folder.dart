@@ -118,6 +118,10 @@ class SwissSysFolderFiles {
   int? _revision;
   final _written = <String, Uint8List>{};
 
+  /// The section each file name (in small letters, without its ending) stood
+  /// for at the last update: what tells a deleted section from a renamed one.
+  var _sections = <String, String>{};
+
   static const _key = 'swisssys-files';
 
   /// The SwissSys files this event wrote in [folder], by name.
@@ -172,7 +176,13 @@ class SwissSysFolderFiles {
         _written[name] = bytes;
         mine.add(name);
       }
-      _removeTakenBack(folder, files.keys, mine);
+      _removeTakenBack(folder, files.keys, mine, {
+        for (final s in e.sections) s.id,
+      });
+      _sections = {
+        for (final s in e.sections)
+          p.withoutExtension(swissSysFileName(s)).toLowerCase(): s.id,
+      };
       if (mine.length != before.length || !mine.containsAll(before)) {
         _own(repository, folder, mine);
       }
@@ -189,11 +199,13 @@ class SwissSysFolderFiles {
 
   /// Removes this event's files for rounds after the current one, and the
   /// completed file of a round reopened, so a screen never shows pairings
-  /// or results that were taken back. [mine] loses the names removed.
+  /// or results that were taken back, and every file of a section that is no
+  /// longer among [sections], the event's own. [mine] loses the names removed.
   void _removeTakenBack(
     String folder,
     Iterable<String> current,
     Set<String> mine,
+    Set<String> sections,
   ) {
     final pattern = RegExp(r'^(.*)\.S(\d+)([AC])$', caseSensitive: false);
     final latest = <String, (int, String)>{
@@ -204,8 +216,14 @@ class SwissSysFolderFiles {
     for (final name in mine.toList()) {
       final m = pattern.firstMatch(name);
       if (m == null) continue;
-      final (round, letter) = latest[m[1]!.toLowerCase()] ?? (-1, '');
-      if (round < 0) continue;
+      final stem = m[1]!.toLowerCase();
+      final (round, letter) = latest[stem] ?? (-1, '');
+      if (round < 0) {
+        // Only a section seen here and then deleted takes its files along. A
+        // renamed one keeps those of its earlier rounds.
+        final section = _sections[stem];
+        if (section == null || sections.contains(section)) continue;
+      }
       final n = int.parse(m[2]!);
       final reopened =
           n == round && letter == 'A' && m[3]!.toUpperCase() == 'C';
