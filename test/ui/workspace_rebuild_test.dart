@@ -137,6 +137,8 @@ void main() {
       };
       try {
         await act();
+        // The app moves the cursor before it draws again.
+        await tester.idle();
         await tester.pumpAndSettle();
       } finally {
         debugOnRebuildDirtyWidget = null;
@@ -145,13 +147,11 @@ void main() {
 
     await count(() => tester.sendKeyEvent(LogicalKeyboardKey.digit1));
     expect(c.event!.games.first.outcome, Outcome.whiteWin);
-    debugPrint('result: $pages pages, $boards boards');
     expect(pages, lessThanOrEqualTo(1));
     expect(boards, lessThanOrEqualTo(2), reason: 'the board and the next');
     final untouched = c.event!.games.skip(1).toList();
     await count(() async => c.undo());
     expect(c.event!.games.first.outcome, Outcome.unreported);
-    debugPrint('undo: $pages pages, $boards boards');
     expect(boards, lessThanOrEqualTo(2));
     expect(c.event!.games.skip(1), orderedEquals(untouched));
   });
