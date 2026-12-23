@@ -98,7 +98,7 @@ void main() {
     final found = line(checkEvent(e), title).findings.single;
     expect(found.level, CheckLevel.look);
     expect(found.players, ['p1', 'p2']);
-    expect(found.message, contains('Player 1, Player 2.'));
+    expect(found.message, contains('Player 1; Player 2.'));
     // Nobody reports an unrated section.
     final unrated = event(
       const [],

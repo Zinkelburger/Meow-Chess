@@ -56,7 +56,13 @@ void main() {
       await tester.pump();
       await press(tester, k('new-section'));
       expect(k('new-section-panel'), findsOneWidget);
-      expect(find.text('Novice'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: k('new-section-name'),
+          matching: find.text('Novice'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('ticked players leave a paired round that has not started', (

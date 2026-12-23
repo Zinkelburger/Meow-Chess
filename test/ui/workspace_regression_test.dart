@@ -511,10 +511,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('new-section')));
       await tester.pumpAndSettle();
       expect(find.byType(NewSectionPanel), findsOneWidget);
-      // A second click, with it showing, closes it.
+      // A second click leaves it: an import may have opened it already.
       await tester.tap(find.byKey(const ValueKey('new-section')));
       await tester.pumpAndSettle();
-      expect(find.byType(NewSectionPanel), findsNothing);
+      expect(find.byType(NewSectionPanel), findsOneWidget);
     });
 
     testWidgets('the list position is saved when scrolling settles', (
