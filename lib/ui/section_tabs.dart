@@ -294,6 +294,8 @@ class SectionTabs extends StatelessWidget {
               child: Scrollbar(
                 controller: scroll,
                 thumbVisibility: true,
+                // Along the bottom it covers the line under the chosen tab.
+                scrollbarOrientation: ScrollbarOrientation.top,
                 // The tabs scroll as Tab reaches them; in a group of their
                 // own the buttons beside them still come after the last.
                 child: FocusTraversalGroup(

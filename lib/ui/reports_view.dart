@@ -26,7 +26,7 @@ import 'event_panel.dart';
 import 'fide_list_panel.dart';
 import 'player_panel.dart';
 import 'side_panel.dart';
-import 'theme.dart' show buttonTextOf, controlHeight;
+import 'theme.dart' show buttonTextOf, controlHeight, pageGutter;
 import '../infrastructure/member_directory.dart';
 import 'select.dart';
 import 'workspace_status.dart' show showUndoNotice;
@@ -387,7 +387,7 @@ class _ReportsViewState extends State<ReportsView> {
     ];
     final page = SingleChildScrollView(
       controller: scroll,
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
+      padding: const EdgeInsets.fromLTRB(pageGutter, 16, pageGutter, 40),
       child: Align(
         alignment: Alignment.topLeft,
         child: ConstrainedBox(
@@ -1258,7 +1258,7 @@ class _Overview extends StatelessWidget {
 
     return Padding(
       key: const ValueKey('export-overview'),
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+      padding: const EdgeInsets.fromLTRB(pageGutter, 16, pageGutter, 8),
       child: Align(
         alignment: Alignment.topLeft,
         heightFactor: 1,

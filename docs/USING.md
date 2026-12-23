@@ -73,7 +73,7 @@ On **Pairings**, click a score box on a board, or a round cell in the
 crosstable beside the boards, then type **1**/**W** for a win, **0**/**L** for a
 loss, or **D** for a draw. Results display as **1**, **0** and **½**. Typing
 saves and advances; mouse clicks only focus cells. A key that replaces a result
-already recorded still applies at once, and a notice beside the page buttons, for
+already recorded still applies at once, and a notice at the right of the status bar, for
 ten seconds or until the next change, names the board and the change
 ("Board 7 was 1–0, now ½–½") with **Undo**.
 Historical corrections retain their review step. The full contract is in
@@ -193,7 +193,8 @@ choose the real entry under **Pairing requests → Duplicate of** on the extra
 entry's card. It is withdrawn and, having played nothing, left out of the rating
 report.
 
-Choose **Edit quad pairings** beside **New section** to change opponents or flip
+Choose **Edit quad pairings** beside **New section** (on Pairings, under
+**Sections** when room is short) to change opponents or flip
 colors within a quad. Select players in each round, then **Save pairings**.
 Everyone must meet once across the three rounds; changing opponents may require
 adjusting another unplayed round. Rounds with results, start markers or pairing
@@ -379,7 +380,8 @@ event's; the rating report sends each section's own.
 
 ## Setting up the tournament
 
-**Set up**, beside **New section**, is the whole tournament in one panel, and
+**Set up**, beside **New section** (on Pairings, under **Sections** when room
+is short), is the whole tournament in one panel, and
 opens by itself after an import. At the top are the three things every
 section shares: **Time control**, **Rounds** and **Play up within**. Typing a
 number in **Rounds** fills every section at once; it reads **Varies** when

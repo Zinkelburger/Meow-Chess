@@ -466,7 +466,7 @@ class _RosterPage extends StatelessWidget {
           ),
           child: SingleChildScrollView(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(pageGutter, 12, pageGutter, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -531,7 +531,12 @@ class _RosterPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(
+                      pageGutter,
+                      4,
+                      pageGutter,
+                      8,
+                    ),
                     child: Wrap(
                       spacing: 16,
                       runSpacing: 8,
@@ -944,7 +949,12 @@ class _RosterTable extends StatelessWidget {
           : Align(
               alignment: Alignment.topLeft,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: const EdgeInsets.fromLTRB(
+                  pageGutter,
+                  8,
+                  pageGutter,
+                  16,
+                ),
                 child: Text(
                   'No players yet.',
                   key: const ValueKey('no-players'),
@@ -956,7 +966,7 @@ class _RosterTable extends StatelessWidget {
     return Padding(
       padding: standingsOnly
           ? const EdgeInsets.fromLTRB(12, 4, 12, 12)
-          : const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          : const EdgeInsets.fromLTRB(pageGutter, 0, pageGutter, 8),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;

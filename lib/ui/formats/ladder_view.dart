@@ -126,7 +126,7 @@ class _LadderViewState extends State<LadderView> {
     );
 
     final recordRow = Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      padding: const EdgeInsets.fromLTRB(pageGutter, 0, pageGutter, 8),
       child: Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -220,12 +220,12 @@ class _LadderViewState extends State<LadderView> {
 
     final notice = error != null
         ? Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            padding: const EdgeInsets.fromLTRB(pageGutter, 0, pageGutter, 8),
             child: Text(error!, style: TextStyle(color: colors.error)),
           )
         : doneMessage != null
         ? Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            padding: const EdgeInsets.fromLTRB(pageGutter, 0, pageGutter, 8),
             child: Semantics(
               liveRegion: true,
               child: Row(
