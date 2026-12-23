@@ -418,6 +418,7 @@ mixin _SectionCommands on _CommandContext {
           e.sections,
           [for (final s in e.sections) s.id == target.id ? grown : s],
           {target.id},
+          out: e.withdrawnIds,
         ),
       ),
     );
@@ -504,6 +505,7 @@ mixin _SectionCommands on _CommandContext {
           for (final p in e.players)
             p.id == playerId ? p.copy(withdrawn: false) : p,
         ],
+        sections: boardsForReinstated(e, {playerId}),
       ),
     );
   }
@@ -827,7 +829,12 @@ mixin _SectionCommands on _CommandContext {
         quadPairings: const [],
       );
     }).toList();
-    final allocated = keepBoardRanges(e.sections, sections, changed);
+    final allocated = keepBoardRanges(
+      e.sections,
+      sections,
+      changed,
+      out: e.withdrawnIds,
+    );
     return (
       action: moving.length == 1
           ? 'Move ${e.player(moving.single).name} to ${target.name}'

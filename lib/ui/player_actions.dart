@@ -135,13 +135,18 @@ String statusLabel(Event e, StatusAction action, List<String> ids) {
             if (_playsFrom(e, ids.single) case final round?)
               'They play from round $round.',
           ?pairingsResetNote(e, c.event!),
+          ?boardsNote(e, c.event!),
         ].join(' '),
       );
     case StatusAction.unpairReinstate:
       c.unpairAndReinstate(ids.single);
       return (
         title: 'Player reinstated',
-        message: ['Reinstated $who.', ?unpairedNote(e, c.event!)].join(' '),
+        message: [
+          'Reinstated $who.',
+          ?unpairedNote(e, c.event!),
+          ?boardsNote(e, c.event!),
+        ].join(' '),
       );
   }
 }
@@ -190,6 +195,7 @@ String? rosterNote(Event e, Set<String> sectionIds, {Event? before}) {
     if (sizes.isNotEmpty) 'A quad needs four.',
     if (before != null) ?pairingsResetNote(before, e),
     if (before != null) ?unpairedNote(before, e),
+    if (before != null) ?boardsNote(before, e),
   ];
   return notes.isEmpty ? null : notes.join(' ');
 }
@@ -209,6 +215,21 @@ String? pairingsResetNote(Event before, Event after) {
       ? names.single
       : '${names.take(names.length - 1).join(', ')} and ${names.last}';
   return 'The hand-edited pairings for $listed were reset.';
+}
+
+/// Says where a section that players have already looked for is playing, once
+/// a change has moved it to other boards. One that has finished needs none.
+String? boardsNote(Event before, Event after) {
+  final moved = [
+    for (final was in before.sections)
+      for (final now in after.sections)
+        if (now.id == was.id &&
+            was.rounds.isNotEmpty &&
+            !now.finished &&
+            now.boardStart != was.boardStart)
+          '${now.name} is now on ${boardRange(now, out: after.withdrawnIds)}.',
+  ];
+  return moved.isEmpty ? null : moved.join(' ');
 }
 
 /// Names the rounds a change took back: paired [before] it and not [after],

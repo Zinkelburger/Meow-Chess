@@ -36,11 +36,14 @@ void main() {
           .map((g) => g.board)
           .toSet();
       expect(live, {5, 6});
+      // A fifth player has a bye, so two boards are still enough.
       c.movePlayers([q1.players.last], q2.id);
+      expect(c.event!.sections.map((s) => s.boardStart), [1, 3, 5]);
+      c.movePlayers([q1.players[2]], q2.id);
       final [a, b, playing] = c.event!.sections;
       expect(a.boardStart, 1);
       expect(playing.boardStart, 5);
-      // Five players need boards 3 to 5, which Quad 3 is using.
+      // Six players need boards 3 to 5, and Quad 3 is using 5.
       expect(b.boardStart, 7);
       for (final id in [q1.id, q2.id]) {
         c.post(await c.propose(sectionId: id));

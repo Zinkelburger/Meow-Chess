@@ -32,7 +32,7 @@ import 'player_format.dart';
 import 'rating_refresh.dart';
 import 'rating_review_panel.dart';
 import 'select.dart';
-import 'workspace_status.dart' show showUndoNotice;
+import 'workspace_status.dart' show showNotice, showUndoNotice;
 import '../domain/pairing.dart';
 import '../domain/round_facts.dart';
 import 'players_view_model.dart' show playerGames;
@@ -722,6 +722,10 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
         },
       );
       final now = c.event!;
+      // Said where the note under the button may be out of sight.
+      if (boardsNote(before, now) case final moved?) {
+        showNotice(context, c, moved);
+      }
       final note = [
         ?eligibilityProblem(
           now,

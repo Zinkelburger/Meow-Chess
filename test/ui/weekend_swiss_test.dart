@@ -499,4 +499,45 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('a late entry that moves a paired section says where it is '
+      'now', (tester) async {
+    final c = swiss(count: 9);
+    addTearDown(c.dispose);
+    final all = open(c);
+    c.change(
+      'Two sections',
+      c.event!.copy(
+        sections: [
+          all.copy(players: all.players.take(5).toList()),
+          Section(
+            id: 'reserve',
+            name: 'Reserve',
+            players: all.players.skip(5).toList(),
+            plannedRounds: 3,
+            boardStart: 3,
+          ),
+        ],
+      ),
+    );
+    await tester.runAsync(() => post(c));
+    await mountWorkspace(tester, c);
+    await page(tester, 'Players');
+    await pickTab(tester, all.id);
+    await tester.tap(find.text('Add player').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(key('panel-name'), 'Late, Larry');
+    final add = find.widgetWithText(FilledButton, 'Add');
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    // In the window's notice: the form's own line can be below the fold.
+    expect(
+      find.descendant(
+        of: key('undo-notice'),
+        matching: find.text('Open is now on boards 5 to 7.'),
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 }

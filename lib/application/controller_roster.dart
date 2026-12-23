@@ -97,6 +97,9 @@ mixin _RosterCommands on _CommandContext {
         players: exists
             ? e.players.map((p) => p.id == player.id ? player : p).toList()
             : [...e.players, player],
+        sections: (previous?.withdrawn ?? false) && !player.withdrawn
+            ? boardsForReinstated(e, {player.id})
+            : null,
       ),
     );
     // Rule 28H: a revised rating can make the player ineligible for the
@@ -368,6 +371,7 @@ mixin _RosterCommands on _CommandContext {
           for (final p in e.players)
             chosen.contains(p.id) ? p.copy(withdrawn: withdrawn) : p,
         ],
+        sections: withdrawn ? null : boardsForReinstated(e, chosen),
       ),
     );
   }

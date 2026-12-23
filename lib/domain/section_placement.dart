@@ -203,7 +203,12 @@ Event applySectionPlan(
       else
         s,
   ];
-  final sections = keepBoardRanges(event.sections, grown, joining.keys.toSet());
+  final sections = keepBoardRanges(
+    event.sections,
+    grown,
+    joining.keys.toSet(),
+    out: event.withdrawnIds,
+  );
   for (final MapEntry(key: name, value: ids) in plan.creates.entries) {
     sections.add(
       Section(

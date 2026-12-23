@@ -1179,6 +1179,10 @@ class Event {
   );
   Section? sectionOf(String id) =>
       sections.where((s) => s.players.contains(id)).firstOrNull;
+  Set<String> get withdrawnIds => {
+    for (final p in players)
+      if (p.withdrawn) p.id,
+  };
   Iterable<Game> get games =>
       sections.expand((s) => s.rounds).expand((r) => r.games);
   Event copy({
@@ -1422,24 +1426,36 @@ Player reentryRoot(Event event, Player player) {
 bool sameReentryChain(Event event, Player a, Player b) =>
     a.id != b.id && reentryRoot(event, a).id == reentryRoot(event, b).id;
 
+/// How many boards [s] needs: one for each game its players can make, so an
+/// odd player, who has a bye, takes none. Players in [out] have withdrawn
+/// and need none either. A single player holds the section's one place.
+int boardsNeeded(Section s, {Set<String> out = const {}}) {
+  final playing = s.players.where((id) => !out.contains(id)).length;
+  return playing < 2 ? playing : playing ~/ 2;
+}
+
 /// The first board after every board [sections] use.
 int nextBoard(Iterable<Section> sections) => sections.fold(1, (max, s) {
-  final end = s.boardStart + (s.players.length + 1) ~/ 2;
+  final end = s.boardStart + boardsNeeded(s);
   return end > max ? end : max;
 });
 
 /// Board ranges stay where the TD put them. A section in [changed] whose
 /// roster grew into another's range pushes the sections after it down, so
-/// the boards still start where they did; once one of those has been paired,
-/// it moves after every range and every live board instead. [before] is
-/// every section as it was before the change.
+/// the boards still start where they did. While a round is being played, a
+/// section that has been paired is not pushed: the grown one moves after
+/// every range and every live board instead. A section grows
+/// by the games it needs ([boardsNeeded], without the withdrawn players in
+/// [out]), so an entry that adds no game moves nothing. [before] is every
+/// section as it was before the change.
 List<Section> keepBoardRanges(
   Iterable<Section> before,
   List<Section> sections,
-  Set<String> changed,
-) {
+  Set<String> changed, {
+  Set<String> out = const {},
+}) {
   (int, int) range(Section s) =>
-      (s.boardStart, s.boardStart + (s.players.length + 1) ~/ 2);
+      (s.boardStart, s.boardStart + boardsNeeded(s, out: out));
   bool overlaps((int, int) a, (int, int) b) =>
       a.$1 < a.$2 && b.$1 < b.$2 && a.$1 < b.$2 && b.$1 < a.$2;
   final was = {for (final s in before) s.id: range(s)};
@@ -1459,7 +1475,7 @@ List<Section> keepBoardRanges(
               !overlaps(was[s.id]!, was[o.id]!)),
     );
     if (!collides) continue;
-    if (_pushedDown(before, allocated, s) case final roomy?) {
+    if (_pushedDown(before, allocated, s, out) case final roomy?) {
       allocated = roomy;
       continue;
     }
@@ -1473,15 +1489,35 @@ List<Section> keepBoardRanges(
   return allocated;
 }
 
+/// The sections of [e] with boards for the players [ids] being reinstated:
+/// while they were withdrawn another section may have taken them.
+List<Section> boardsForReinstated(Event e, Set<String> ids) {
+  final out = e.withdrawnIds, back = ids.intersection(out);
+  return keepBoardRanges(
+    [
+      for (final s in e.sections)
+        s.copy(players: s.players.where((id) => !back.contains(id)).toList()),
+    ],
+    e.sections,
+    {
+      for (final s in e.sections)
+        if (s.players.any(back.contains)) s.id,
+    },
+    out: out.difference(back),
+  );
+}
+
 /// [sections] with those on the boards from [grown] on moved down to make
-/// room for it. Null when that would move a section already paired, or
-/// undo a layout where the director lets sections share board numbers.
+/// room for it. Null when that would move a section already paired while any
+/// round is being played, or undo a layout where the director lets sections
+/// share board numbers.
 List<Section>? _pushedDown(
   Iterable<Section> before,
   List<Section> sections,
   Section grown,
+  Set<String> out,
 ) {
-  int size(Section s) => (s.players.length + 1) ~/ 2;
+  int size(Section s) => boardsNeeded(s, out: out);
   bool shared(Section a, Section b) =>
       a.boardStart < b.boardStart + size(b) &&
       b.boardStart < a.boardStart + size(a);
@@ -1518,9 +1554,10 @@ List<Section>? _pushedDown(
   )) {
     return null;
   }
+  final playing = sections.any((s) => s.unresolvedRounds.isNotEmpty);
   for (final (_, s) in after) {
     if (s.boardStart < free) {
-      if (s.rounds.isNotEmpty) return null;
+      if (playing && s.rounds.isNotEmpty) return null;
       starts[s.id] = free;
       free += size(s);
     } else {

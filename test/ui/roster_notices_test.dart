@@ -5,6 +5,7 @@ import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/ui/player_actions.dart';
 import 'package:meow_chess/ui/players_view.dart';
+import 'package:meow_chess/ui/results_view_model.dart' show repairedNotice;
 import 'package:meow_chess/ui/select.dart';
 import 'package:meow_chess/ui/theme.dart';
 
@@ -227,5 +228,32 @@ void main() {
     expect(find.byTooltip('Print player list'), findsNothing);
     expect(find.text('Print player list'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  test('a paired section moved to other boards says which', () async {
+    final c = fixture(count: 8, format: Format.swiss);
+    addTearDown(c.dispose);
+    c.post(await c.propose());
+    final [open, reserve] = c.event!.sections;
+    expect([open.boardStart, reserve.boardStart], [1, 3]);
+    String? add(String id) {
+      c.savePlayer(Player(id: id, name: 'Late, $id', rating: 1500));
+      final before = c.event!;
+      c.movePlayers([id], open.id);
+      return rosterNote(c.event!, {open.id}, before: before);
+    }
+
+    // A fifth player adds no game, so nothing moves.
+    expect(add('a'), isNull);
+    expect(add('b'), '${open.name} is now on boards 5 to 7.');
+    // The round posted stays where it is until it is paired again.
+    final old = c.event!.sections.first.rounds.single;
+    expect(old.games.map((g) => g.board), [1, 2]);
+    final next = await c.repairRound(open.id);
+    expect(
+      repairedNotice(c.event!, old, next),
+      'Round 1 paired again. ${open.name} is now on boards 5 to 7. '
+      'Late, a; Late, b are paired instead of taking a late-entry bye.',
+    );
   });
 }

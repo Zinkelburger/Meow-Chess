@@ -18,9 +18,11 @@ String halves(int n) => n == 1
     ? '${n ~/ 2}½'
     : '${n ~/ 2}';
 
-/// First and last board a section uses, e.g. "boards 3–4".
-String boardRange(Section s) {
-  final count = (s.players.length + 1) ~/ 2;
-  if (count <= 1) return 'board ${s.boardStart}';
-  return 'boards ${s.boardStart}–${s.boardStart + count - 1}';
-}
+/// First and last board a section uses without the players in [out], who
+/// have withdrawn, e.g. "boards 3 to 4".
+String boardRange(Section s, {Set<String> out = const {}}) =>
+    boardsText(s.boardStart, s.boardStart + boardsNeeded(s, out: out) - 1);
+
+/// "board 3", "boards 3 to 4".
+String boardsText(int first, int last) =>
+    last <= first ? 'board $first' : 'boards $first to $last';

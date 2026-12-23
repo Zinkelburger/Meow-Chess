@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../domain/model.dart';
 import '../domain/pairing.dart';
 import '../domain/section_placement.dart' show movedOut;
+import 'player_format.dart';
 import 'result_format.dart';
 
 // The rules behind the Pairings page's board sheet, kept apart from its
@@ -698,7 +699,17 @@ String repairedNotice(Event e, Round old, Round next) {
     for (final b in r.byes) 'bye/${b.player}/${b.points}',
   };
   final before = seats(old), after = seats(next);
-  final done = 'Round ${next.number} paired again.';
+  // Players look for the boards they had.
+  final (from, _) = _boardSpan(old);
+  final (first, last) = _boardSpan(next);
+  final section = e.sections
+      .where((s) => s.rounds.any((r) => identical(r, next)))
+      .firstOrNull;
+  final done = [
+    'Round ${next.number} paired again.',
+    if (section != null && first != from)
+      '${section.name} is now on ${boardsText(first, last)}.',
+  ].join(' ');
   if (before.length == after.length && before.containsAll(after)) {
     return 'Round ${next.number} pairings stay as they are: nothing has changed since it was paired.';
   }
@@ -713,6 +724,12 @@ String repairedNotice(Event e, Round old, Round next) {
   if (joined.isEmpty) return done;
   final who = '${joined.join('; ')} ${joined.length == 1 ? 'is' : 'are'}';
   return '$done $who paired instead of taking a late-entry bye.';
+}
+
+/// The first and last board [round] is played on.
+(int, int) _boardSpan(Round round) {
+  final boards = [for (final g in round.games) g.board]..sort();
+  return boards.isEmpty ? (0, 0) : (boards.first, boards.last);
 }
 
 /// Round 1 paired again with the coin toss reversed: who has white on
