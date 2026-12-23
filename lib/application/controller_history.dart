@@ -200,10 +200,13 @@ mixin _ControllerHistory on ChangeNotifier {
       }
       final from = graph.head!;
       checkFile();
-      event = repository.checkout(
-        node,
-        expectedRevision: event!.revision,
-        action: action,
+      event = _keepUnchanged(
+        event!,
+        repository.checkout(
+          node,
+          expectedRevision: event!.revision,
+          action: action,
+        ),
       );
       _graph = null;
       _uncopied = true;
@@ -231,4 +234,32 @@ mixin _ControllerHistory on ChangeNotifier {
     // be logged as a failed save.
     notifyListeners();
   }
+}
+
+/// [now] as read from the file, with the players and games it shares with
+/// [before] the very same objects: a screen redraws only what differs.
+Event _keepUnchanged(Event before, Event now) {
+  String text(Object value) => jsonEncode(value);
+  final players = {for (final p in before.players) p.id: p};
+  final games = {for (final g in before.games) g.id: g};
+  Player player(Player p) => switch (players[p.id]) {
+    final old? when text(old) == text(p) => old,
+    _ => p,
+  };
+  Game game(Game g) => switch (games[g.id]) {
+    final old? when text(old) == text(g) => old,
+    _ => g,
+  };
+  return now.copy(
+    players: [for (final p in now.players) player(p)],
+    sections: [
+      for (final s in now.sections)
+        s.copy(
+          rounds: [
+            for (final r in s.rounds)
+              r.copy(games: [for (final g in r.games) game(g)]),
+          ],
+        ),
+    ],
+  );
 }
