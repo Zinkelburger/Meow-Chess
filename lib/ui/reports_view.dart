@@ -15,7 +15,6 @@ import '../infrastructure/browser_download.dart';
 import '../infrastructure/dbf_export.dart';
 import '../infrastructure/event_folder.dart';
 import '../infrastructure/fide_export.dart';
-import 'pane_controls.dart';
 import 'dialogs.dart';
 import 'awards_view.dart';
 import 'membership_style.dart' show attentionColor;
@@ -30,6 +29,9 @@ import 'theme.dart' show buttonTextOf, controlHeight, pageGutter;
 import '../infrastructure/member_directory.dart';
 import 'select.dart';
 import 'workspace_status.dart' show showUndoNotice;
+
+/// Where the page keeps how far down it was read.
+const reportsPlaceKey = 'reports-view';
 
 class ReportsView extends StatefulWidget {
   const ReportsView({
@@ -85,7 +87,7 @@ class _ReportsViewState extends State<ReportsView> {
   void initState() {
     super.initState();
     _follow();
-    final saved = controller.workspaceState.readMap('reports-view');
+    final saved = controller.workspaceState.readMap(reportsPlaceKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && scroll.hasClients) {
         scroll.jumpTo(
@@ -97,7 +99,7 @@ class _ReportsViewState extends State<ReportsView> {
       }
     });
     scroll.addListener(() {
-      controller.workspaceState.writeMap('reports-view', {
+      controller.workspaceState.writeMap(reportsPlaceKey, {
         "scroll": scroll.offset,
       });
     });
@@ -133,7 +135,7 @@ class _ReportsViewState extends State<ReportsView> {
     final dock = Dock.maybeOf(context);
     switch (action.destination) {
       case ReportDestination.report:
-        detailsKey.currentState?.focusField(action.field ?? 'city');
+        detailsKey.currentState?.focusType();
       case ReportDestination.results:
         widget.onResults?.call(action.id);
       case ReportDestination.players:
@@ -206,12 +208,11 @@ class _ReportsViewState extends State<ReportsView> {
     });
   }
 
-  /// Saves whatever is typed and not saved yet, here or in the docked
-  /// panel, so a file never goes out with the old details. False, with the
-  /// problem shown, when something cannot be saved.
+  /// Saves whatever is typed in the docked panel and not saved yet, so a
+  /// file never goes out with the old details. False, with the problem
+  /// shown, when something cannot be saved.
   bool saveTyped(BuildContext context) =>
-      (detailsKey.currentState?.saveBeforeLeaving() ?? true) &&
-      (Dock.maybeOf(context)?.canLeave() ?? true);
+      Dock.maybeOf(context)?.canLeave() ?? true;
 
   Future<void> exportRating(BuildContext context) async {
     if (!saveTyped(context)) return;
@@ -349,9 +350,13 @@ class _ReportsViewState extends State<ReportsView> {
           for (final i in all)
             if (i.blocking) i,
         ],
+        holding = [
+          for (final i in all)
+            if (i.holdsRating) i,
+        ],
         advice = [
           for (final i in all)
-            if (!i.blocking) i,
+            if (!i.blocking && !i.holdsRating) i,
         ];
     // One order, here and down the page, whatever the event has: nothing
     // changes places when the first prize is added.
@@ -395,9 +400,9 @@ class _ReportsViewState extends State<ReportsView> {
               // A FIDE-only event has no US Chess report to make.
               if (usChess) ...[
                 _header(context, e, issues),
-                if (issues.isNotEmpty || advice.isNotEmpty) ...[
+                if (all.isNotEmpty) ...[
                   const SizedBox(height: 20),
-                  _checks(context, e, issues, advice),
+                  _checks(context, e, issues, holding, advice),
                 ],
                 const SizedBox(height: 32),
               ],
@@ -416,8 +421,7 @@ class _ReportsViewState extends State<ReportsView> {
                 ),
               ),
               if (usChess) ...[
-                // The form above ends in the line kept for its Save.
-                const SizedBox(height: 16),
+                const SizedBox(height: 32),
                 _sections(context, e),
               ],
               if (fide && usChess) ...[
@@ -548,12 +552,14 @@ class _ReportsViewState extends State<ReportsView> {
     );
   }
 
-  /// Every problem beside the place that fixes it. Optional advice folds
-  /// below so it never competes with what blocks the report.
+  /// Every problem beside the place that fixes it, then what US Chess will
+  /// want settled before it rates the report. Optional advice folds below so
+  /// it never competes with either.
   Widget _checks(
     BuildContext context,
     Event e,
     List<ReportIssue> issues,
+    List<ReportIssue> holding,
     List<ReportIssue> advice,
   ) {
     final colors = Theme.of(context).colorScheme;
@@ -568,6 +574,32 @@ class _ReportsViewState extends State<ReportsView> {
           SizedBox(width: fix, child: const Text('Fix')),
         ]),
         ..._issueRows(issues, fix),
+        if (holding.isNotEmpty) ...[
+          _Ruled(
+            key: const ValueKey('rating-before-upload'),
+            child: Wrap(
+              spacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text(
+                  'Before you upload',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  'US Chess holds the rating until this is settled.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _issueRows(holding, fix),
+          ),
+        ],
         if (advice.isNotEmpty) ...[
           Semantics(
             button: true,
@@ -1154,9 +1186,9 @@ String _fixLabel(ReportRepair fix) => switch ((fix.destination, fix.field)) {
   (ReportDestination.event, 'chiefArbiter') => 'Edit chief arbiter',
   (ReportDestination.event, 'deputies') => 'Edit deputy arbiters',
   (ReportDestination.event, 'federation') => 'Edit federation',
-  (ReportDestination.report, 'city') => 'Edit city',
-  (ReportDestination.report, 'state') => 'Edit state',
-  (ReportDestination.report, 'zip') => 'Edit ZIP code',
+  (ReportDestination.event, 'city') => 'Edit city',
+  (ReportDestination.event, 'state') => 'Edit state',
+  (ReportDestination.event, 'zip') => 'Edit ZIP code',
   (ReportDestination.report, 'level') => 'Choose event type',
   _ => fix.label,
 };
@@ -1445,8 +1477,8 @@ class _SaveSlot extends StatelessWidget {
   );
 }
 
-/// Where the event was held and its type, saved with the event. Edits save on
-/// Enter or Save, like the event panel.
+/// What the report says about the event as a whole. Event details holds all
+/// of it but the event type, which is chosen here.
 class ReportDetails extends StatefulWidget {
   const ReportDetails({required this.controller, this.onEditEvent, super.key});
   final TournamentController controller;
@@ -1455,122 +1487,40 @@ class ReportDetails extends StatefulWidget {
   State<ReportDetails> createState() => ReportDetailsState();
 }
 
-class ReportDetailsState extends State<ReportDetails> with SavesOnLeave {
-  static const _fields = [
-    ('city', 'City', 200.0),
-    ('state', 'State', 90.0),
-    ('zip', 'ZIP code', 130.0),
-  ];
-  final text = {for (final f in _fields) f.$1: TextEditingController()};
-  String? error;
-  late FormDraft draft;
-  final fieldFocus = <String, FocusNode>{};
+class ReportDetailsState extends State<ReportDetails> {
+  final typeFocus = FocusNode(debugLabel: 'event type');
   TournamentController get c => widget.controller;
-  bool get dirty => draft.dirty;
 
   /// Whether the event has a US Chess report at all (any section US Chess
   /// rated, or no sections yet).
   bool get usChess =>
       c.event!.sections.isEmpty || reportedSections(c.event!).isNotEmpty;
-  Map<String, String> get stored {
-    final e = c.event!;
-    return {'city': e.city, 'state': e.state, 'zip': e.zip};
-  }
-
-  void load() {
-    final shown = stored;
-    for (final e in text.entries) {
-      e.value.text = shown[e.key]!;
-    }
-    error = null;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    load();
-    draft = FormDraft(c.workspaceState, 'draft-report-details', text, stored);
-  }
-
-  @override
-  void didUpdateWidget(ReportDetails oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    draft.reconcile(stored);
-  }
 
   @override
   void dispose() {
-    draft.dispose();
-    for (final node in fieldFocus.values) {
-      node.dispose();
-    }
-    for (final t in text.values) {
-      t.dispose();
-    }
+    typeFocus.dispose();
     super.dispose();
   }
 
-  @override
-  bool get unsaved => c.event != null && draft.dirty;
-
-  @override
-  bool saveEdit() {
-    final revision = c.event!.revision;
-    if (!commit()) {
-      focusField(_fields.first.$1);
-      return false;
-    }
-    if (c.event!.revision != revision) {
-      showUndoNotice(context, c, 'Saved the report details.');
-    }
-    return true;
-  }
-
-  bool commit() {
-    try {
-      final v = draft.prepareSave(
-        stored,
-        labels: {for (final field in _fields) field.$1: field.$2},
-      );
-      if (!draft.dirty) return true;
-      c.change(
-        'Edit report details',
-        c.event!.copy(
-          city: v['city']!.trim(),
-          state: v['state']!.trim().toUpperCase(),
-          zip: v['zip']!.trim(),
-        ),
-      );
-      draft.reset(stored);
-      setState(load);
-      return true;
-    } catch (e) {
-      setState(() => error = plainMessage(e));
-      return false;
-    }
-  }
-
   void setLevel(String? level) {
-    if (level == null || !commit()) return;
+    if (level == null) return;
     try {
       c.change('Edit event type', c.event!.copy(level: level));
     } catch (e) {
-      setState(() => error = plainMessage(e));
+      showFailure(context, e);
     }
   }
 
-  void focusField(String field) {
+  void focusType() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final node = fieldFocus[field];
-      node?.requestFocus();
-      if (node?.context case final target?) {
+      typeFocus.requestFocus();
+      if (typeFocus.context case final target?) {
         Scrollable.ensureVisible(target, alignment: 0.25);
       }
     });
   }
 
-  @override
   @override
   Widget build(BuildContext context) {
     final e = c.event!, colors = Theme.of(context).colorScheme;
@@ -1578,6 +1528,11 @@ class ReportDetailsState extends State<ReportDetails> with SavesOnLeave {
     Widget id(String value) => value.isEmpty
         ? Text('Not entered', style: muted)
         : Text(value, style: const TextStyle(fontFamily: 'SourceCodePro'));
+    final site = [
+      if (e.city.isNotEmpty) e.city,
+      if (usChess && '${e.state}${e.zip}'.isNotEmpty)
+        '${e.state} ${e.zip}'.trim(),
+    ].join(', ');
     return Column(
       key: const ValueKey('report-details'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1623,37 +1578,9 @@ class ReportDetailsState extends State<ReportDetails> with SavesOnLeave {
                 child: _Pair('Chief arbiter', Text(e.fide.chiefArbiter.name)),
               ),
             _Ruled(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: _Pair(
-                  'Site',
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final (key, label, width) in _fields)
-                        if (usChess || key == 'city')
-                          SizedBox(
-                            width: width,
-                            child: TextField(
-                              key: ValueKey('report-$key'),
-                              controller: text[key],
-                              focusNode: fieldFocus.putIfAbsent(
-                                key,
-                                () => FocusNode(debugLabel: key),
-                              ),
-                              textCapitalization: key == 'state'
-                                  ? TextCapitalization.characters
-                                  : TextCapitalization.words,
-                              decoration: InputDecoration(labelText: label),
-                              onChanged: (_) => setState(() {}),
-                              onEditingComplete: keepCursor,
-                              onSubmitted: (_) => commit(),
-                            ),
-                          ),
-                    ],
-                  ),
-                ),
+              child: _Pair(
+                'Site',
+                site.isEmpty ? Text('Not entered', style: muted) : Text(site),
               ),
             ),
             if (usChess)
@@ -1670,10 +1597,7 @@ class ReportDetailsState extends State<ReportDetails> with SavesOnLeave {
                           width: 300,
                           child: PlainSelect<String?>(
                             key: ValueKey('report-level-${e.level}'),
-                            focusNode: fieldFocus.putIfAbsent(
-                              'level',
-                              () => FocusNode(debugLabel: 'event type'),
-                            ),
+                            focusNode: typeFocus,
                             value: sectionLevels.containsKey(e.level)
                                 ? e.level
                                 : null,
@@ -1691,15 +1615,6 @@ class ReportDetailsState extends State<ReportDetails> with SavesOnLeave {
                 ),
               ),
           ],
-        ),
-        _SaveSlot(
-          draft: draft,
-          error: error,
-          onSave: commit,
-          onDiscard: () {
-            draft.reset(stored);
-            setState(load);
-          },
         ),
       ],
     );

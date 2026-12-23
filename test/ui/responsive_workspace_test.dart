@@ -148,7 +148,7 @@ void main() {
           case 'report draft':
             await click(find.text('Export').first);
             await tester.scrollUntilVisible(
-              find.byKey(const ValueKey('report-city')),
+              find.byKey(const ValueKey('submission-notes')),
               200,
               scrollable: find
                   .descendant(
@@ -162,12 +162,12 @@ void main() {
                   .first,
             );
             await tester.enterText(
-              find.byKey(const ValueKey('report-city')),
+              find.byKey(const ValueKey('submission-notes')),
               'Boston',
             );
             await tester.pumpAndSettle();
             await click(find.text('Save').first);
-            expect(c.event!.city, 'Boston');
+            expect(c.event!.submission, 'Boston');
           case 'past rounds':
             for (var round = 1; round <= 2; round++) {
               for (final game

@@ -40,7 +40,16 @@ void main() {
     final check = await tools.call('check_event', {});
     expect(tools.event.revision, revision);
     expect(check['scope'], 'Open');
+    final four = tools.event.players.take(4);
+    final noId = {
+      'level': 'look',
+      'message':
+          'No valid US Chess ID for ${four.map((p) => p.name).join(', ')}. '
+          'The rating report needs one for every player.',
+      'players': [for (final p in four) p.id],
+    };
     expect(check['findings'], [
+      noId,
       {
         'level': 'note',
         'message': '1 player is in no section: Eve.',
@@ -67,7 +76,7 @@ void main() {
     final one = await tools.call('check_event', {
       'sectionId': tools.event.sections.single.id,
     });
-    expect(one['findings'], isEmpty);
+    expect(one['findings'], [noId]);
     await expectLater(
       tools.call('check_event', {'sectionId': 'missing'}),
       throwsA(anything),

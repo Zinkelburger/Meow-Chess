@@ -280,7 +280,7 @@ const helpArticles = [
       ),
       (
         'What it finds',
-        'Fix means the event cannot go on as it stands. Look means a probable mistake: two players paired a second time, the same color three games in a row, an active player with no game and no bye, a withdrawn player still on a board, a second full-point bye, half-point byes past the announced limit, a do-not-pair request that was paired, a rating outside the section’s range, a prize nobody entered can win, an earlier round still missing results, or one person entered in two sections. Note means something allowed that is worth knowing, such as team-mates who had to be paired, players in no section, or a section waiting to be paired while the others have moved on. A forfeit is not a meeting, so two players who forfeited may be paired again.',
+        'Fix means the event cannot go on as it stands. Look means a probable mistake: two players paired a second time, the same color three games in a row, an active player with no game and no bye, a withdrawn player still on a board, a second full-point bye, half-point byes past the announced limit, a do-not-pair request that was paired, a rating outside the section’s range, a prize nobody entered can win, a player to be rated who has no US Chess ID, an earlier round still missing results, or one person entered in two sections. Note means something allowed that is worth knowing, such as team-mates who had to be paired, players in no section, or a section waiting to be paired while the others have moved on. A forfeit is not a meeting, so two players who forfeited may be paired again.',
       ),
       (
         'What it checked',
@@ -293,6 +293,25 @@ const helpArticles = [
       (
         'Keep a copy',
         'Copy report puts the findings, the checks and the quality figures on the clipboard as plain text, for an appeal or a note to another director.',
+      ),
+    ],
+  ),
+  HelpArticle(
+    'side-games',
+    'Pair a side game',
+    'An extra game between two players, outside the rounds.',
+    [
+      (
+        'Pair it',
+        'On Players or Pairings, open the menu beside All sections and choose Pair a side game…; where the section buttons are folded into one Sections menu, it is there too. Pick White and Black, then Pair side game. The first one makes a section called Side Games, and later ones go into it.',
+      ),
+      (
+        'Who can play',
+        'Any two registered players, from any section. A player still on a board has to finish first: enter the result or the forfeit of that game, then pair the side game.',
+      ),
+      (
+        'What it counts for',
+        'Side games never touch the standings, pairings or prizes of the main sections. They have their own section in the US Chess rating report. For games that should not be rated, first choose New section, tick Side games under Players and set Rated by to Not rated; games paired after that go into it.',
       ),
     ],
   ),

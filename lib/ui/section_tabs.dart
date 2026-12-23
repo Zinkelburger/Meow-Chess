@@ -40,6 +40,7 @@ class SectionTabs extends StatelessWidget {
     required this.onMenu,
     required this.onNewSection,
     required this.onEditQuadPairings,
+    required this.onPairSideGame,
     this.onSetUp,
     this.action,
     super.key,
@@ -63,6 +64,9 @@ class SectionTabs extends StatelessWidget {
   )
   onMenu;
   final VoidCallback onNewSection, onEditQuadPairings;
+
+  /// Opens the panel that pairs two players for a game outside the rounds.
+  final VoidCallback onPairSideGame;
 
   /// Opens Set up: every section's format and rounds in one panel.
   final VoidCallback? onSetUp;
@@ -268,6 +272,12 @@ class SectionTabs extends StatelessWidget {
         leadingIcon: const Icon(Icons.add, size: 18),
         onPressed: onNewSection,
         child: const Text('New section'),
+      ),
+      MenuItemButton(
+        key: const ValueKey('sections-side-game'),
+        leadingIcon: const Icon(Icons.person_add_alt, size: 18),
+        onPressed: onPairSideGame,
+        child: const Text('Pair a side game…'),
       ),
       if (_hasQuads)
         MenuItemButton(
@@ -645,7 +655,13 @@ class SectionTabs extends StatelessWidget {
         value: SectionMenuAction.wallChart,
         child: Text('Print wall chart'),
       ),
-      if (section != null) ...[
+      if (section == null) ...[
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: SectionMenuAction.sideGame,
+          child: Text('Pair a side game…'),
+        ),
+      ] else ...[
         const PopupMenuDivider(),
         const PopupMenuItem(
           value: SectionMenuAction.settings,

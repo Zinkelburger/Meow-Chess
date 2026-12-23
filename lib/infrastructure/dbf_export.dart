@@ -109,13 +109,22 @@ class ReportRepair {
 }
 
 class ReportIssue {
-  const ReportIssue(this.message, this.repairs, {this.blocking = true});
+  const ReportIssue(
+    this.message,
+    this.repairs, {
+    this.blocking = true,
+    this.holdsRating = false,
+  });
   final String message;
   final List<ReportRepair> repairs;
 
   /// False for advice US Chess does not require: the report can still be
   /// created, but the TD may want to act on it.
   final bool blocking;
+
+  /// The report can be created, but US Chess will not rate it until this is
+  /// settled: a membership that has lapsed, or that nobody has checked.
+  final bool holdsRating;
 }
 
 /// One result cell before pairing numbers are assigned.
@@ -564,7 +573,10 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
     String message, {
     List<ReportRepair> repairs = const [],
     bool blocking = true,
-  }) => issues.add(ReportIssue(message, repairs, blocking: blocking));
+    bool holdsRating = false,
+  }) => issues.add(
+    ReportIssue(message, repairs, blocking: blocking, holdsRating: holdsRating),
+  );
   ReportRepair event(String field) =>
       ReportRepair('Edit event details', ReportDestination.event, field: field);
   ReportRepair report(String field) => ReportRepair(
@@ -740,22 +752,22 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
     }
   }
 
-  // Report details.
+  // Where it was held, and the event type.
   check(
     _textProblem(e.city, 21),
-    'City {}. Enter it under Report details.',
-    repair: report('city'),
+    'City {}. Enter it under Event details.',
+    repair: event('city'),
   );
   if (!usStates.contains(e.state)) {
     add(
-      'Enter the two-letter state where the event was held under Report details.',
-      repairs: [report('state')],
+      'Enter the two-letter state where the event was held under Event details.',
+      repairs: [event('state')],
     );
   }
   if (!isZipCode(e.zip)) {
     add(
-      'Enter the ZIP code (12345 or 12345-6789) under Report details.',
-      repairs: [report('zip')],
+      'Enter the ZIP code (12345 or 12345-6789) under Event details.',
+      repairs: [event('zip')],
     );
   }
   if (!sectionLevels.containsKey(e.level)) {
@@ -917,8 +929,9 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
   if (lapses.isNotEmpty) {
     add(
       'Membership not current on ${e.lastDate} for ${_list(lapses)}, by the dates on file. US Chess does not rate a section until every player\'s membership covers the event: renew it with US Chess, then check membership again.',
-      repairs: [for (final row in lapsed.values) player(row, 'memberId')],
+      repairs: [for (final row in lapsed.values) player(row, 'memberExpires')],
       blocking: false,
+      holdsRating: true,
     );
   }
   final unchecked = <String, _Row>{
@@ -933,6 +946,7 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
           player(row, 'memberExpires'),
       ],
       blocking: false,
+      holdsRating: true,
     );
   }
   // Chapter 10 (2B, 15B): an online event is rated under the online

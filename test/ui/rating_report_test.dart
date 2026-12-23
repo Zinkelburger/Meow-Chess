@@ -205,22 +205,20 @@ void main() {
     ]);
   });
 
-  testWidgets('report details save inline and fill missing states on request', (
+  testWidgets('the site shows as entered and missing states fill on request', (
     tester,
   ) async {
     final c = fixture(count: 4);
     addTearDown(c.dispose);
     await show(tester, c, () => ReportsView(controller: c));
     expect(find.byType(Dialog), findsNothing);
-    await tester.enterText(find.byKey(const ValueKey('report-city')), 'Boston');
-    await tester.enterText(find.byKey(const ValueKey('report-state')), 'ma');
-    await tester.enterText(find.byKey(const ValueKey('report-zip')), '02116');
-    await tester.tap(find.text('Save'));
-    await tester.pump();
-    expect(
-      (c.event!.city, c.event!.state, c.event!.zip),
-      ('Boston', 'MA', '02116'),
+    // Event details has the fields; the page only says what is in them.
+    c.change(
+      'Edit event details',
+      c.event!.copy(city: 'Boston', state: 'MA', zip: '02116'),
     );
+    await tester.pump();
+    expect(find.text('Boston, MA 02116'), findsOneWidget);
     expect(find.byKey(const ValueKey('rating-summary')), findsOneWidget);
     expect(find.textContaining('Regular'), findsWidgets);
 

@@ -734,6 +734,10 @@ class PrizePayout {
       ? 50
       : entries * 100 ~/ basedOn;
 
+  /// The proportion as the players work it out: `8/12`, not the 66% it comes
+  /// to, which gives less than is paid.
+  String get paying => atMinimum ? '50%' : '$entries/$basedOn';
+
   /// The proportion in words: `70%`, or `47/60 of its amount (78.33%)`
   /// when it is not a whole percentage.
   String get proportion {

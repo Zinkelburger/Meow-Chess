@@ -299,8 +299,8 @@ two players paired a second time, the same color three games in a row, an
 active player with no game and no bye, a withdrawn player still on a board, a
 second full-point bye, byes past the announced limit, a do-not-pair request
 that was paired, a rating outside its section's range, a prize nobody entered
-can win, an earlier round still missing results, and one person entered in two
-sections. Check the whole event or one section. It reads the event as it is,
+can win, a player to be rated who has no US Chess ID, an earlier round still
+missing results, and one person entered in two sections. Check the whole event or one section. It reads the event as it is,
 changes nothing and never stops a round from being paired.
 
 Under **Checked**, every check says what it looked at ("Clear: 24 pairings
@@ -318,9 +318,21 @@ makes them, and each can be changed afterwards.
 In the prize table, each prize says how many entrants can win it, and warns
 when nobody can, which usually means a mistyped rating range. The **Awards**
 board names each section's biggest upset (the largest rating gap in a played
-win by the lower-rated player), for an upset prize you announced. Prizes that a
-tie pools are one line with the total and each player's share. Before the first
-result the board lists the prizes with nobody beside them.
+win by the lower-rated player), for an upset prize you announced. Each winner
+has a line with what they alone receive, also when a tie shares or pools prizes.
+Tick **Handed out** as each collects. The tick belongs to that person, prize and
+amount: if a correction changes any of them, the new line is not ticked and the
+section says what **was handed out**, so you can get it back or pay the
+difference and tick **Settled**. Before the first result the board lists the
+prizes with nobody beside them.
+
+## Side games
+
+For an extra game between two players, open the menu beside **All sections** on
+Players or Pairings (or **Sections**, where the section buttons are folded into
+one) and choose **Pair a side game…**. Pick White and Black. The first game
+makes a **Side Games** section, which has its own scores and its own place in
+the rating report and never touches the main sections.
 
 ## The scoreboard
 
@@ -353,8 +365,11 @@ ID, a note or a contact detail.
 
 Use **Export** to wrap up the tournament. Review checks across all sections and
 follow the repair links to resolve missing results or report inconsistencies.
-**Generate DBF files** becomes available once blocking issues are resolved;
-optional checks remain available for review. Final standings, crosstables,
+**Generate DBF files** becomes available once blocking issues are resolved.
+**Before you upload** names memberships that have expired or were not checked:
+the files can be made, but US Chess holds the rating until every membership is
+current. Optional checks remain available for review. The city, state and ZIP
+code are in **Event details**, where their links lead. Final standings, crosstables,
 printouts, backup status and submission notes are also available here.
 
 Expand **Optional** and choose **Fetch missing states from US Chess** to fill

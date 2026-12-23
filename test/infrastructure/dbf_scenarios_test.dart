@@ -349,7 +349,7 @@ void main() {
         ): 'Event name is 36 characters; US Chess allows 35. Change it in Event details.',
         event.copy(
           city: '${_longCity}s',
-        ): 'City is 22 characters; US Chess allows 21. Enter it under Report details.',
+        ): 'City is 22 characters; US Chess allows 21. Enter it under Event details.',
         event.copy(
           sections: [event.sections.single.copy(name: '${_longSection}s')],
         ): 'Section name "${_longSection}s" is 31 characters; US Chess allows 30. Rename the section.',

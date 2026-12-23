@@ -48,7 +48,7 @@ String? reducedPrizes(Event event, Section section) {
       !section.prizes.list.any((p) => p.cents > 0 && !p.guaranteed)) {
     return null;
   }
-  return 'paying ${payout.percent}%'
+  return 'paying ${payout.paying}'
       '${payout.atMinimum ? ', the least allowed' : ''}: '
       '${payout.entries} entries of the ${payout.basedOn} the prizes were '
       'based on';
@@ -65,9 +65,11 @@ class AwardRow {
     this.points,
     this.detail = '',
     this.lot = false,
+    this.again = false,
   });
 
-  /// Stable while the winner is: the handed-out tick belongs to it.
+  /// Names the prize, the winner and the award: the handed-out tick belongs
+  /// to all three, so it goes when any of them changes.
   final String key;
   final String prize, award;
 
@@ -75,17 +77,16 @@ class AwardRow {
   final String winner;
   final int? points;
 
-  /// The tie-break that decided it, how a tie shared the cash, or why
-  /// nobody takes it.
+  /// The tie-break that decided it, the cash a tie shared, or why nobody
+  /// takes it.
   final String detail;
 
   /// The tie-breaks did not separate the tied players (34A): the director
   /// decides by lot.
   final bool lot;
 
-  /// The same prize before anything is played: nobody holds it.
-  AwardRow get undecided =>
-      AwardRow(key: key, prize: prize, award: award, winner: '');
+  /// Another winner of the prize the row above names.
+  final bool again;
 }
 
 /// Why [section]'s prizes can go to somebody its crosstable does not show
@@ -115,132 +116,165 @@ String? leftEarly(Event event, Section section) {
 /// How many players sharing a prize are named while play goes on.
 const _sharersNamed = 8;
 
-/// [section]'s awards in announced order: team prizes, then individual.
+/// A prize and who takes it, whether players or teams compete for it.
+typedef _Won = ({
+  Prize prize,
+  int? paid,
+  Map<String, int> cash,
+  String? trophy,
+  String trophyNote,
+  String note,
+});
+
+/// [section]'s awards in announced order: team prizes, then individual. Each
+/// winner has a row with what they alone receive, as each collects it alone.
 List<AwardRow> awardRows(Event event, Section section) {
-  String player(String id) =>
-      event.players.where((p) => p.id == id).firstOrNull?.name ?? id;
   final rows = <AwardRow>[];
   final teams = allocateTeamPrizes(event, section);
-  for (final l in teams.lines) {
-    final winner =
-        l.trophyTeam ?? (l.cash.length == 1 ? l.cash.keys.single : null);
-    rows.add(
-      AwardRow(
-        key: '${section.id}|${l.prize.id}|team:${winner ?? ''}',
-        prize: l.prize.title,
-        award: _award(l.prize, l.paidCents),
-        winner:
-            winner ??
-            (l.cash.isEmpty ? '' : 'Shared: ${l.cash.keys.join(', ')}'),
-        detail: l.cash.length > 1
-            ? l.cash.entries
-                  .map((c) => '${c.key} ${dollars(c.value)}')
-                  .join(', ')
-            : l.note,
-      ),
-    );
-  }
   final a = allocatePrizes(event, section);
+  void nobody(Prize p, int? paid, [String why = '']) => rows.add(
+    AwardRow(
+      key: '${section.id}|${p.id}|',
+      prize: p.title,
+      award: _award(p, paid),
+      winner: '',
+      detail: why,
+    ),
+  );
   if (!prizePlayStarted(section)) {
-    return [
-      ...rows.map((r) => r.undecided),
-      for (final l in a.lines)
-        AwardRow(
-          key: '${section.id}|${l.prize.id}|',
-          prize: l.prize.title,
-          award: _award(l.prize, l.paidCents),
-          winner: '',
-        ),
-    ];
+    for (final l in teams.lines) {
+      nobody(l.prize, l.paidCents);
+    }
+    for (final l in a.lines) {
+      nobody(l.prize, l.paidCents);
+    }
+    return rows;
   }
-  final awards = {for (final w in a.awards) w.player.id: w};
   final done = awardsProgress(section).done;
-  String shared(PrizeLine line) {
+
+  /// The rows of one prize, or of several that a tie pooled: that cash is
+  /// paid once, and the trophies among them have rows of their own.
+  void add(
+    List<_Won> pool,
+    String Function(String id) name, [
+    Map<String, PlayerAward> awards = const {},
+  ]) {
+    final alone = pool.length == 1 ? pool.single : null;
+    final cash = {for (final w in pool) ...w.cash};
+    final total = dollars(cash.values.fold(0, (sum, c) => sum + c));
+    final key = '${section.id}|${pool.map((w) => w.prize.id).join('+')}';
+    final prize = pool.map((w) => w.prize.title).join(' + ');
     // Early in the day most of the field is level; the names matter once
     // they are the ones being paid.
-    if (!done && line.cash.length > _sharersNamed) {
-      return 'Shared: ${line.cash.length} players so far';
+    final crowd = !done && cash.length > _sharersNamed;
+    final winners = {?alone?.trophy, if (!crowd) ...cash.keys};
+    if (alone != null && winners.isEmpty && !crowd) {
+      nobody(alone.prize, alone.paid, alone.note);
     }
-    return 'Shared: ${line.cash.keys.map((id) => reportName(line.names[id] ?? player(id))).join(', ')}';
-  }
-
-  String shares(PrizeLine line) {
-    final amounts = line.cash.values.toSet();
-    return amounts.length == 1
-        ? '${dollars(amounts.single)} each'
-        : line.cash.entries
-              .map(
-                (c) =>
-                    '${line.names[c.key] ?? player(c.key)} ${dollars(c.value)}',
-              )
-              .join(', ');
-  }
-
-  for (final pool in a.pools) {
-    // A tie that pooled several prizes is paid once, so it is one row; the
-    // trophies among them still go to one player each, on their own rows.
-    if (pool.length > 1) {
-      final first = pool.first;
-      final holder = awards[first.cash.keys.firstOrNull];
-      rows.add(
-        AwardRow(
-          key: '${section.id}|${pool.map((l) => l.prize.id).join('+')}|',
-          prize: pool.map((l) => l.prize.title).join(' + '),
-          award: dollars(pool.fold(0, (sum, l) => sum + l.paidCents)),
-          winner: shared(first),
-          points: holder == null || holder.placing.isNotEmpty
-              ? null
-              : holder.points,
-          detail: [
-            if (holder != null && holder.placing.isNotEmpty) holder.placing,
-            shares(first),
-          ].join(' · '),
-        ),
-      );
-    }
-    for (final l in pool) {
-      if (pool.length > 1 && !l.prize.trophy) continue;
-      // A bughouse partnership wins as one and is named as a pair.
-      String name(String id) => l.names[id] ?? player(id);
-      final cash = pool.length > 1
-          ? const <MapEntry<String, int>>[]
-          : l.cash.entries.toList();
-      final winner =
-          l.trophyWinner ?? (cash.length == 1 ? cash.single.key : null);
-      final divided = winner == null && cash.isNotEmpty;
-      final holder = awards[winner ?? (divided ? cash.first.key : null)];
+    for (final (i, id) in winners.indexed) {
+      final trophy = id == alone?.trophy;
+      final award = [
+        if (trophy) alone!.prize.award,
+        if (cash[id] case final cents?) dollars(cents),
+      ].join(' + ');
       // A knockout or a ladder places by the bracket or the ladder, not by
       // points, so the row says the placing instead of a score.
-      final placing = holder?.placing ?? '';
+      final placing = awards[id]?.placing ?? '';
       rows.add(
         AwardRow(
-          key: '${section.id}|${l.prize.id}|${winner ?? ''}',
-          prize: l.prize.title,
-          award: pool.length > 1 ? l.prize.award : _award(l.prize, l.paidCents),
-          winner: winner != null
-              ? reportName(name(winner))
-              : divided
-              ? shared(l)
-              : '',
-          points: placing.isEmpty ? holder?.points : null,
+          key: '$key|$id|$award',
+          prize: prize,
+          award: award,
+          winner: name(id),
+          points: placing.isEmpty ? awards[id]?.points : null,
           detail: [
             if (placing.isNotEmpty) placing,
-            if (l.trophyNote.isNotEmpty) l.trophyNote,
-            // The cash of a trophy prize can go to a tie the trophy did not.
-            if (divided)
-              shares(l)
-            else if (cash.length > 1 ||
-                (cash.isNotEmpty && winner != cash.first.key))
-              cash.map((c) => '${name(c.key)} ${dollars(c.value)}').join(', '),
-            if (winner == null && !divided && l.note.isNotEmpty) l.note,
+            if (trophy && alone!.trophyNote.isNotEmpty) alone.trophyNote,
+            // Everyone who reaches a points prize takes all of it.
+            if (cash.length > 1 &&
+                id == cash.keys.first &&
+                pool.first.prize.kind != PrizeKind.points)
+              '$total shared by ${cash.length}',
           ].join(' · '),
-          lot: l.trophyNote.contains('decide by lot'),
+          lot: trophy && alone!.trophyNote.contains('decide by lot'),
+          again: i > 0,
         ),
       );
     }
+    if (crowd) {
+      rows.add(
+        AwardRow(
+          key: '$key|',
+          prize: prize,
+          award: total,
+          winner: '',
+          detail: '${cash.length} players so far',
+          again: winners.isNotEmpty,
+        ),
+      );
+    }
+    if (alone != null) return;
+    for (final w in pool.where((w) => w.prize.trophy)) {
+      add(
+        [
+          (
+            prize: w.prize,
+            paid: null,
+            cash: const {},
+            trophy: w.trophy,
+            trophyNote: w.trophyNote,
+            note: w.note,
+          ),
+        ],
+        name,
+        awards,
+      );
+    }
+  }
+
+  final listed = <String>{};
+  for (final first in teams.lines) {
+    if (listed.contains(first.prize.id)) continue;
+    final pool = {first.prize.id, ...first.pooledWith};
+    listed.addAll(pool);
+    add([
+      for (final l in teams.lines)
+        if (pool.contains(l.prize.id))
+          (
+            prize: l.prize,
+            paid: l.paidCents,
+            cash: l.cash,
+            trophy: l.trophyTeam,
+            trophyNote: '',
+            note: l.note,
+          ),
+    ], (team) => team);
+  }
+  final awards = {for (final w in a.awards) w.player.id: w};
+  for (final pool in a.pools) {
+    // A bughouse partnership wins as one and is named as a pair.
+    final names = {for (final l in pool) ...l.names};
+    add(
+      [
+        for (final l in pool)
+          (
+            prize: l.prize,
+            paid: l.paidCents,
+            cash: l.cash,
+            trophy: l.trophyWinner,
+            trophyNote: l.trophyNote,
+            note: l.note,
+          ),
+      ],
+      (id) => reportName(names[id] ?? _playerName(event, id)),
+      awards,
+    );
   }
   return rows;
 }
+
+String _playerName(Event event, String id) =>
+    event.players.where((p) => p.id == id).firstOrNull?.name ?? id;
 
 /// The awards of each section, worked out once per saved event: the page
 /// rebuilds for ticks, scrolling and panel changes that leave them alone.
@@ -254,7 +288,62 @@ List<Section> _awardSections(Event e) => [
     if (s.players.isNotEmpty && !s.sideGames) s,
 ];
 
+/// Where the event file keeps the ticks: each row's key, with what was handed
+/// to whom in words. Older versions kept `true` under a key without the
+/// amount, or without the names for a shared prize.
 const _handedOut = 'awards-handed-out';
+
+/// Whether [r] is ticked as handed out, as it stands now.
+bool _isHanded(Map<String, dynamic> ticks, AwardRow r) =>
+    ticks[r.key] is String;
+
+/// What was handed out in a section and is not on its list any more.
+typedef _Before = ({List<String> keys, String text, String why});
+
+/// The ticks among [ticks] that no award of [s] answers to now: a correction
+/// or a changed prize moved the award, so money may be owed either way.
+List<_Before> _handedBefore(Event e, Section s, Map<String, dynamic> ticks) {
+  final now = {for (final r in _rowsOf(e, s)) r.key};
+  final before = <_Before>[], old = <String, String>{};
+  for (final MapEntry(:key, :value) in ticks.entries) {
+    if (!key.startsWith('${s.id}|')) continue;
+    if (value is! String) {
+      final [_, prizes, winner, ...] = [...key.split('|'), '', ''];
+      final to = winner.startsWith('team:')
+          ? winner.substring(5)
+          : _playerName(e, winner);
+      old[key] = [
+        [
+          for (final id in prizes.split('+'))
+            s.prizes.list.where((p) => p.id == id).firstOrNull?.title ??
+                'a prize since removed',
+        ].join(' + '),
+        if (to.isNotEmpty) 'to $to',
+      ].join(' ');
+    } else if (!now.contains(key)) {
+      before.add((
+        keys: [key],
+        text: value,
+        why:
+            'This award has changed. Get it back, or pay the difference, '
+            'then tick Settled.',
+      ));
+    }
+  }
+  // In an order of their own, so settling one moves none of them.
+  before.sort((a, b) => a.keys.first.compareTo(b.keys.first));
+  return [
+    ...before,
+    if (old.isNotEmpty)
+      (
+        keys: [...old.keys],
+        text: old.values.join('; '),
+        why:
+            'Ticked in an earlier version, which did not keep the amounts. '
+            'Tick the awards above that were handed out, then tick Settled.',
+      ),
+  ];
+}
 
 /// Where the awards stand, in the few words Export opens with: how many are
 /// still to hand out, or what they wait for.
@@ -264,31 +353,41 @@ String awardsSummary(TournamentController c) {
     for (final s in _awardSections(e))
       if (s.prizes.list.isNotEmpty) s,
   ];
-  if (prized.isEmpty) return 'No prizes yet';
-  final done = prized.where((s) => awardsProgress(s).done).toList();
-  if (done.isEmpty) return 'Waiting for the last results';
   final handed = c.workspaceState.readMap(_handedOut);
+  final unsettled = _awardSections(
+    e,
+  ).fold(0, (n, s) => n + _handedBefore(e, s, handed).length);
+  final done = prized.where((s) => awardsProgress(s).done).toList();
+  if (unsettled == 0) {
+    if (prized.isEmpty) return 'No prizes yet';
+    if (done.isEmpty) return 'Waiting for the last results';
+  }
   final won = [
     for (final s in done)
       for (final r in _rowsOf(e, s))
         if (r.winner.isNotEmpty) r,
   ];
-  final open = won.where((r) => handed[r.key] != true).length;
+  final open = won.where((r) => !_isHanded(handed, r)).length;
   final waiting = done.length < prized.length;
   return [
+    if (unsettled > 0) '$unsettled to settle',
     if (open > 0)
       '$open to hand out'
-    else if (won.isEmpty)
-      'Nothing to hand out'
-    else
-      waiting ? 'All handed out so far' : 'All handed out',
-    if (waiting) 'other sections still playing',
+    else if (unsettled == 0)
+      won.isEmpty
+          ? 'Nothing to hand out'
+          : waiting
+          ? 'All handed out so far'
+          : 'All handed out',
+    if (waiting)
+      done.isEmpty ? 'still playing' : 'other sections still playing',
   ].join(' · ');
 }
 
-String _award(Prize p, int paidCents) => [
+/// What [p] is, with its cash unless [paidCents] is null.
+String _award(Prize p, int? paidCents) => [
   if (p.award.isNotEmpty) p.award,
-  if (p.cents > 0) dollars(paidCents),
+  if (p.cents > 0 && paidCents != null) dollars(paidCents),
 ].join(' + ');
 
 /// The end of the day on one page: every section's awards in announced
@@ -317,10 +416,27 @@ class _AwardsBoardState extends State<AwardsBoard> {
 
   Map<String, dynamic> get handed => c.workspaceState.readMap(_handedOut);
 
-  void tick(String key, bool on) {
+  /// The ticks settled since the page opened. They stay in place until it is
+  /// left, so a wrong click can be taken back and nothing moves.
+  final settled = <String, dynamic>{};
+
+  void tick(AwardRow r, bool on) => _save((next) {
+    settled.remove(r.key);
+    next.remove(r.key);
+    if (on) next[r.key] = '${r.award} to ${r.winner}';
+  });
+
+  void settle(_Before before, bool on) => _save((next) {
+    final from = on ? next : settled, to = on ? settled : next;
+    for (final key in before.keys) {
+      if (from.remove(key) case final value?) to[key] = value;
+    }
+  });
+
+  void _save(void Function(Map<String, dynamic> ticks) change) {
     setState(() {
-      final next = Map<String, dynamic>.of(handed)..remove(key);
-      if (on) next[key] = true;
+      final next = Map<String, dynamic>.of(handed);
+      change(next);
       c.workspaceState.writeMap(_handedOut, next);
     });
     widget.onHanded?.call();
@@ -439,7 +555,9 @@ class _AwardsBoardState extends State<AwardsBoard> {
               style: muted,
             ),
           );
-    if (rows.isEmpty) {
+    final ticks = handed;
+    final before = _handedBefore(e, s, {...ticks, ...settled});
+    if (rows.isEmpty && before.isEmpty) {
       return upset == null
           ? heading
           : Column(
@@ -447,7 +565,6 @@ class _AwardsBoardState extends State<AwardsBoard> {
               children: [heading, upset],
             );
     }
-    final ticks = handed;
     final early = leftEarly(e, s);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -465,13 +582,9 @@ class _AwardsBoardState extends State<AwardsBoard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (i, r) in rows.indexed)
-                _row(
-                  context,
-                  s,
-                  r,
-                  first: i == 0,
-                  ticked: ticks[r.key] == true,
-                ),
+                _row(context, s, r, first: i == 0, ticked: _isHanded(ticks, r)),
+              for (final (i, b) in before.indexed)
+                _beforeRow(context, b, first: rows.isEmpty && i == 0),
             ],
           ),
         ),
@@ -486,6 +599,132 @@ class _AwardsBoardState extends State<AwardsBoard> {
           ),
         ?upset,
       ],
+    );
+  }
+
+  /// What a row looks like around its words. [divided] draws the line that
+  /// parts it from the row above.
+  Widget _frame({
+    required Key key,
+    required bool divided,
+    required bool filled,
+    required Widget child,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      key: key,
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: filled ? colors.surfaceContainerLow : null,
+        border: divided
+            ? Border(
+                top: BorderSide(
+                  color: colors.outlineVariant.withValues(alpha: 0.5),
+                ),
+              )
+            : null,
+      ),
+      child: child,
+    );
+  }
+
+  /// A tick and its word, which can be clicked too.
+  Widget _tick({
+    required Key key,
+    required String word,
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+    bool worded = true,
+  }) {
+    final check = PlainCheckbox(
+      key: key,
+      label: '$word: $label',
+      value: value,
+      onChanged: (v) => onChanged(v == true),
+    );
+    if (!worded) return check;
+    return Row(
+      children: [
+        check,
+        const SizedBox(width: 6),
+        Flexible(
+          child: ExcludeSemantics(
+            child: GestureDetector(
+              onTap: () => onChanged(!value),
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: Text(
+                  word,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Money or a trophy that went to someone the list no longer gives it to.
+  Widget _beforeRow(BuildContext context, _Before b, {required bool first}) {
+    final colors = Theme.of(context).colorScheme;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final attention = attentionColor(colors);
+    final done = b.keys.every(settled.containsKey);
+    return _frame(
+      key: ValueKey('handed-before-${b.keys.first}'),
+      divided: !first,
+      filled: done,
+      child: Row(
+        children: [
+          Icon(
+            Icons.error_outline,
+            size: 18,
+            color: done ? colors.onSurfaceVariant : attention,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Was handed out: ${b.text}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: done ? colors.onSurfaceVariant : attention,
+                    decoration: done ? TextDecoration.lineThrough : null,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  b.why,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          SizedBox(
+            width: 120 * scale,
+            child: _tick(
+              key: ValueKey('settled-${b.keys.first}'),
+              word: 'Settled',
+              label: b.text,
+              value: done,
+              onChanged: (on) => settle(b, on),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -582,26 +821,19 @@ class _AwardsBoardState extends State<AwardsBoard> {
       ),
       textAlign: TextAlign.right,
     );
-    final check = PlainCheckbox(
+    Widget check({required bool worded}) => _tick(
       key: ValueKey('handed-${r.key}'),
-      label: 'Handed out: ${r.prize} to ${r.winner}',
+      word: 'Handed out',
+      label: '${r.prize} to ${r.winner}',
       value: ticked,
-      onChanged: (v) => tick(r.key, v == true),
+      onChanged: (on) => tick(r, on),
+      worded: worded,
     );
-    return Container(
+    return _frame(
       key: ValueKey('award-${r.key}'),
-      constraints: const BoxConstraints(minHeight: 52),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: ticked ? colors.surfaceContainerLow : null,
-        border: first
-            ? null
-            : Border(
-                top: BorderSide(
-                  color: colors.outlineVariant.withValues(alpha: 0.5),
-                ),
-              ),
-      ),
+      // The winners of one prize stand together under its name.
+      divided: !first && !r.again,
+      filled: ticked,
       child: LayoutBuilder(
         builder: (context, box) {
           // Beside an open side panel the columns stack: the prize and its
@@ -616,7 +848,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
                       Wrap(
                         spacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [prize, award],
+                        children: [if (!r.again) prize, award],
                       ),
                       winner,
                       ?detail,
@@ -625,13 +857,16 @@ class _AwardsBoardState extends State<AwardsBoard> {
                 ),
                 const SizedBox(width: 12),
                 points,
-                if (!nobody) ...[const SizedBox(width: 12), check],
+                if (!nobody) ...[
+                  const SizedBox(width: 12),
+                  check(worded: false),
+                ],
               ],
             );
           }
           return Row(
             children: [
-              SizedBox(width: 136 * scale, child: prize),
+              SizedBox(width: 136 * scale, child: r.again ? null : prize),
               SizedBox(width: 104 * scale, child: award),
               const SizedBox(width: 12),
               Expanded(
@@ -645,28 +880,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
               const SizedBox(width: 16),
               SizedBox(
                 width: 120 * scale,
-                child: nobody
-                    ? null
-                    : Row(
-                        children: [
-                          check,
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: ExcludeSemantics(
-                              child: GestureDetector(
-                                onTap: () => tick(r.key, !ticked),
-                                child: MouseRegion(
-                                  cursor: SystemMouseCursors.click,
-                                  child: Text(
-                                    'Handed out',
-                                    style: muted.copyWith(fontSize: 13),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                child: nobody ? null : check(worded: true),
               ),
             ],
           );

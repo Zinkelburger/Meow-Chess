@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/domain/event_check.dart';
+import 'package:meow_chess/domain/membership.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/domain/pairing.dart';
 import 'package:meow_chess/domain/pairing_quality.dart';
 import 'package:meow_chess/domain/prizes.dart';
+import 'package:meow_chess/domain/us_chess.dart' show isMemberId;
 
 Player player(int i, {String team = '', String memberId = ''}) => Player(
   id: 'p$i',
@@ -11,6 +13,9 @@ Player player(int i, {String team = '', String memberId = ''}) => Player(
   rating: 1900 - i * 20,
   team: team,
   memberId: memberId,
+  membershipEvidence: isMemberId(memberId)
+      ? statedMembership(memberId, '2099-01-31', provider: membershipByHand)
+      : const {},
 );
 
 Game game(int round, int board, int white, int black, [Outcome? outcome]) =>
@@ -29,7 +34,12 @@ Event event(
   Section Function(Section)? section,
   List<Section> more = const [],
 }) {
-  final people = roster ?? [for (var i = 0; i < players; i++) player(i)];
+  final people =
+      roster ??
+      [
+        for (var i = 0; i < players; i++)
+          player(i, memberId: '${12000000 + i}'),
+      ];
   final open = Section(
     id: 's',
     name: 'Open',
@@ -70,6 +80,33 @@ void main() {
     );
     expect(check.report(), contains('Nothing found.'));
     expect(check.report(), contains('Checked'));
+  });
+
+  test('a player to be rated without a US Chess ID is named, once', () {
+    const title = 'A US Chess ID for every player to be rated';
+    final e = event(
+      const [],
+      roster: [
+        player(0, memberId: '12000000'),
+        player(1),
+        player(2, memberId: '123'),
+        // The second entry a side game gives Player 1.
+        Player(id: 'p3', name: 'Player 1', rating: 1880, personId: 'p1'),
+      ],
+      players: 4,
+    );
+    final found = line(checkEvent(e), title).findings.single;
+    expect(found.level, CheckLevel.look);
+    expect(found.players, ['p1', 'p2']);
+    expect(found.message, contains('Player 1, Player 2.'));
+    // Nobody reports an unrated section.
+    final unrated = event(
+      const [],
+      roster: e.players,
+      players: 4,
+      section: (s) => s.copy(unrated: true),
+    );
+    expect(line(checkEvent(unrated), title).ran, isFalse);
   });
 
   test('before any round, the pairing checks say they did not run', () {

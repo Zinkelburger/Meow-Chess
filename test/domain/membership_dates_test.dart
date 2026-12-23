@@ -106,6 +106,13 @@ void main() {
     final listed = advice(mixed);
     expect(listed, hasLength(2));
     expect(listed.every((i) => !i.blocking), isTrue);
+    // Neither is optional: US Chess does not rate the section until then,
+    // and both are fixed at the expiration date.
+    expect(listed.every((i) => i.holdsRating), isTrue);
+    expect(
+      {for (final i in listed) ...i.repairs.map((r) => r.field)},
+      {'memberExpires'},
+    );
     expect(listed.first.message, contains(a.name));
     expect(listed.last.message, allOf(contains(x.name), contains(y.name)));
 

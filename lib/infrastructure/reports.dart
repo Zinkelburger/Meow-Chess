@@ -327,11 +327,12 @@ String prizeReport(Event e, {String? sectionId}) {
     (s) => s.players.isNotEmpty && (sectionId == null || s.id == sectionId),
   )) {
     final a = allocatePrizes(e, s);
+    final payout = PrizePayout.of(e, s);
     final teams = allocateTeamPrizes(e, s);
     lines.add(
       '${s.name} — ${a.entries} entries'
       '${a.table.basedOn > 0 ? ', based on ${a.table.basedOn}' : ''}'
-      '${a.payoutPercent == 100 ? '' : ', paying ${a.payoutPercent}%'}',
+      '${payout.reduced ? ', paying ${payout.paying}' : ''}',
     );
     if (!teams.isEmpty) lines.addAll([..._teamPrizeLines(teams), '']);
     if (a.table.isEmpty) {
@@ -1405,13 +1406,14 @@ Future<Uint8List> reportPdf(
     }
     if (kind == ReportKind.prizes) {
       final a = allocatePrizes(e, s);
+      final payout = PrizePayout.of(e, s);
       final teamPrizes = allocateTeamPrizes(e, s);
       // Before the first result the whole field is level on nothing.
       final played = prizePlayStarted(s);
       title(
         'Prizes · ${a.entries} entries'
         '${a.table.basedOn > 0 ? ' · based on ${a.table.basedOn}' : ''}'
-        '${a.payoutPercent == 100 ? '' : ' · paying ${a.payoutPercent}%'}',
+        '${payout.reduced ? ' · paying ${payout.paying}' : ''}',
       );
       if (!teamPrizes.isEmpty) {
         grid(

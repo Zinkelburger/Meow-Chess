@@ -452,7 +452,17 @@ class _WorkspaceState extends State<Workspace> {
     );
   }
 
-  void pairSideGame(String id) => dock.show(
+  /// Finish & export: Export from its top, where the awards are, and not
+  /// where it was last read, as its own tab opens it.
+  void finish() {
+    if (go(TaskView.reports)) {
+      c.workspaceState.writeMap(reportsPlaceKey, {'scroll': 0});
+    }
+  }
+
+  /// Without [id] the game goes into the event's side games, which start
+  /// with their first game.
+  void pairSideGame([String? id]) => dock.show(
     'side-game',
     SideGamePanel(
       controller: c,
@@ -853,6 +863,7 @@ class _WorkspaceState extends State<Workspace> {
                               onNewSection: newSection,
                               onEditQuadPairings: editQuadPairings,
                               onSetUp: setUp,
+                              onPairSideGame: pairSideGame,
                               action: view != TaskView.results
                                   ? null
                                   : PairingControl(
@@ -862,7 +873,7 @@ class _WorkspaceState extends State<Workspace> {
                                       pairing: pairing,
                                       onPair: pair,
                                       onPairSideGame: pairSideGame,
-                                      onFinish: () => go(TaskView.reports),
+                                      onFinish: finish,
                                       onSetUp: setUp,
                                       onShowMissing: () =>
                                           resultsKeys[section?.id ?? 'all']
@@ -1129,7 +1140,7 @@ class _WorkspaceState extends State<Workspace> {
       case SectionMenuAction.settings:
         if (pickSection(id)) sectionSettings();
       case SectionMenuAction.sideGame:
-        if (pickSection(id)) pairSideGame(id!);
+        if (pickSection(id)) pairSideGame(id);
       case SectionMenuAction.combine:
         if (pickSection(id)) combine();
       case SectionMenuAction.help:
