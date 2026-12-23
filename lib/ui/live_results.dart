@@ -504,7 +504,7 @@ class LiveResultsStrip extends StatelessWidget {
           1;
       return Container(
         key: const ValueKey('live-results'),
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        margin: const EdgeInsets.fromLTRB(pageGutter, 0, pageGutter, 8),
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
         decoration: BoxDecoration(
           color: colors.secondaryContainer,

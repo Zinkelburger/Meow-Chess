@@ -843,7 +843,7 @@ class _CrosstableToolbar extends StatelessWidget {
             )
           : null,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        padding: const EdgeInsets.fromLTRB(pageGutter, 0, pageGutter, 8),
         child: Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -965,13 +965,13 @@ class _RosterTable extends StatelessWidget {
     }
     return Padding(
       padding: standingsOnly
-          ? const EdgeInsets.fromLTRB(12, 4, 12, 12)
+          ? const EdgeInsets.fromLTRB(pageGutter, 4, pageGutter, 12)
           : const EdgeInsets.fromLTRB(pageGutter, 0, pageGutter, 8),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
           final minimum = width * scale;
-          // As wide as the boards pane beside it grows (760 less padding).
+          // As wide as the boards pane beside it grows (its sheet, less padding).
           final available = constraints.maxWidth.clamp(0.0, 736 * scale);
           return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -1304,7 +1304,7 @@ class _EmptyGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+    padding: const EdgeInsets.fromLTRB(pageGutter, 12, pageGutter, 12),
     child: Text(
       standingsOnly
           ? 'No players yet.'

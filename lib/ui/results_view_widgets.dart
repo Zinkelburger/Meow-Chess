@@ -1,7 +1,7 @@
 part of 'results_view.dart';
 
 /// The widest a pane of boards grows, before text scaling.
-const _widestPane = 760.0;
+const _widestPane = 736.0 + 2 * pageGutter;
 
 /// The least width the boards and the crosstable share, and the least of it
 /// the boards take, before text scaling. In less, the boards' tools need a
@@ -128,7 +128,7 @@ class _PairingsLayout extends StatelessWidget {
           sectionId: sectionId,
           standingsOnly: true,
           onPlayer: onPlayer,
-          standingsRoom: (crossWidth - 24) / scale,
+          standingsRoom: (crossWidth - 2 * pageGutter) / scale,
           standingsRound: round,
           standingsNarrow: narrow,
           standingsLayout: (heading, toolbar, table) {
@@ -630,7 +630,7 @@ class _BoardToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+    padding: const EdgeInsets.fromLTRB(pageGutter, 0, pageGutter, 8),
     child: Stack(
       children: [
         // Kept in place unseen while editing, so the boards keep theirs.
@@ -890,7 +890,7 @@ class _NoBoards extends StatelessWidget {
           liveRegion: true,
           child: Container(
             key: const ValueKey('all-results-entered'),
-            margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            margin: const EdgeInsets.fromLTRB(pageGutter, 4, pageGutter, 12),
             decoration: BoxDecoration(
               border: Border.all(
                 color: doneNode.hasFocus
@@ -941,7 +941,7 @@ class _NothingToPair extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     key: const ValueKey('nothing-to-pair'),
-    padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+    padding: const EdgeInsets.fromLTRB(pageGutter, 16, pageGutter, 16),
     child: Align(
       alignment: Alignment.topLeft,
       child: ConstrainedBox(
@@ -997,7 +997,7 @@ class _WithdrawnNotice extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Container(
       key: const ValueKey('repair-notice'),
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      margin: const EdgeInsets.fromLTRB(pageGutter, 0, pageGutter, 8),
       padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
       decoration: BoxDecoration(
         color: colors.secondaryContainer,
@@ -1341,7 +1341,7 @@ class _ScheduleIssue extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Container(
       key: ValueKey(('quad-schedule-issue', sectionId)),
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      margin: const EdgeInsets.fromLTRB(pageGutter, 0, pageGutter, 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: colors.errorContainer,
@@ -1382,7 +1382,7 @@ class _BoardFrame extends StatelessWidget {
             shown: width >= 640 * scale,
             width: width,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+              padding: const EdgeInsets.fromLTRB(pageGutter, 4, pageGutter, 12),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: colors.surfaceContainerLowest,
