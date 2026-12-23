@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meow_chess/domain/model.dart' show Format;
+import 'package:meow_chess/domain/model.dart' show Format, TournamentException;
 import 'package:meow_chess/infrastructure/reports.dart';
 import 'package:meow_chess/ui/panels.dart';
 import 'package:meow_chess/ui/side_panel.dart';
@@ -185,6 +185,38 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('print-kind-packet')));
     await tester.pump();
     expect(panel().kind, ReportKind.packet);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('with nothing to print the panel says only why, and Print is '
+      'grey', (tester) async {
+    final c = fixture(count: 4, format: Format.swiss);
+    addTearDown(c.dispose);
+    const why = 'Every board already has its result, so no slips are needed.';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: meowTheme(Brightness.light),
+        home: Scaffold(
+          body: PrintPanel(
+            event: c.event!,
+            controller: c,
+            kind: ReportKind.slips,
+            onClose: () {},
+            generate: (_) => Future.error(const TournamentException(why)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(why), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    for (final key in ['print-preview', 'save-pdf']) {
+      expect(
+        tester.widget<ButtonStyleButton>(find.byKey(ValueKey(key))).onPressed,
+        isNull,
+        reason: key,
+      );
+    }
     await tester.pumpWidget(const SizedBox());
   });
 }
