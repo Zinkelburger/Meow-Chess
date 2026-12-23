@@ -3,6 +3,7 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
@@ -10,6 +11,7 @@ import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 
 import '../support.dart';
+import 'inter.dart';
 import 'workspace_host.dart';
 
 final warning = find.byKey(const ValueKey('swap-warning'));
@@ -290,6 +292,83 @@ void main() {
     expect(tester.getRect(find.byKey(ValueKey('bye-$seated'))), row);
     await chord(tester, LogicalKeyboardKey.keyZ);
     expect(last(c).byes.single.player, had);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('with every section on screen, the grey Change pairings says '
+      'to choose a tab', (tester) async {
+    final c = await secondRound(tester);
+    final open = c.event!.sections.first;
+    c.change(
+      'Another section',
+      c.event!.copy(
+        sections: [
+          open,
+          Section(
+            id: 'other',
+            name: 'Other',
+            players: const [],
+            format: Format.swiss,
+            plannedRounds: 4,
+          ),
+        ],
+      ),
+    );
+    await mountWorkspace(tester, c);
+    await openPairings(tester, c);
+    const why = 'Choose a section tab to change its pairings';
+    expect(find.byTooltip(why), findsNothing);
+    await pickTab(tester, 'all');
+    final button = find.byKey(const ValueKey('change-pairings'));
+    expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+    expect(
+      find.ancestor(of: button, matching: find.byTooltip(why)),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a warning about the swaps made is not cut off on a laptop', (
+    tester,
+  ) async {
+    await loadInter();
+    final c = await secondRound(tester);
+    for (final (i, name) in [
+      'Iris Fairbairn',
+      'Mina Ironside',
+      'Roderic Rushmere',
+      'Gideon Garrow',
+    ].indexed) {
+      c.savePlayer(c.event!.player('p$i').copy(name: name));
+    }
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await openPairings(tester, c);
+    await editPairings(tester);
+    // Everyone back against their round 1 opponent: two warnings.
+    final first = meetings(c.event!.sections.first.rounds.first);
+    final [a, b] = last(c).games;
+    final met = [
+      b.white,
+      b.black,
+    ].firstWhere((id) => first.contains(([a.white, id]..sort()).join('-')));
+    await swap(tester, c, a.black, met);
+    final text = tester.widget<Text>(warning).data!;
+    expect(text, startsWith('2 pairings to check: '));
+    // Who meets again can be read; it was cut before that.
+    final end = text.indexOf('meet again') + 'meet again'.length;
+    expect(
+      tester
+          .renderObject<RenderParagraph>(
+            find.descendant(of: warning, matching: find.byType(RichText)),
+          )
+          .getBoxesForSelection(
+            TextSelection(baseOffset: end - 1, extentOffset: end),
+          ),
+      isNotEmpty,
+      reason: text,
+    );
+    expect(find.textContaining('Click two players'), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 }

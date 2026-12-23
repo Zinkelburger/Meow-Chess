@@ -41,6 +41,7 @@ class SearchField extends StatelessWidget {
     required this.onChanged,
     this.onSubmitted,
     this.onEscape,
+    this.focusNode,
     this.width = 200,
     this.enabled = true,
     super.key,
@@ -51,6 +52,7 @@ class SearchField extends StatelessWidget {
 
   /// What Esc does while there is a search; without one Esc is not taken.
   final VoidCallback? onEscape;
+  final FocusNode? focusNode;
 
   /// Unscaled width; grows with the text scale.
   final double width;
@@ -72,6 +74,7 @@ class SearchField extends StatelessWidget {
         height: height,
         child: TextField(
           controller: controller,
+          focusNode: focusNode,
           enabled: enabled,
           maxLines: 1,
           textAlignVertical: TextAlignVertical.center,

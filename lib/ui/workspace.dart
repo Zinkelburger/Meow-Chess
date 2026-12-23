@@ -1423,11 +1423,13 @@ class WorkspaceState extends State<Workspace> {
           ),
         );
 
-  /// Ctrl+Z inside a text field belongs to the field, not event history.
+  /// Ctrl+Z inside a text field belongs to the field, not event history. In
+  /// Search after a result, with nothing typed since, it is for the result.
   bool get editingText =>
       FocusManager.instance.primaryFocus?.context
-          ?.findAncestorWidgetOfExactType<EditableText>() !=
-      null;
+              ?.findAncestorWidgetOfExactType<EditableText>() !=
+          null &&
+      !resultsKeys.values.any((k) => k.currentState?.searchRests ?? false);
 }
 
 /// What Ctrl+P prints on [view]: the section shown, if it still exists,

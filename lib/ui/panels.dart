@@ -167,7 +167,11 @@ class DockController extends ChangeNotifier {
     final focus = _returnFocus;
     _returnFocus = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (focus?.context != null && focus!.canRequestFocus) {
+      // A control scrolled away since would take the focus only once it is
+      // scrolled back, whatever has it then.
+      if (focus != null &&
+          (focus.context?.mounted ?? false) &&
+          focus.canRequestFocus) {
         focus.requestFocus();
       }
     });
@@ -1072,9 +1076,22 @@ class _PrintPanelState extends State<PrintPanel> {
   // (such as nothing to print) is shown by the preview that is, not raised
   // as an unhandled one. Found by the UI fuzzer.
   _PrintPreviewJob createPreview(Event event) {
-    final a4 = service.a4;
-    return _PrintPreviewJob(event, generate(event, a4: a4)..ignore(), a4: a4);
+    final a4 = service.a4, pdf = generate(event, a4: a4);
+    pdf.then<void>(
+      (_) {},
+      onError: (_) {
+        if (mounted) {
+          setState(() {
+            failed = pdf;
+          });
+        }
+      },
+    );
+    return _PrintPreviewJob(event, pdf, a4: a4);
   }
+
+  /// The last preview that could not be made: there is nothing to print.
+  Future<Uint8List>? failed;
 
   /// Printers to choose from, shown in the panel while a print waits for
   /// one; [choosing] completes with the TD's choice, or null for Cancel.
@@ -1482,7 +1499,8 @@ class _PrintPanelState extends State<PrintPanel> {
           if (s.players.isNotEmpty && !widget.roundNumbers!.containsKey(s.id))
             s.name,
     ];
-    final canPrint = preview.canPrint(currentRevision);
+    final current = preview.canPrint(currentRevision);
+    final canPrint = current && !identical(preview.pdf, failed);
     final colors = Theme.of(context).colorScheme;
     final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
     return SidePanel(
@@ -1681,7 +1699,7 @@ class _PrintPanelState extends State<PrintPanel> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.stretch,
                                       children: [
-                                        if (stale) _staleNotice(canPrint),
+                                        if (stale) _staleNotice(current),
                                         if (stale && printers != null)
                                           const SizedBox(height: 16),
                                         if (printers case final available?)
@@ -1939,6 +1957,13 @@ class _PrintPanelState extends State<PrintPanel> {
         return const Center(child: Text('Preparing…'));
       }
       if (result.hasError) {
+        // Nothing went wrong: there is nothing to print, and it says why.
+        if (result.error case TournamentException(:final message)) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Text(message),
+          );
+        }
         return SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(

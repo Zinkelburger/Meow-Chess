@@ -309,7 +309,7 @@ BoardRow? firstOpenRow(List<BoardRow> visible) =>
 /// Where the cursor belongs when it comes back to the boards at [gameId]
 /// without the director having put it there, as when a panel closes: that
 /// board while a key typed there replaces nothing without asking, otherwise
-/// the next one missing a result. Null when none is, and the cursor should
+/// the first one missing a result. Null when none is, and the cursor should
 /// rest where no key does anything.
 String? restingGame(List<BoardRow> visible, String gameId) {
   final row = visible.where((r) => r.game.id == gameId).firstOrNull;
@@ -317,7 +317,30 @@ String? restingGame(List<BoardRow> visible, String gameId) {
       (!row.game.outcome.resolved || isEarlierRound(row.section, row.round))) {
     return gameId;
   }
-  return nextOpenGame([for (final r in visible) r.game.id], visible, gameId);
+  return visible.where((r) => !r.game.outcome.resolved).firstOrNull?.game.id;
+}
+
+/// The game that [gameId] in [before] is in [after]: itself, or, once a swap,
+/// a re-pairing or a merge has made the round's games anew, the one now on
+/// its board. Null when there is none.
+String? sameBoard(Event before, Event after, String gameId) {
+  if (after.games.any((g) => g.id == gameId)) return gameId;
+  for (final s in before.sections) {
+    for (final r in s.rounds) {
+      for (final g in r.games) {
+        if (g.id != gameId) continue;
+        return after.sections
+            .where((x) => x.id == s.id)
+            .expand((x) => x.rounds)
+            .where((x) => x.number == r.number)
+            .expand((x) => x.games)
+            .where((x) => x.board == g.board && x.leg == g.leg)
+            .firstOrNull
+            ?.id;
+      }
+    }
+  }
+  return null;
 }
 
 /// The one box Tab enters the grid at. While the grid has the cursor

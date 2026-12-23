@@ -15,6 +15,7 @@ Future<TournamentController> paired(
   WidgetTester tester, {
   int n = 10,
   int sections = 1,
+  String Function(int)? name,
 }) async {
   final c = TournamentController(SqliteEventRepository(':memory:'))
     ..create('Club Open');
@@ -23,7 +24,7 @@ Future<TournamentController> paired(
     for (var i = 0; i < n * sections; i++)
       Player(
         id: 'p$i',
-        name: 'Player ${i.toString().padLeft(2, '0')}',
+        name: name?.call(i) ?? 'Player ${i.toString().padLeft(2, '0')}',
         rating: 2000 - i * (n > 40 ? 20 : 37),
       ),
   ]);
@@ -276,14 +277,12 @@ void main() {
     await chord(tester, LogicalKeyboardKey.keyZ);
     await press(tester, one);
     expect(outcome(c, g[1]), Outcome.whiteWin);
-    // The website enters the board under the cursor: a key meant for it
-    // must not land on the next one.
+    // The website enters the board under the cursor, which the filter takes
+    // away: the cursor goes to the first board still missing.
     expect(focused(), box(g[2]));
     c.recordResult(g[2].id, Outcome.draw, source: 'example.org');
     await tester.pumpAndSettle();
-    await press(tester, one);
-    expect(outcome(c, g[2]), Outcome.draw);
-    expect(outcome(c, g[3]), Outcome.unreported);
+    expect(focused(), box(g[3]));
     await chord(tester, LogicalKeyboardKey.keyZ);
     expect(outcome(c, g[2]), Outcome.unreported);
     await tester.pumpWidget(const SizedBox());

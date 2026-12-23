@@ -29,6 +29,15 @@ void dropFocus(BuildContext context) {
   }
 }
 
+/// Focuses [node] and forgets what had the focus before it. When a control
+/// goes, Flutter hands its focus back to the one before: on the boards that
+/// was a board finished long ago, whose result the next key replaced.
+void focusAlone(FocusNode node) => node
+  ..requestFocus()
+  // Only this empties the list kept for going back.
+  ..unfocus()
+  ..requestFocus();
+
 /// Focus nodes made on demand for keyed widgets, such as one score box per
 /// game, and freed once their widgets are no longer shown. Without the
 /// freeing, a view that stays open all event keeps a node for every game
@@ -52,8 +61,14 @@ class FocusNodePool {
   /// Whether any node has focus.
   bool get hasFocus => _nodes.values.any((node) => node.hasFocus);
 
+  /// The key whose node has primary focus, if one does.
+  String? get focusedKey => _nodes.entries
+      .where((entry) => entry.value.hasPrimaryFocus)
+      .firstOrNull
+      ?.key;
+
   /// Whether any node has primary focus.
-  bool get hasPrimaryFocus => _nodes.values.any((node) => node.hasPrimaryFocus);
+  bool get hasPrimaryFocus => focusedKey != null;
 
   /// Frees every node whose key is not in [shown], the keys this build
   /// shows. Called while building: a freed node's Focus widget leaves the

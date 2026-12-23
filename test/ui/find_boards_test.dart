@@ -75,6 +75,33 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('going to the missing boards does not leave the next round '
+      'showing only those', (tester) async {
+    final c = await playedRound(tester);
+    final s = c.event!.sections.first;
+    c.recordResult(s.rounds.last.games.first.id, Outcome.draw);
+    await mountWorkspace(tester, c);
+    await tester.tap(find.text('Pairings').first);
+    await tester.pumpAndSettle();
+    await pickTab(tester, s.id);
+    bool only() => tester.widget<FilterChip>(find.byType(FilterChip)).selected;
+    await tester.tap(find.byKey(const ValueKey('show-missing')));
+    await tester.pumpAndSettle();
+    expect(only(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    c.post((await tester.runAsync(() => c.propose(sectionId: s.id)))!);
+    await tester.pumpAndSettle();
+    expect(only(), isFalse);
+    final [first, second] = c.event!.sections.first.rounds.last.games;
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    for (final g in [first, second]) {
+      expect(find.byKey(ValueKey('game-${g.id}')), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final scale in [1.0, 2.0]) {
     testWidgets('crosstable cells name the color and opponent at '
         '${scale}x text', (tester) async {

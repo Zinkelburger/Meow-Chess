@@ -130,8 +130,21 @@ class SectionTabs extends StatelessWidget {
       final pairs = event.sections.any((s) => !hasFixedQuadSchedule(s));
       final menuWidth = _outlinedWidth(context, 'Sections');
       final tabs = room - menuWidth - _gap;
+      // Tabs a little short of room take it from the step, whose words wrap.
+      final spare =
+          tabs -
+          _tabbed.fold(
+            0.0,
+            (sum, s) =>
+                sum +
+                _reservedWidth(context, s.name, progress(event, s), s) +
+                _tabChrome,
+          );
+      final step = (width * 0.36).clamp(500 * scale, 640 * scale);
       final slot = pairs
-          ? (width * 0.36).clamp(500 * scale, 640 * scale)
+          ? spare < step && spare >= 440 * scale
+                ? spare.floorToDouble()
+                : step
           : tabs - 300 * scale >= _roomyTabs * scale
           ? 300 * scale
           : PairingControl.finishWidth(context) + _gap;
@@ -143,7 +156,7 @@ class SectionTabs extends StatelessWidget {
       final sections = named >= _roomyTabs * scale
           ? _buttons(context, true)
           : [_menu(context)];
-      final step = [
+      final place = [
         if (!ownLine)
           Container(
             key: const ValueKey('page-action'),
@@ -165,7 +178,7 @@ class SectionTabs extends StatelessWidget {
       final strip = _strip(context, [
         // The step's place is often empty, so it lies before the buttons,
         // which keep the corner they have on Players.
-        ...step,
+        ...place,
         if (!ownLine) const SizedBox(width: _gap),
         ...sections,
       ]);

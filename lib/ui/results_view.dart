@@ -90,8 +90,6 @@ class ResultsViewState extends State<ResultsView> {
 
   void showPlayer(String? id, {String? focus}) {
     if (!applyCardEdits()) return;
-    // From one card to another, the board is still the one left first.
-    if (id != null && openPlayerId == null) leaveFor();
     if (id != null) {
       Dock.maybeOf(context)?.claim(panelOwner);
     } else if (Dock.maybeOf(context)?.id == panelOwner) {
@@ -103,17 +101,40 @@ class ResultsViewState extends State<ResultsView> {
       assumeFor = null;
       repairing = false;
     });
+    if (id == null) return settle();
     // Result shortcuts should not fire while inspecting a player.
     FocusManager.instance.primaryFocus?.unfocus();
-    if (id == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => settle());
-    }
+  }
+
+  /// The menu of the player [id], at [position]. Closed without opening
+  /// anything, it gives the cursor back.
+  Future<void> showMenuOf(String id, Offset position) async {
+    final dock = Dock.maybeOf(context), was = (dock?.id, openPlayerId);
+    await showPlayerMenu(
+      context,
+      c,
+      id,
+      position,
+      onByes: (id) => showPlayer(id, focus: 'byes'),
+    );
+    if (mounted && (dock?.id, openPlayerId) == was) settle();
   }
 
   /// Starts where the boards were left, so coming back shows no other place
   /// first.
   late final scroll = ScrollController(initialScrollOffset: scrollOffset);
   final jump = TextEditingController();
+  final searchNode = FocusNode(debugLabel: 'board search');
+
+  /// The search whose last board has just got its result; null once anything
+  /// is typed in Search.
+  String? searched;
+
+  /// The cursor waits in Search for the next slip's number.
+  bool get searchRests =>
+      searchNode.hasPrimaryFocus &&
+      jump.text.isNotEmpty &&
+      jump.text == searched;
 
   /// Why the boards not started are being paired again, the boards the
   /// director says have started, and the late entries ticked or unticked by
@@ -136,6 +157,8 @@ class ResultsViewState extends State<ResultsView> {
         invalidKey = false;
         // Back on a board: the status line names it again.
         allEntered = false;
+        // When this box goes, the cursor goes where [settle] says.
+        focusAlone(node);
         remember();
       } else if (!white && activeBox == key) {
         // Black's column is for the one entry it was chosen for. Slips are
@@ -244,17 +267,13 @@ class ResultsViewState extends State<ResultsView> {
   late Event seen;
   ({String verb, int from, int to})? seenMove;
 
-  /// The board the cursor was on when a panel was opened from it.
-  String? cameFrom;
   bool dockOpen = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final open = Dock.maybeOf(context)?.id != null;
-    if (dockOpen && !open) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => settle());
-    }
+    if (dockOpen && !open) settle();
     dockOpen = open;
   }
 
@@ -334,12 +353,26 @@ class ResultsViewState extends State<ResultsView> {
       allEntered = invalidKey = false;
       activeBox = _aim = null;
       jump.clear();
+      // Missing only was for the round just finished: in the new one each
+      // board would vanish as it is typed.
+      int paired(Event e) => e.sections.fold(0, (n, s) => n + s.rounds.length);
+      if (paired(c.pairingEvent) > paired(seen)) {
+        c.workspaceState.write('pairings-missing-only', 'false');
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (scroll.hasClients) scroll.jumpTo(0);
         focusFirst();
       });
     } else {
+      if (activeBox case final was?) {
+        final now = sameBoard(seen, c.pairingEvent, gameOfBox(was));
+        if (now != gameOfBox(was)) {
+          activeBox = now == null ? null : boxKey(now, true);
+          _aim = null;
+          settle();
+        }
+      }
       followMove();
     }
     seen = c.pairingEvent;
@@ -359,6 +392,7 @@ class ResultsViewState extends State<ResultsView> {
     scroll.dispose();
     stackedScroll.dispose();
     jump.dispose();
+    searchNode.dispose();
     repairReason.dispose();
     super.dispose();
   }
@@ -674,15 +708,24 @@ class ResultsViewState extends State<ResultsView> {
   }
 
   /// Nothing is left to enter: the cursor moves to the completion status,
-  /// so the next key changes nothing.
+  /// so the next key changes nothing. After a search it moves to Search,
+  /// where the next slip's number replaces this one.
   void rest() {
     _aim = null;
-    _resting = true;
     setState(() => allEntered = true);
+    if (jump.text.trim().isNotEmpty) {
+      searched = jump.text;
+      jump.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: jump.text.length,
+      );
+      return searchNode.requestFocus();
+    }
+    _resting = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_resting) return;
       _resting = false;
-      _built(doneNode) ? doneNode.requestFocus() : dropFocus(context);
+      _built(doneNode) ? focusAlone(doneNode) : dropFocus(context);
     });
   }
 
@@ -692,30 +735,32 @@ class ResultsViewState extends State<ResultsView> {
     FocusManager.instance.applyFocusChangesIfNeeded();
     return boxes.hasPrimaryFocus ||
         doneNode.hasPrimaryFocus ||
+        searchRests ||
         focusIsIdle(context);
   }
 
-  /// A panel has closed and focus is back where it was opened from. If that
-  /// is a score box, the next key must not land in Black's column or on a
-  /// finished board only because the panel was opened there.
+  /// The one rule for where the cursor goes when the director has not put it
+  /// anywhere: the box it was in is gone (a swap, a re-pairing, a filter, a
+  /// result from elsewhere), or a panel, card or menu closes. In a box still
+  /// listed it stays, as it does in a field, on a button or in the
+  /// crosstable. Otherwise it goes to the board it was last on while that has
+  /// no result, or to the first without one (see [restingGame]): the next
+  /// slip never replaces a result.
   void settle() {
-    if (!mounted) return;
-    final from = cameFrom;
-    cameFrom = null;
-    if (!cursorFree) return;
-    var at = boxes.hasPrimaryFocus ? gameOfBox(activeBox!) : from;
-    // A swap made in the panel replaces the boards of a quad, the one the
-    // cursor was on among them: it goes to the first still to enter.
-    if (activeBox case final was? when at == null) {
-      final id = gameOfBox(was);
-      if (!visibleRows().any((r) => r.game.id == id)) at = id;
-    }
-    if (at != null) resume(at);
+    // Noted now: a closing panel gives the focus to where it was opened from,
+    // which may be a board left long ago.
+    final at = boxes.focusedKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Already on its way, as after a result.
+      if (!mounted || _aim != null || _resting) return;
+      final last = activeBox;
+      if (at != null && visibleRows().any((r) => r.game.id == gameOfBox(at))) {
+        return focusBox(gameOfBox(at), at.endsWith('-w'));
+      }
+      if (!cursorFree) return;
+      last == null ? focusFirst() : resume(gameOfBox(last));
+    });
   }
-
-  /// Notes the board a panel is being opened from.
-  void leaveFor() =>
-      cameFrom = boxes.hasPrimaryFocus ? gameOfBox(activeBox!) : null;
 
   /// After Undo, Redo or a move in History, the cursor follows the result:
   /// to the box an undone key was typed in, so the right key lands there,
@@ -816,7 +861,6 @@ class ResultsViewState extends State<ResultsView> {
     }
     if (c.correctionHasDependencies(row.game.id)) {
       // Later rounds depend on this result, so it opens beside the table.
-      leaveFor();
       openResultCorrection(
         context,
         c,
@@ -970,7 +1014,6 @@ class ResultsViewState extends State<ResultsView> {
         showPlayer(white ? g.white : g.black);
       case GridCorrect():
         // The review opens beside the table.
-        leaveFor();
         openResultCorrection(context, c, g.id, white: white);
       case GridRefuse(:final draw):
         setState(() {
@@ -986,7 +1029,6 @@ class ResultsViewState extends State<ResultsView> {
 
   void assume(String gameId) {
     if (!applyCardEdits()) return;
-    leaveFor();
     setState(() {
       Dock.maybeOf(context)?.claim(panelOwner);
       assumeFor = gameId;
@@ -1064,10 +1106,6 @@ class ResultsViewState extends State<ResultsView> {
               )
             : repairedNotice(c.event!, old, round),
       );
-      // The menu this came from is gone, and the boards are new.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) focusFirst();
-      });
     } catch (error) {
       if (mounted) showFailure(context, error);
     } finally {
@@ -1112,6 +1150,7 @@ class ResultsViewState extends State<ResultsView> {
   /// First click picks a player; the second swaps the two, saved as a new
   /// pairing revision. Two players on one board swap colours.
   void pickSwap(String id) {
+    settle();
     final next = pickForSwap(swapPick, id);
     setState(() {
       swapPick = next.pick;
@@ -1164,17 +1203,11 @@ class ResultsViewState extends State<ResultsView> {
     // Tab enters the grid at the active box, or the first board missing a
     // result; every other box is reached with the arrows.
     entryBox = entryBoxFor(visible, activeBox, focused: boxes.hasFocus);
-    if (activeBox case final box?
-        when boxes.hasPrimaryFocus &&
-            !visible.any((r) => r.game.id == gameOfBox(box))) {
-      // The board under the cursor is leaving the sheet, as when the website
-      // enters its result with Missing only on. The cursor goes nowhere by
-      // itself, and the shortcuts keep working.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        // Asked in this order: cursorFree lets a box that asked for the cursor
-        // since, as a round button does, have it first.
-        if (mounted && cursorFree && !boxes.hasPrimaryFocus) dropFocus(context);
-      });
+    // The board under the cursor is leaving the sheet, as when the website
+    // enters its result with Missing only on.
+    if (boxes.focusedKey case final box?
+        when !visible.any((r) => r.game.id == gameOfBox(box))) {
+      settle();
     }
     // Boxes of games no longer listed (earlier rounds, filtered boards) are
     // freed; they are made again if their games come back.
@@ -1239,8 +1272,15 @@ class ResultsViewState extends State<ResultsView> {
           : null,
       onPartners: (s) => showBughousePartners(context, c, sectionId: s.id),
       roundNumbers: roundNumbers,
-      // Quads list their whole schedule beside a Swiss section's round.
-      selectedRound: sections.any(selection.allRoundsOf)
+      // Quads list their whole schedule beside a Swiss section's round, and
+      // Swiss sections can be a round apart: no one round is on screen then.
+      selectedRound:
+          sections.any(selection.allRoundsOf) ||
+              {
+                    for (final (s, r) in shown)
+                      if (!hasFixedQuadSchedule(s)) r.number,
+                  }.length >
+                  1
           ? null
           : selection.selectedRound ?? roundNumbers.lastOrNull,
       showAllRounds: selection.showAllRounds,
@@ -1257,11 +1297,22 @@ class ResultsViewState extends State<ResultsView> {
     final boardToolbar = _BoardToolbar(
       controller: c,
       search: jump,
+      searchNode: searchNode,
       searchable: shown.isNotEmpty,
-      onSearchChanged: () => setState(() {}),
+      onSearchChanged: () => setState(() {
+        allEntered = false;
+        searched = null;
+      }),
       onSearchSubmitted: () {
         final first = firstOpenRow(visibleRows());
-        if (first != null) focusBox(first.game.id, true);
+        // Finished boards are for one asked for, to change it: not for the
+        // one just entered, nor for no search at all.
+        if (first == null ||
+            first.game.outcome.resolved &&
+                (searchRests || jump.text.trim().isEmpty)) {
+          return;
+        }
+        focusBox(first.game.id, true);
       },
       onSearchEscape: endSearch,
       // A finished Holland prelim offers its final from here.
@@ -1290,8 +1341,13 @@ class ResultsViewState extends State<ResultsView> {
                   // The section is the one on screen.
                   f.message.replaceFirst('${single.$1.name}: ', ''),
               ],
-              onDone: () => setState(stopSwapping),
+              onDone: () {
+                setState(stopSwapping);
+                settle();
+              },
             ),
+      chooseTab: everySection && shown.isNotEmpty,
+      onChangeClosed: settle,
       repair: repair,
       onRepair:
           repair == null ||
@@ -1322,18 +1378,9 @@ class ResultsViewState extends State<ResultsView> {
               setState(
                 () => c.workspaceState.write('pairings-missing-only', '$v'),
               );
-              // Its board gone from the list, the cursor goes on to the
-              // first one missing.
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!mounted) return;
-                if (boxes.hasPrimaryFocus) {
-                  // Its board may now be far down the longer list.
-                  final at = activeBox!;
-                  focusBox(gameOfBox(at), at.endsWith('-w'));
-                } else if (cursorFree) {
-                  focusFirst();
-                }
-              });
+              // The cursor's board may be gone from the list, or far down a
+              // longer one.
+              settle();
             },
       // Always there, greyed until the boards are, so pairing the round
       // does not reflow the toolbar.
@@ -1511,6 +1558,7 @@ class ResultsViewState extends State<ResultsView> {
               blackBox: _scoreBox(row, white: false),
               onTap: () => clickBoard(row.game.id),
               onShowPlayer: showPlayer,
+              onMenu: showMenuOf,
               onPickSwap: pickSwap,
               onWithdraw: withdraw,
             ),
@@ -1526,6 +1574,7 @@ class ResultsViewState extends State<ResultsView> {
             concern: concerns.contains(bye.player),
             onPickSwap: pickSwap,
             onShowPlayer: showPlayer,
+            onMenu: showMenuOf,
           ),
         },
     ];
@@ -1548,7 +1597,7 @@ class ResultsViewState extends State<ResultsView> {
       onKey: (event) => keyAt(g.id, white, event),
       onFocusChange: () => setState(() {}),
       onTap: () => focusBox(g.id, white),
-      onShowPlayer: showPlayer,
+      onMenu: showMenuOf,
     );
   }
 
