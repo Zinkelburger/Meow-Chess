@@ -128,12 +128,16 @@ void main() {
     final games = c.event!.sections.single.rounds.last.games;
     await tester.tap(find.byKey(ValueKey('score-${games[0].id}-w')));
     await tester.pumpAndSettle();
-    var boards = 0, pages = 0;
+    var pages = 0;
+    final boards = <String>[];
     Future<void> count(Future<void> Function() act) async {
-      boards = pages = 0;
+      pages = 0;
+      boards.clear();
       debugOnRebuildDirtyWidget = (e, _) {
         if (e.widget is ResultsView) pages++;
-        if ('${e.widget.runtimeType}' == '_GameRow') boards++;
+        if ('${e.widget.runtimeType}' == '_GameRow') {
+          boards.add((e.widget as dynamic).row.game.id as String);
+        }
       };
       try {
         await act();
@@ -146,11 +150,19 @@ void main() {
     await count(() => tester.sendKeyEvent(LogicalKeyboardKey.digit1));
     expect(c.event!.games.first.outcome, Outcome.whiteWin);
     expect(pages, lessThanOrEqualTo(1));
-    expect(boards, lessThanOrEqualTo(2), reason: 'the board and the next');
+    expect(
+      boards.length,
+      lessThanOrEqualTo(2),
+      reason: 'the board and the next: $boards',
+    );
     final untouched = c.event!.games.skip(1).toList();
     await count(() async => c.undo());
     expect(c.event!.games.first.outcome, Outcome.unreported);
-    expect(boards, lessThanOrEqualTo(2));
+    // The undone board can be drawn twice: without its result, then with the
+    // cursor on it.
+    expect(boards.length, lessThanOrEqualTo(3), reason: '$boards');
+    final (undone, next) = (c.event!.games.first.id, untouched.first.id);
+    expect({undone, next}, containsAll(boards));
     expect(c.event!.games.skip(1), orderedEquals(untouched));
   });
 }
