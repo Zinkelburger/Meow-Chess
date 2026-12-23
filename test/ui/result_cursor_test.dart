@@ -384,7 +384,8 @@ void main() {
       expect(find.byKey(ValueKey('score-${games[0].id}-w')), findsNothing);
       if (entered) {
         // The board looked up is scored first; Esc then works from there.
-        await press(tester, LogicalKeyboardKey.enter);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
         await press(tester, LogicalKeyboardKey.digit1);
         expect(
           c.event!.games.where((g) => g.outcome == Outcome.whiteWin),
