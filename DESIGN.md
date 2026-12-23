@@ -299,6 +299,8 @@ Importing a file or pasted rows is the one task that opens a window over the wor
 ### Score box (signature)
 The heart of the Rounds wall sheet: a 64px by 44px box at each end of a board row holding the result mark (20px SemiBold). Editable boxes are paper with a Ruling Grey border; read-only boxes are Shelf. Focus is a 2px Ledger Blue border. A 12px caption appears for playing, disputed or assumed; disputed marks and captions turn `error`, assumed marks go muted. Unplayed games use the US Chess letters: X for a forfeit win and F for a forfeit (no-show); F typed on a player marks them absent, and F on both players is a double forfeit. Crosstable byes read B--- (full), H--- (half) and U--- (zero). Keys commit immediately and advance.
 
+A waiting box is Paper with a Ruling Grey edge and its board number in SemiBold ink; an entered box has no fill and a hairline edge, with the number muted, so what is missing stands out. That hairline is the one exception to the Three-to-One Edge Rule, because the mark itself identifies the box.
+
 ### Board row and table
 52px ruled rows (hairline at 50%), 19px tabular board number, white on the left and black on the right, row menu at the end. The column header is sticky, on Shelf, 12px. Standings mark shared ranks "T-2".
 
@@ -319,7 +321,7 @@ Byes are listed after the boards. The score column carries the points; a pairing
 Strips with an icon and words, 4px corners, for states that need a sentence: editing pairings (secondaryContainer, swap icon), quad schedule problems (errorContainer), post notes (Step, info icon). On Pairings they sit inside the boards pane above the boards table, never in the heading or toolbar rows the two panes share, so the crosstable beside them never moves. An earlier round is not a banner: the round heading carries a lock icon and "Read-only" (bold "Read-only · choose Correct a result to change it" after a key is typed into a locked box; "Correcting · review each change before saving" in `error` while correcting), and the boards toolbar swaps Edit pairings for **Correct a result** / **Done correcting**. The round chips are the way back to the current round.
 
 ### Side panel and Dock
-White sheet, hairline border, square corners, title row (15px SemiBold) with a close button; Esc closes. The title starts with the kind of panel ("Prizes · Open"), so a long section name never hides it. A panel whose changes save at once says so in its footer and has only Done, never Save. 360px for details and short forms; 480px for print and the player lookup, whose answer runs at 26px / 24px so it reads from standing height.
+White sheet, hairline border, square corners, title row (15px SemiBold) with a close button; Esc closes. The title starts with the kind of panel ("Prizes · Open"), so a long section name never hides it. A panel whose changes save at once says so in its footer and has only Done, never Save. Print holds what is on the sheet and its paper, then Print, Save PDF and More, then the preview; notices lie over the preview and saved paths under it. 360px for details and short forms; 480px for print and the player lookup, whose answer runs at 26px / 24px so it reads from standing height.
 
 ### Player card
 The player panel leads with what TDs decide mid-event: a muted facts line (section · rating, plus a Withdrawn StatusPill) and outlined status (**Remove from event** before the section is paired, then **Withdraw after round N**; **Reinstate** when withdrawn) and **Move…** buttons. Move… opens the move form in place under those buttons on a Shelf inset (Move to, Swap with when a quad needs it, Reason once play has started, then Move / Cancel); there is no Section group. Identity fields (Full name, US Chess ID, Rating, State) stay open, all the same 36px-class field height; the ID field carries no inline icon, and Find by name / Check ID sit under it as outlined buttons. Check ID never saves anything: it shows the US Chess record on a Shelf inset, a bold verdict line ("ID 12345678 is Alex Chen", or in `error` "…belongs to Someone Else, not Alex Chen" with name matches offered below) over a label/value table of State, Regular, Quick, Blitz, Expires and Supplement. Status lines in this area never end in a period. Everything else is a DisclosureGroup: a hairline-ruled header row with a chevron, the 15px title and, when closed, its value as a 13px muted summary at the right edge ("R3 ½", "Not checked", "Lee / Patel"). Groups open and close instantly; a TD's choice is remembered across players. Byes opens by default in a Swiss; US Chess opens itself for a membership warning or a lookup; a report fix opens the group holding its field. Groups: Byes (hidden for a withdrawn player), US Chess, Pairing requests, Team, Notes. Groups carry no explanatory sentences; labels do the work. US Chess is a label/value table at one 13px size (Expires, coloured only when it needs attention, with its warning word; Checked; Supplement or Registration rating, then the rating not in use: Entered, or US Chess with its date), an outlined Refresh from US Chess button, and the Name on rating report field. Save and Discard draft sit in the panel footer whenever a field is edited. Adding a player shows only Name, US Chess ID, Rating and Section, with the rest under More details.
@@ -481,10 +483,14 @@ toolbar. Players has no round columns, scores, standings, or create-pairings act
 
 Pairings owns creating rounds, editing boards, entering results, and the
 two always-visible tables. Both tables use the Players table's compact
-14px type, 32px minimum rows, and 24px score fields. On wide windows, equal compact panes
+14px type, 32px minimum rows, and 24px score fields. From 1240px of page width, equal compact panes
 share heading and toolbar rows so their table headers align even when controls
 wrap. The panes sit either side of a 32px gap with a centred hairline (64px between the tables; 48px on a laptop), and the right-hand editor column stays reserved.
-Narrow windows stack boards above the crosstable in one vertically scrolling page.
+From 980px, as on a 1366px laptop, the boards take 57% and the crosstable the
+rest, showing the latest rounds and Pts with arrows to the others. Narrower pages
+stack boards above the crosstable in one vertically scrolling page, with column
+heads and the result keys kept in sight. Only a typed result scrolls ahead to
+the next boards; anything else scrolls only to bring a cut-off box into view.
 There are no view-toggle chips. Missing only is an event-wide saved preference
 that carries across sections. Print packet always opens the preview. Selected
 sections omit redundant in-table section summaries; All sections keeps names only.
@@ -515,7 +521,9 @@ beside the one filled action, Generate DBF files, with the saved path and
 revision below it. A Problem / Fix table lists blocking checks with their
 repair links in the Fix column (per-player links wrap under the problem);
 optional advice folds into an "Optional" group row with its bulk state
-actions. Report details is a label/value table holding the event facts
+actions. An overview stays above the page: one outlined button per job with its status,
+which goes to it. Problems are grouped under the place that fixes them, and each
+link names its field. Report details is a label/value table holding the event facts
 (Edit event details opens the dock) and the inline site and event-type
 fields. "Sections in the report" is a table of players, reported rounds,
 time control and rating system. Backup state and submission notes close the

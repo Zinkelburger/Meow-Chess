@@ -232,14 +232,14 @@ large Swiss sections continue onto additional pages as needed.
 
 The first print asks for a printer; later prints use the saved device, with the
 paper, tray and two-sided settings it has in your computer's printer settings.
-Use **Choose printer…** beside **Print** to pick another printer. **Copies and
+Under **More**, **Choose printer…** picks another printer, and **Copies and
 options…** opens your computer's own print window for copies, two-sided printing
 and trays, for that one print. **Save PDF** keeps the sheet as a file, to print
 from another computer. Each sheet is laid out for the paper the printer reports,
 or the paper chosen in the print window, so a Letter tray never cuts off an A4
 sheet; the panel says when a print went out on other paper than the preview.
-**Paper** chooses Letter or A4 for the preview and for printers that do not
-report their paper. Printers come from your computer: one that is not listed needs adding in
+**Letter paper** and **A4 paper**, under **More**, set the preview and what goes
+to printers that do not report their paper. Printers come from your computer: one that is not listed needs adding in
 its printer settings, and **Refresh list** then finds it without starting over.
 
 **SwissSys files** are kept in the event's folder as SwissSys 9 keeps them in
@@ -250,8 +250,8 @@ are all in, then `Open.S2A`, and so on. Earlier rounds' files stay; undoing a
 round's pairings removes its file. Only files this event wrote are ever
 replaced or removed: another event's SwissSys files in the same folder are left
 as they are, and a file of the same name is not written over. Files are
-written a moment after the last change, not on every result. **Save SwissSys files**, on the pairing
-sheets, writes the files again on demand; for an event without a folder of its
+written a moment after the last change, not on every result. **Save SwissSys files**, under
+**More** on the pairing sheets, writes the files again on demand; for an event without a folder of its
 own it asks which folder to use and offers that folder again next time. The file names the
 players as `LAST,FIRST` and lists the boards, colors, byes, scores and earlier
 results. Quads, round robins, Swiss and Scheveningen sections have one; ladders,
@@ -259,7 +259,7 @@ knockouts and bughouse do not. The round 1 file matches SwissSys's own cell for
 cell; later rounds follow the same layout but have not yet been compared with
 one.
 
-**Save PGN headers**, on the pairing sheets, writes the round's games as a PGN
+**Save PGN headers**, under **More** on the pairing sheets, writes the round's games as a PGN
 file with no moves: one game per board with the event, round, board, players,
 ratings, titles, FIDE IDs and time control, for whoever enters the scoresheets
 afterwards. A game without a result carries `*`, so the file can be made as soon

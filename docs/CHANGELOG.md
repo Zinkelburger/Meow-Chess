@@ -114,6 +114,23 @@ From a review in which mock directors ran whole events and tried to break them.
   - **Rulings**, **Check event**, **Scoreboard** and **Close event** show their
     names when there is room.
 
+- **Pairings on a laptop.**
+  - The boards and the crosstable are side by side, each scrolling by itself. A
+    crosstable short of room shows the latest rounds and the points, with
+    arrows to the rest.
+  - Boards still missing a result stand out, and entered ones step back.
+  - In narrower windows the column heads and result keys stay in sight.
+  - Opening Pairings or changing tab no longer scrolls the page.
+
+- **Export and printing.**
+  - **Export** opens with where the awards and the rating report stand, and
+    goes to either in one press.
+  - What stops the rating report is listed by where it is fixed, and each link
+    names the field it opens.
+  - The **Print** panel gives most of its room to the sheet, always shows the
+    paper size, and keeps less-used actions under **More**.
+  - Typing on Export no longer moves the page.
+
 - **Side panels.**
   - **Event details** is in short groups, with dates, and city, state and ZIP,
     sharing rows. The default rating type and US Chess API key are in **Help**,

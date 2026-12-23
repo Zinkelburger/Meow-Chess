@@ -7,6 +7,10 @@ const _widestPane = 736.0 + 2 * pageGutter;
 /// the boards take, before text scaling. In less, the boards' tools need a
 /// second row and names are cut short, so one table goes under the other.
 const _leastSplit = 980.0, _leastBoards = 556.0;
+
+/// The least width halved between them. In halves of less, the boards' tools
+/// and round buttons wrap while the crosstable has room to spare.
+const _leastHalves = 1240.0;
 const _board = 40.0, _row = 32.0;
 
 /// The status line's height at least: the completion status and its ring.
@@ -94,7 +98,7 @@ class _PairingsLayout extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, layout) {
       final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-      final wide = layout.maxWidth >= 1040 * scale + 40;
+      final wide = layout.maxWidth >= _leastHalves * scale;
       // A laptop beside the column kept for a panel: the boards take what
       // two names need, and the crosstable its latest rounds and the points.
       final narrow = !wide && layout.maxWidth >= _leastSplit * scale;
