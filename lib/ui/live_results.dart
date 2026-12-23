@@ -13,6 +13,7 @@ import '../infrastructure/web_results.dart';
 import 'pane_controls.dart';
 import 'dialogs.dart' show showFailure;
 import 'workspace_status.dart' show showUndoNotice;
+import 'theme.dart' show pageGutter;
 
 /// Reads the rounds a club's results page lists now.
 typedef PostedResultsLoader = Future<List<PostedRound>> Function(String url);
