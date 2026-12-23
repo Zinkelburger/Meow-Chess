@@ -131,7 +131,12 @@ void main() {
     expect(log, contains('ERROR create event file — failed'));
     expect(log, contains('Replacement already exists in'));
     expect(log, isNot(contains('create event file — succeeded')));
-    expect(find.byTooltip('Copy error message'), findsOneWidget);
+    // Said in the form, which stays open with the name in it.
+    expect(
+      find.textContaining('Replacement already exists in'),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Copy error message'), findsNothing);
     expect(used.listSync().map((f) => f.path), [kept.path]);
     await tester.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
