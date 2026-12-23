@@ -18,6 +18,7 @@ import 'package:uuid/uuid.dart';
 import 'application/event_repository.dart' show EventFileDamaged;
 import 'application/event_template.dart';
 import 'application/failures.dart';
+import 'application/full_path.dart';
 import 'application/last_changed.dart';
 import 'application/tournament_controller.dart';
 import 'domain/fide.dart' show fideModeDefault;
@@ -595,6 +596,9 @@ class _MeowAppState extends State<MeowApp> {
       if (!mounted) return null;
       form.value = null;
       open(destination);
+      if (source != null && path == destination) {
+        _backUpWhere(source.backupFolder);
+      }
       if (!remembered && context.mounted) {
         showFailure(
           context,
@@ -613,6 +617,27 @@ class _MeowAppState extends State<MeowApp> {
       return plainMessage(e);
     }
     return null;
+  }
+
+  /// Backs a duplicate up where its original is. Every copy is named with its
+  /// own event's ID, and an event removes only copies it made, so the two never
+  /// meet there. A folder that has gone, or is empty as a pulled stick can
+  /// leave it, is not taken: the copies would land on this computer.
+  void _backUpWhere(String folder) {
+    try {
+      if (isFullPathHere(folder) &&
+          Directory(folder).existsSync() &&
+          Directory(folder).listSync().any((f) => f.path.endsWith('.meow'))) {
+        controller!.useBackupFolder(folder);
+      }
+    } catch (error, stack) {
+      Diagnostics.record(
+        'keep backup folder',
+        'failed',
+        error: error,
+        stack: stack,
+      );
+    }
   }
 
   /// A new event's folder, when saving the event into it failed.
