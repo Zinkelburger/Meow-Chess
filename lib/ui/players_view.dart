@@ -17,6 +17,7 @@ import '../domain/model.dart';
 import '../domain/section_placement.dart' show MoveCheck;
 import 'membership_style.dart';
 import '../domain/pairing.dart';
+import '../domain/round_facts.dart' show Seat;
 import '../domain/standings.dart';
 import '../domain/team_standings.dart' show TeamAwards;
 import '../domain/scheveningen.dart';
@@ -1057,6 +1058,7 @@ class _PlayersViewState extends State<PlayersView> {
               p,
               s,
               s == null ? null : layout.tables[s.id]?[p.id],
+              layout.numbers,
             ),
           ],
         // Scholastic team awards: the Teams table under the individuals.
@@ -1208,7 +1210,13 @@ class _PlayersViewState extends State<PlayersView> {
 
   /// One player's row, with what it does when clicked, ticked, keyed or
   /// right-clicked.
-  Widget _row(String number, Player p, Section? s, Standing? standing) {
+  Widget _row(
+    String number,
+    Player p,
+    Section? s,
+    Standing? standing,
+    Map<String, int> numbers,
+  ) {
     void menu(Offset at) => showPlayerMenu(
       context,
       c,
@@ -1238,7 +1246,7 @@ class _PlayersViewState extends State<PlayersView> {
           ? (supplement) => chooseRatings([p.id], supplement)
           : null,
       roundCells: [
-        for (var r = 1; r <= columns.rounds; r++) _roundCell(p, s, r),
+        for (var r = 1; r <= columns.rounds; r++) _roundCell(p, s, r, numbers),
       ],
       onMenu: menu,
       onRemove: () => removeFromKey(p.id),
@@ -1263,11 +1271,14 @@ class _PlayersViewState extends State<PlayersView> {
       for (var r = 1; r <= columns.rounds; r++) ...[
         roundCellText(c.event!, p, s, r),
         if (s != null)
-          for (final g in gamesOf(s, r, p.id)) ...[
-            g,
-            standingFocus(g, p.id),
-            standingFocus(g, p.id).hasFocus,
-            cellKey(g.id, p.id) == entryCell,
+          for (final seat in seatsOf(s, r, p.id)) ...[
+            seat.game,
+            seatCaption(seat, numbers),
+            for (final g in [seat.game]) ...[
+              standingFocus(g, p.id),
+              standingFocus(g, p.id).hasFocus,
+              cellKey(g.id, p.id) == entryCell,
+            ],
           ],
       ],
     ], row);
@@ -1284,37 +1295,45 @@ class _PlayersViewState extends State<PlayersView> {
 
   /// [p]'s cell for round [r]: a score box for each game, focused and keyed
   /// here, or a bye mark.
-  Widget _roundCell(Player p, Section? s, int r) {
+  /// [numbers] are the players' pairing numbers.
+  Widget _roundCell(Player p, Section? s, int r, Map<String, int> numbers) {
     if (s != null && r > s.plannedRounds) return const _RoundCell.blank();
     final (mark, tip) = roundCellText(c.event!, p, s, r);
-    final games = s == null ? const <Game>[] : gamesOf(s, r, p.id);
+    final seats = s == null ? const <Seat>[] : seatsOf(s, r, p.id);
     return _RoundCell(
       boxKey: ValueKey('round-${p.id}-$r'),
       mark: mark,
       tip: tip,
       boxes: [
-        for (final g in games)
-          _CellBox(
-            game: g,
-            player: p,
-            round: r,
-            node: standingFocus(g, p.id),
-            focused: standingFocus(g, p.id).hasFocus,
-            entry: cellKey(g.id, p.id) == entryCell,
-            label:
-                '${p.name}, round $r, ${games.length > 1 ? 'game ${g.leg}, ' : ''}$tip. $resultKeyHint · Space player details',
-            tip: tip,
-            // The section as it is now: a kept row was built with an earlier.
-            onKey: (event) => standingKey(
-              p,
-              c.pairingEvent.sectionOf(p.id) ?? s!,
-              r,
-              g,
-              event,
+        for (final seat in seats)
+          if (seat.game case final g)
+            _CellBox(
+              game: g,
+              // Two games share the column: both are against one opponent,
+              // once with each color, so the number says it all.
+              caption: seats.length > 1
+                  ? '${numbers[seat.opponent] ?? ''}'
+                  : seatCaption(seat, numbers),
+              half: seats.length > 1,
+              player: p,
+              round: r,
+              node: standingFocus(g, p.id),
+              focused: standingFocus(g, p.id).hasFocus,
+              entry: cellKey(g.id, p.id) == entryCell,
+              label:
+                  '${p.name}, round $r, ${seats.length > 1 ? 'game ${g.leg}, ' : ''}$tip. $resultKeyHint · Space player details',
+              tip: tip,
+              // The section as it is now: a kept row was built with an earlier.
+              onKey: (event) => standingKey(
+                p,
+                c.pairingEvent.sectionOf(p.id) ?? s!,
+                r,
+                g,
+                event,
+              ),
+              onFocusChange: (hasFocus) => cellFocusChanged(g, p.id, hasFocus),
+              onTap: () => focusStanding(g, p.id),
             ),
-            onFocusChange: (hasFocus) => cellFocusChanged(g, p.id, hasFocus),
-            onTap: () => focusStanding(g, p.id),
-          ),
       ],
     );
   }

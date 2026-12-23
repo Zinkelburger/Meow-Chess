@@ -520,26 +520,49 @@ mixin _RoundCommands on _CommandContext {
     return repaired.explanations;
   }
 
+  /// Edits posted pairings by hand: [games] take the place of round
+  /// [number]'s, with the same participants. A board with a result or a
+  /// pairing assumption has started, and must be among [games] exactly as it
+  /// stands; the boards still waiting may change around it. With [byes] the
+  /// player given the round's bye may change places with one at a board: the
+  /// awards stay as they were, with another name on the allocated one.
   void replacePairing(
     String sectionId,
     int number,
     List<Game> games,
-    String reason,
-  ) {
+    String reason, {
+    List<ByeAward>? byes,
+  }) {
     final e = event!;
     final s = _section(sectionId);
     if (number < 1 || number > s.rounds.length) {
       throw const TournamentException('That round has not been posted.');
     }
     final r = s.rounds[number - 1];
-    if (r.hasPlay) {
+    if (number < s.rounds.length && r.hasPlay) {
       throw const TournamentException(
-        'This round has started. Preserve its participants and correct results separately.',
+        'A later round was paired from this one, so its players stay as they are. Correct results separately.',
       );
     }
-    if (r.games.any((g) => g.pairingAssumption != null)) {
-      throw const TournamentException(
-        'This round has a pairing assumption. Preserve its participants and review the result separately.',
+    final changed = {for (final g in games) g.id: g};
+    final waiting = r.unstartedBoards.toSet();
+    for (final g in r.games.where((g) => !waiting.contains(g.board))) {
+      final now = changed[g.id];
+      if (now != null &&
+          now.white == g.white &&
+          now.black == g.black &&
+          now.whitePartner == g.whitePartner &&
+          now.blackPartner == g.blackPartner &&
+          now.board == g.board &&
+          now.leg == g.leg &&
+          now.outcome == g.outcome &&
+          now.pairingAssumption == g.pairingAssumption) {
+        continue;
+      }
+      throw TournamentException(
+        g.pairingAssumption != null
+            ? 'Board ${g.board} has a pairing assumption, so its players stay as they are. Review its result instead.'
+            : 'Board ${g.board} has started, so its players and colors stay as they are. Correct its result instead.',
       );
     }
     if (reason.trim().isEmpty) {
@@ -553,14 +576,29 @@ mixin _RoundCommands on _CommandContext {
         );
       }
     }
-    final oldIds = r.games.expand((g) => [g.white, g.black]).toList()..sort();
-    final newIds = games.expand((g) => [g.white, g.black]).toList()..sort();
-    if (!listEquals(oldIds, newIds)) {
+    List<String> people(List<Game> games, List<ByeAward> byes) => [
+      for (final g in games) ...[
+        g.white,
+        g.black,
+        if (g.whitePartner.isNotEmpty) g.whitePartner,
+        if (g.blackPartner.isNotEmpty) g.blackPartner,
+      ],
+      for (final b in byes)
+        if (b.allocated) b.player,
+    ]..sort();
+    final awards = byes ?? r.byes;
+    // Everything about the byes but who holds the allocated one.
+    List<(String?, int, String)> terms(List<ByeAward> byes) => [
+      for (final b in byes) (b.allocated ? null : b.player, b.points, b.reason),
+    ];
+    if (!listEquals(people(r.games, r.byes), people(games, awards)) ||
+        !listEquals(terms(r.byes), terms(awards))) {
       throw const TournamentException(
         'Replacement must preserve the participants.',
       );
     }
-    checkPairingRequests(e, games);
+    // A request made since a board started is no reason to hold up the rest.
+    checkPairingRequests(e, games.where((g) => waiting.contains(g.board)));
     final previous = {for (final game in r.games) game.id: game};
     final replacements = [
       for (final game in games)
@@ -588,6 +626,7 @@ mixin _RoundCommands on _CommandContext {
                             (r) => r.number == number
                                 ? r.copy(
                                     games: replacements,
+                                    byes: awards,
                                     revision: r.revision + 1,
                                     note: reason,
                                   )

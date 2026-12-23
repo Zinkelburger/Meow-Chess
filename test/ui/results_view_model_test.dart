@@ -765,7 +765,7 @@ void main() {
             game('3', 'e', 'f', 3),
           ],
         );
-        expect(unstartedBoards(r), [3]);
+        expect(r.unstartedBoards, [3]);
       },
     );
 
@@ -799,12 +799,12 @@ void main() {
         number: 1,
         games: [game('1', 'a', 'b', 1), game('2', 'c', 'd', 2)],
       );
-      final across = swapInRound(r, 'a', 'd');
+      final across = swapInRound(r, 'a', 'd').games;
       expect(
         [for (final g in across) (g.white, g.black)],
         [('d', 'b'), ('c', 'a')],
       );
-      final colours = swapInRound(r, 'a', 'b');
+      final colours = swapInRound(r, 'a', 'b').games;
       expect(
         [for (final g in colours) (g.white, g.black)],
         [('b', 'a'), ('c', 'd')],

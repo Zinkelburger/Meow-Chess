@@ -153,7 +153,7 @@ EventCheck checkEvent(Event event, {String? sectionId}) {
 /// What is worth a second look in who meets whom in round [round] of
 /// [section], as after swapping players by hand: the same findings
 /// [checkEvent] makes of players meeting again, asking not to meet, or kept
-/// apart as team-mates.
+/// apart as team-mates, and of a second full-point bye.
 List<CheckFinding> pairingConcerns(Event event, Section section, int round) {
   String name(String id) => event.player(id).name;
   return [
@@ -161,6 +161,7 @@ List<CheckFinding> pairingConcerns(Event event, Section section, int round) {
       _rematches([section], name),
       _requests(event, [section], name),
       _teammates(event, [section], name),
+      _fullPointByes([section], name),
     ])
       for (final f in check.findings)
         if (f.round == round) f,

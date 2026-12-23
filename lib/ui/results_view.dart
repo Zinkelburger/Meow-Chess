@@ -37,7 +37,7 @@ import 'results_view_model.dart';
 import 'theme.dart';
 import 'workspace_status.dart';
 
-export 'results_view_model.dart' show BoardRow, unstartedBoards;
+export 'results_view_model.dart' show BoardRow;
 
 part 'results_view_widgets.dart';
 
@@ -115,7 +115,7 @@ class ResultsViewState extends State<ResultsView> {
   /// Why the boards not started are being paired again, and the boards the
   /// director says have started; both outlive closing the panel.
   final repairReason = TextEditingController();
-  final repairStarted = <int>{};
+  final repairKept = <int>{};
 
   /// Score boxes by '$gameId-w' / '$gameId-b'; each build frees the boxes
   /// of games it no longer shows.
@@ -176,13 +176,22 @@ class ResultsViewState extends State<ResultsView> {
   /// Why the last swap was refused, until the next click.
   String? swapProblem;
 
-  void startSwapping() => setState(() {
+  /// The round being edited, and its score groups as they were when editing
+  /// began.
+  int? swapRound;
+  Map<int, int>? swapGroups;
+
+  void startSwapping(Section section, Round round) => setState(() {
+    swapRound = round.number;
+    swapGroups = boardGroups(c.event!, section, round);
     swapping = true;
     swapPick = swapProblem = null;
   });
 
   void stopSwapping() {
     swapping = false;
+    swapRound = null;
+    swapGroups = null;
     swapPick = swapProblem = null;
   }
 
@@ -355,6 +364,7 @@ class ResultsViewState extends State<ResultsView> {
     Event e,
     BoardRow row,
     Map<String, int>? before,
+    Set<String> swappable,
     Set<String> concerns,
     String? entryBox,
   ) {
@@ -368,7 +378,6 @@ class ResultsViewState extends State<ResultsView> {
       row.round.number,
       selection.locked(row),
       isEarlierRound(s, row.round),
-      swapping,
       before == null,
       for (final white in [true, false]) ...[
         e.player(white ? g.white : g.black),
@@ -377,6 +386,7 @@ class ResultsViewState extends State<ResultsView> {
           final id => e.player(id),
         },
         before?[white ? g.white : g.black],
+        swappable.contains(white ? g.white : g.black),
         swapPick == (white ? g.white : g.black),
         concerns.contains(white ? g.white : g.black),
         chartRating(e, s, e.player(white ? g.white : g.black)),
@@ -568,6 +578,32 @@ class ResultsViewState extends State<ResultsView> {
     if (!mounted) return;
     final row = firstOpenRow(visibleRows());
     if (row != null) resume(row.game.id);
+  }
+
+  /// Shows the boards still without a result and puts the cursor on the
+  /// first: the current round with Missing only on, or, when only an earlier
+  /// round is short of results, that round.
+  void showMissing() {
+    if (!applyCardEdits()) return;
+    bool short(Round r) => r.games.any((g) => !g.outcome.resolved);
+    final latest = sections.any(
+      (s) => s.rounds.isNotEmpty && short(s.rounds.last),
+    );
+    final earlier = [
+      for (final s in sections)
+        for (final r in s.rounds)
+          if (short(r)) r.number,
+    ];
+    setState(() {
+      stopSwapping();
+      jump.clear();
+      selection.reset(allQuads: allQuads);
+      if (!latest && !allQuads && earlier.isNotEmpty) {
+        selection.selectedRound = earlier.reduce(math.min);
+      }
+      c.workspaceState.write('pairings-missing-only', 'true');
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => focusFirst());
   }
 
   /// Puts the cursor back on the boards at [gameId], or where it belongs
@@ -963,8 +999,7 @@ class ResultsViewState extends State<ResultsView> {
           .length;
       c.unpairRound(section.id);
       setState(() {
-        swapping = false;
-        swapPick = null;
+        stopSwapping();
       });
       showUndoNotice(context, c, 'Unpaired ${section.name} round $number.');
     } catch (error) {
@@ -987,13 +1022,16 @@ class ResultsViewState extends State<ResultsView> {
     });
     final a = next.swapWith;
     if (a == null) return;
-    final s = sections.single, r = s.rounds.last, e = c.event!;
+    final e = c.event!, s = sections.single;
+    final r = s.rounds.firstWhere((r) => r.number == swapRound);
+    final (:games, :byes) = swapInRound(r, a, id);
     try {
       c.replacePairing(
         s.id,
         r.number,
-        swapInRound(r, a, id),
+        games,
         'Swapped ${e.player(a).name} and ${e.player(id).name}',
+        byes: byes,
       );
     } on TournamentException catch (error) {
       // Said where the director is looking, and gone at the next click.
@@ -1060,8 +1098,13 @@ class ResultsViewState extends State<ResultsView> {
     if (repair == null) repairing = false;
     final whole = wholeRoundRepairable(shown, singleSection: !everySection);
     final single = everySection ? null : shown.singleOrNull;
-    if (viewingPast || single == null || single.$2.hasPlay) stopSwapping();
-    if (swapPick case final id? when !e.players.any((p) => p.id == id)) {
+    // Boards with a result keep their players; the rest can still be edited.
+    final swappable = viewingPast || single == null
+        ? const <String>{}
+        : swappablePlayers(single.$2);
+    if (swappable.isEmpty || single!.$2.number != swapRound) stopSwapping();
+    // A result on the picked player's board takes them out of the edit.
+    if (swapPick case final id? when !swappable.contains(id)) {
       swapPick = null;
     }
     final concerns = swapping
@@ -1073,23 +1116,24 @@ class ResultsViewState extends State<ResultsView> {
       all,
       showAllRounds: selection.showAllRounds,
     );
+    // An earlier round says so in words beside its title; the way in
+    // (Correct a result) and out (Done correcting) is in the toolbar.
+    final pastStatus = viewingPast
+        ? _PastStatus(
+            correcting: selection.correcting,
+            nudged: selection.nudged,
+            what: readOnlyText(
+              shown,
+              everySection: everySection,
+              showAllRounds: selection.showAllRounds,
+            ),
+          )
+        : null;
     final boardHeading = _RoundLine(
       title: heading.title,
       facts: heading.facts,
       mostBoards: mostBoards(sections),
-      // An earlier round says so in words beside its title; the way in
-      // (Correct a result) and out (Done correcting) is in the toolbar.
-      pastStatus: viewingPast
-          ? _PastStatus(
-              correcting: selection.correcting,
-              nudged: selection.nudged,
-              what: readOnlyText(
-                shown,
-                everySection: everySection,
-                showAllRounds: selection.showAllRounds,
-              ),
-            )
-          : null,
+      pastStatus: pastStatus,
       // Bughouse pairs partnerships: form them here before round 1.
       partners: heading.numbers.isEmpty
           ? sections
@@ -1106,7 +1150,6 @@ class ResultsViewState extends State<ResultsView> {
     // Always present, so the boards start at the same height in every
     // section whether or not it has pairings yet.
     final quad = sections.where(hasFixedQuadSchedule).singleOrNull;
-    final editable = !viewingPast && single != null && !single.$2.hasPlay;
     final boardToolbar = _BoardToolbar(
       controller: c,
       search: jump,
@@ -1124,20 +1167,23 @@ class ResultsViewState extends State<ResultsView> {
       correcting: selection.correcting,
       onCorrect: () => setState(selection.startCorrecting),
       onDoneCorrecting: () => setState(selection.stopCorrecting),
-      onEditPairings: (quad != null || editable) && !swapping
+      onEditPairings: (quad != null || swappable.isNotEmpty) && !swapping
           ? quad != null
                 ? () => showQuadPairingsEditor(context, c, sectionId: quad.id)
-                : startSwapping
+                : () => startSwapping(single!.$1, single.$2)
           : null,
       editing: !swapping
           ? null
           : _SwapBar(
               picked: swapPick == null ? null : e.player(swapPick!).name,
               problem: swapProblem,
+              someStarted:
+                  single!.$2.games.isNotEmpty &&
+                  single.$2.games.any((g) => !swappable.contains(g.white)),
               concerns: [
                 for (final f in concerns)
                   // The section is the one on screen.
-                  f.message.replaceFirst('${single!.$1.name}: ', ''),
+                  f.message.replaceFirst('${single.$1.name}: ', ''),
               ],
               onDone: () => setState(stopSwapping),
             ),
@@ -1230,9 +1276,14 @@ class ResultsViewState extends State<ResultsView> {
         onFocusChange: () => setState(() {}),
       );
     } else {
-      boardTable = _table(e, shown, visible, {
-        for (final f in concerns) ...f.players,
-      });
+      boardTable = _table(
+        e,
+        shown,
+        visible,
+        past: pastStatus,
+        swappable: swapping ? swappable : const {},
+        concerns: {for (final f in concerns) ...f.players},
+      );
     }
     return PlayerDetailsLayout(
       expandContent: true,
@@ -1252,7 +1303,7 @@ class ResultsViewState extends State<ResultsView> {
               controller: c,
               sectionId: repair.section.id,
               reason: repairReason,
-              started: repairStarted,
+              kept: repairKept,
               onClose: closeRepair,
             )
           : player == null
@@ -1281,13 +1332,16 @@ class ResultsViewState extends State<ResultsView> {
 
   /// The boards on their sheet, with one column header that stays put while
   /// they scroll under it, and the status line and keys below.
-  /// While swapping, the players in [concerns] are marked.
+  /// While swapping, the players in [swappable] are framed to be picked and
+  /// those in [concerns] are marked.
   Widget _table(
     Event e,
     List<(Section, Round)> shown,
-    List<BoardRow> visible,
-    Set<String> concerns,
-  ) {
+    List<BoardRow> visible, {
+    required _PastStatus? past,
+    required Set<String> swappable,
+    required Set<String> concerns,
+  }) {
     final layout = layoutSheet(
       event: e,
       shown: shown,
@@ -1296,6 +1350,7 @@ class ResultsViewState extends State<ResultsView> {
       everySection: everySection,
       missingOnly: missingOnly,
       query: jump.text,
+      heldGroups: swapGroups,
     );
     // Builders, not rows: the list makes only the rows on screen.
     final items = <WidgetBuilder>[
@@ -1309,14 +1364,14 @@ class ResultsViewState extends State<ResultsView> {
           SheetScoreGroup(:final points) => (_) => _ScoreGroup(points: points),
           SheetBoard(:final row, :final before) => (_) => _kept.keep(
             row.game.id,
-            _rowFacts(e, row, before, concerns, entryBox),
+            _rowFacts(e, row, before, swappable, concerns, entryBox),
             () => _GameRow(
               controller: c,
               row: row,
               before: before,
               locked: selection.locked(row),
               past: isEarlierRound(row.section, row.round),
-              swapping: swapping,
+              swappable: swappable,
               swapPick: swapPick,
               concerns: concerns,
               entryBox: entryBox,
@@ -1333,13 +1388,21 @@ class ResultsViewState extends State<ResultsView> {
             player: e.player(bye.player),
             round: round,
             every: every,
+            swapping: swappable.contains(bye.player),
+            picked: swapPick == bye.player,
+            concern: concerns.contains(bye.player),
+            onPickSwap: pickSwap,
             onShowPlayer: showPlayer,
           ),
         },
     ];
     _sheet = layout;
     _boards = {for (final r in visible) r.game.id: r};
-    return _BoardFrame(scroll: scroll, items: items, footer: _legend(visible));
+    return _BoardFrame(
+      scroll: scroll,
+      items: items,
+      footer: _legend(visible, past),
+    );
   }
 
   /// One player's score box on [row]. Its focus node is made as the row is
@@ -1362,7 +1425,7 @@ class ResultsViewState extends State<ResultsView> {
 
   /// Under the boards: whose result the focused box enters, and the keys.
   /// A key that is not a result makes the legend say so.
-  Widget _legend(List<BoardRow> visible) {
+  Widget _legend(List<BoardRow> visible, [_PastStatus? past]) {
     final focused = boxes[activeBox]?.hasFocus == true;
     final row = !focused
         ? null
@@ -1376,6 +1439,7 @@ class ResultsViewState extends State<ResultsView> {
     final white = activeBox?.endsWith('-w') ?? true;
     final locked = row != null && selection.locked(row);
     return _Legend(
+      past: past,
       line: row == null
           ? null
           : entryContext(
@@ -1404,15 +1468,16 @@ class ResultsViewState extends State<ResultsView> {
 /// Pairs again the boards of a section's latest round that have not
 /// started, as after a player withdrew once pairings were posted (rule
 /// 29G3). Docked beside the boards. A board with a result or a pairing
-/// assumption is kept as it is, and so is any board the director ticks
-/// here as already started; the rest are paired again without withdrawn
-/// players. Afterwards the panel says what changed, with Undo.
+/// assumption is kept as it is. Every other board starts ticked, to be
+/// paired again without withdrawn players; the director unticks any to leave
+/// as it is, such as one already playing. Afterwards the panel says what
+/// changed, with Undo.
 class RepairPanel extends StatefulWidget {
   const RepairPanel({
     required this.controller,
     required this.sectionId,
     required this.reason,
-    required this.started,
+    required this.kept,
     required this.onClose,
     super.key,
   });
@@ -1420,11 +1485,11 @@ class RepairPanel extends StatefulWidget {
   final String sectionId;
 
   /// Why the posted pairing is changing. Owned by the view, like
-  /// [started], so closing the panel keeps what was entered.
+  /// [kept], so closing the panel keeps what was entered.
   final TextEditingController reason;
 
-  /// Boards without a result that the director says have started.
-  final Set<int> started;
+  /// Boards without a result that the director leaves as they are.
+  final Set<int> kept;
   final VoidCallback onClose;
   @override
   State<RepairPanel> createState() => _RepairPanelState();
@@ -1497,7 +1562,7 @@ class _RepairPanelState extends State<RepairPanel> {
         );
         error = null;
       });
-      widget.started.clear();
+      widget.kept.clear();
       widget.reason.clear();
     } catch (e) {
       setState(() => error = plainMessage(e));
@@ -1522,7 +1587,7 @@ class _RepairPanelState extends State<RepairPanel> {
     final colors = Theme.of(context).colorScheme;
     final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
     final e = c.event!, r = round;
-    final open = r == null ? const <int>[] : unstartedBoards(r);
+    final open = r == null ? const <int>[] : r.unstartedBoards;
     if (r == null || open.isEmpty) {
       return SidePanel(
         title: 'Re-pair unstarted boards',
@@ -1542,10 +1607,10 @@ class _RepairPanelState extends State<RepairPanel> {
     // A board with a withdrawn player cannot be kept waiting.
     final redo = [
       for (final b in open)
-        if (!widget.started.contains(b) || withdrawn(b)) b,
+        if (!widget.kept.contains(b) || withdrawn(b)) b,
     ];
     final why = redo.isEmpty
-        ? 'Every board is kept, so there is nothing to pair again.'
+        ? 'Tick the boards to pair again.'
         : widget.reason.text.trim().isEmpty
         ? 'Say why the pairings are changing.'
         : null;
@@ -1586,19 +1651,39 @@ class _RepairPanelState extends State<RepairPanel> {
           const SizedBox(height: 4),
           Text(
             key: const ValueKey('repair-summary'),
-            'Boards with a result or already started are kept. '
-            '${redo.length == 1 ? 'The 1 board not started is' : 'The ${redo.length} boards not started are'} '
-            'paired again, without withdrawn players.'
+            'The boards ticked are paired again among themselves, without '
+            'withdrawn players. Every other board stays as it is.'
             '${r.byes.any((b) => b.allocated) ? ' The player with the bye joins them, so the bye may change.' : ''}',
           ),
           const SizedBox(height: 16),
-          Text(
-            'Boards without a result',
-            style: Theme.of(context).textTheme.titleSmall,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Boards to pair again',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              TextButton(
+                key: const ValueKey('repair-all'),
+                onPressed: redo.length == open.length
+                    ? null
+                    : () => setState(widget.kept.clear),
+                child: const Text('All'),
+              ),
+              TextButton(
+                key: const ValueKey('repair-none'),
+                // A board with a withdrawn player stays ticked.
+                onPressed: redo.every(withdrawn)
+                    ? null
+                    : () => setState(() => widget.kept.addAll(open)),
+                child: const Text('None'),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
           Text(
-            'Tick any that have already started. They are kept.',
+            'Untick any that are already playing or that should stay. '
+            'Boards with a result are not listed.',
             style: muted,
           ),
           const SizedBox(height: 8),
@@ -1627,7 +1712,7 @@ class _RepairPanelState extends State<RepairPanel> {
     );
   }
 
-  /// One board without a result: who is on it, and whether it has started.
+  /// One board without a result: who is on it, and whether to pair it again.
   Widget _waitingBoard(
     BuildContext context,
     Round r,
@@ -1641,10 +1726,9 @@ class _RepairPanelState extends State<RepairPanel> {
       for (final p in [white, black])
         if (p.withdrawn) p.name,
     ];
-    final ticked = !withdrawn && widget.started.contains(board);
-    void toggle(bool on) => setState(
-      () => on ? widget.started.add(board) : widget.started.remove(board),
-    );
+    final ticked = withdrawn || !widget.kept.contains(board);
+    void toggle(bool on) =>
+        setState(() => on ? widget.kept.remove(board) : widget.kept.add(board));
     return InkWell(
       onTap: withdrawn ? null : () => toggle(!ticked),
       canRequestFocus: false,
@@ -1654,9 +1738,9 @@ class _RepairPanelState extends State<RepairPanel> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             PlainCheckbox(
-              key: ValueKey('repair-started-$board'),
+              key: ValueKey('repair-board-$board'),
               value: ticked,
-              label: 'Board $board has started',
+              label: 'Pair board $board again',
               onChanged: withdrawn ? null : (v) => toggle(v ?? false),
             ),
             const SizedBox(width: 8),
@@ -1670,14 +1754,6 @@ class _RepairPanelState extends State<RepairPanel> {
                     if (gone.isNotEmpty)
                       Text(
                         '${gone.join(' and ')} withdrew, so this board is paired again.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      )
-                    else if (ticked)
-                      Text(
-                        'Started: kept as it is.',
                         style: TextStyle(
                           fontSize: 12,
                           color: colors.onSurfaceVariant,

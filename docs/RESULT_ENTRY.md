@@ -218,8 +218,8 @@ effect, and the app never withdraws on its own. When a withdrawn player still
 sits at a board that has not started, a notice above the boards says so, and
 **Re-pair unstarted boards** (also in the **Change pairings** menu of a US Chess
 Swiss section's latest round) opens beside the boards: boards with a result, a pairing
-assumption or a tick for “already started” are kept, the rest are paired again
-without withdrawn players, a reason is required and is printed with the round's
+assumption are kept, the others are listed with a tick each, and those still
+ticked are paired again among themselves without withdrawn players, a reason is required and is printed with the round's
 pairings, and the panel then says what changed, with Undo and a reminder to
 reprint. Requested/allocated byes, disputed and unfinished games use labelled
 outcomes in an adjacent menu with a keyboard-accessible command. `0` is not “absent,” “no result,”

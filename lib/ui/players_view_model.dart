@@ -8,6 +8,7 @@ import '../domain/pairing.dart';
 import '../domain/round_facts.dart';
 import '../domain/standings.dart';
 import '../domain/us_chess.dart' show compareNames, lastNameFirst;
+import '../infrastructure/reports.dart' show chartRating;
 import 'player_format.dart';
 import 'result_format.dart';
 
@@ -444,6 +445,12 @@ List<Seat> seatsOf(Section s, int round, String playerId) {
   return posted == null ? const [] : roundSeats(posted, playerId);
 }
 
+/// What a crosstable cell says under its score: the color played and the
+/// opponent's pairing number, as "W12", or the color alone for an opponent
+/// without a number (one who has left the section).
+String seatCaption(Seat seat, Map<String, int> numbers) =>
+    '${seat.white ? 'W' : 'B'}${numbers[seat.opponent] ?? ''}';
+
 /// Whether [playerId] takes White's result at [game]: White, or White's
 /// bughouse partner, who takes the partnership's result.
 bool scoresAsWhite(Game game, String playerId) =>
@@ -652,6 +659,41 @@ int cellIndex(List<(Player, Game)> cells, String player, String gameId) =>
   // Played games show score boxes; only a bye needs a mark.
   return ('', tip);
 }
+
+/// Round by round, whom [playerId] has met in [s]: the score as the
+/// crosstable marks it, the color, and the opponent with their rating. A bye
+/// says what it was; a round before they joined, or not paired, is left out.
+List<({int round, String mark, String color, String opponent})> playerGames(
+  Event e,
+  Section s,
+  String playerId,
+) => [
+  for (final r in s.rounds) ...[
+    for (final seat in roundSeats(r, playerId))
+      (
+        round: r.number,
+        mark: switch (scoreMark(
+          seat.game.outcome,
+          white: scoresAsWhite(seat.game, playerId),
+        )) {
+          '' => '—',
+          final mark => mark,
+        },
+        color: seat.white ? 'White' : 'Black',
+        opponent:
+            '${e.player(seat.opponent).name} '
+            '(${chartRating(e, s, e.player(seat.opponent))})',
+      ),
+    for (final b in r.byes)
+      if (b.player == playerId)
+        (
+          round: r.number,
+          mark: halves(b.points),
+          color: '',
+          opponent: b.allocated ? 'Bye' : b.reason,
+        ),
+  ],
+];
 
 /// The focus key of [player]'s score cell for [gameId].
 String cellKey(String gameId, String player) => '$gameId-$player';

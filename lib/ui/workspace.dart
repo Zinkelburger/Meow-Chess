@@ -301,6 +301,26 @@ class _WorkspaceState extends State<Workspace> {
     return true;
   }
 
+  static const _digits = [
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+    LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
+    LogicalKeyboardKey.digit9,
+  ];
+
+  /// Shows the section tab at [index] from the left, All sections being 0;
+  /// nothing when there is no such tab, or no tabs on this page.
+  void pickNth(int index) {
+    final sections = c.event!.sections;
+    if (view == TaskView.reports || index > sections.length) return;
+    pickSection(index == 0 ? null : sections[index - 1].id);
+  }
+
   void revealSection() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || sectionId == null) return;
@@ -719,6 +739,10 @@ class _WorkspaceState extends State<Workspace> {
         ),
         if (!macShortcuts)
           command(LogicalKeyboardKey.keyY): _KeyIntent(redo, inText: false),
+        // By position in the strip: 1 is All sections, 2 the first section.
+        for (final (i, key) in _digits.indexed) ...{
+          command(key): _KeyIntent(() => pickNth(i)),
+        },
         // ⌘H hides the app on a Mac; ⌘Y is History there, as in browsers.
         command(
           macShortcuts ? LogicalKeyboardKey.keyY : LogicalKeyboardKey.keyH,
@@ -803,6 +827,10 @@ class _WorkspaceState extends State<Workspace> {
                               onPairSideGame: pairSideGame,
                               onFinish: () => go(TaskView.reports),
                               onSetUp: setUp,
+                              onShowMissing: () =>
+                                  resultsKeys[section?.id ?? 'all']
+                                      ?.currentState
+                                      ?.showMissing(),
                             ),
                           ),
                         ),

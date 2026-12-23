@@ -89,7 +89,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('repair-notice')), findsNothing);
 
-    // One result in: swapping is over, re-pairing the rest is not.
+    // One result in: the waiting boards can still be edited or re-paired.
     c.recordResult(before[0].id, Outcome.draw);
     final gone = c.event!.player(before[2].white);
     c.setWithdrawn([gone.id], true);
@@ -99,7 +99,7 @@ void main() {
       tester
           .widget<MenuItemButton>(find.byKey(const ValueKey('edit-pairings')))
           .onPressed,
-      isNull,
+      isNotNull,
     );
     expect(tester.widget<MenuItemButton>(toolbar).onPressed, isNotNull);
     await tester.tap(find.byKey(const ValueKey('change-pairings')));
@@ -116,8 +116,8 @@ void main() {
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('repair-summary'))).data,
       startsWith(
-        'Boards with a result or already started are kept. The 3 boards '
-        'not started are paired again, without withdrawn players.',
+        'The boards ticked are paired again among themselves, without '
+        'withdrawn players. Every other board stays as it is.',
       ),
     );
     // The reason starts as the withdrawal and is the director's to change.
@@ -136,8 +136,8 @@ void main() {
       findsOneWidget,
     );
 
-    // Board 2 has started without a result yet: it is kept.
-    await tester.tap(find.byKey(const ValueKey('repair-started-2')));
+    // Board 2 has started without a result yet: it is unticked, and kept.
+    await tester.tap(find.byKey(const ValueKey('repair-board-2')));
     await tester.pump();
     expect(find.widgetWithText(FilledButton, 'Re-pair 2 boards'), findsOne);
 
@@ -201,18 +201,27 @@ void main() {
     c.recordResult(boards(c).first.id, Outcome.whiteWin);
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, 'Re-pair 3 boards'), findsOne);
-    // Every waiting board ticked as started leaves nothing to do.
-    for (final n in [2, 3, 4]) {
-      final tick = find.byKey(ValueKey('repair-started-$n'));
-      await tester.ensureVisible(tick);
-      await tester.tap(tick);
+    // With no board ticked there is nothing to do; picking two back pairs
+    // only those.
+    final where = tester.getRect(find.byKey(const ValueKey('repair-board-4')));
+    await tester.tap(find.byKey(const ValueKey('repair-none')));
+    await tester.pump();
+    expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+    expect(find.text('Tick the boards to pair again.'), findsOneWidget);
+    for (final n in [2, 4]) {
+      await tester.tap(find.byKey(ValueKey('repair-board-$n')));
       await tester.pump();
     }
-    expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+    expect(find.widgetWithText(FilledButton, 'Re-pair 2 boards'), findsOne);
     expect(
-      find.text('Every board is kept, so there is nothing to pair again.'),
-      findsOneWidget,
+      tester.getRect(find.byKey(const ValueKey('repair-board-4'))),
+      where,
+      reason: 'ticking moves no board',
     );
+    final kept = boards(c)[2];
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(boards(c)[2].toJson(), kept.toJson());
     await tester.pumpWidget(const SizedBox());
   });
 

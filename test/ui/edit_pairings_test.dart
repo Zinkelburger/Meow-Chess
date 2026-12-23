@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
+import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 
 import '../support.dart';
 import 'workspace_host.dart';
@@ -55,6 +56,37 @@ List<Rect> boards(WidgetTester tester, TournamentController c) => [
   for (final g in last(c).games)
     tester.getRect(find.byKey(ValueKey('score-${g.id}-w'))),
 ];
+
+/// The score-group headings on screen, top to bottom, with where each is.
+List<(String, double)> groups(WidgetTester tester) => [
+  for (final e in find.textContaining(RegExp(r'^[\d½]+ points?$')).evaluate())
+    ((e.widget as Text).data!, tester.getTopLeft(find.byWidget(e.widget)).dy),
+];
+
+/// [count] players in one Swiss with [rounds] rounds paired and every round
+/// but the last played, White winning.
+Future<TournamentController> swissRound(
+  WidgetTester tester,
+  int count, {
+  required int rounds,
+}) async {
+  final c = TournamentController(SqliteEventRepository(':memory:'));
+  addTearDown(c.dispose);
+  c.create('Club Open');
+  c.importPlayers([
+    for (var i = 0; i < count; i++)
+      Player(id: 'p$i', name: 'Player $i', rating: 2000 - i * 50),
+  ]);
+  c.addSection('Open', Format.swiss, 4);
+  for (var n = 1; n <= rounds; n++) {
+    c.post((await tester.runAsync(() => c.propose()))!);
+    if (n == rounds) break;
+    for (final g in last(c).games) {
+      c.recordResult(g.id, Outcome.whiteWin);
+    }
+  }
+  return c;
+}
 
 /// Four players with round 1 played and round 2 up.
 Future<TournamentController> secondRound(WidgetTester tester) async {
@@ -192,6 +224,72 @@ void main() {
     expect(meetings(last(c)), isNot(before));
     await chord(tester, LogicalKeyboardKey.keyZ);
     expect(meetings(last(c)), before);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('with results in, only the boards still waiting are edited', (
+    tester,
+  ) async {
+    final c = await swissRound(tester, 9, rounds: 2);
+    final [done, a, b, _] = last(c).games;
+    c.recordResult(done.id, Outcome.whiteWin);
+    await mountWorkspace(tester, c, size: const Size(1440, 900));
+    await openPairings(tester, c);
+    final before = boards(tester, c);
+    final headings = groups(tester);
+    await editPairings(tester);
+    expect(boards(tester, c), before, reason: 'editing');
+    // A name on the finished board is not one to pick.
+    await tester.tap(playerOn(c, done.white));
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    expect(find.textContaining('Swap Player'), findsNothing);
+
+    // Players from different score groups change places: names move, and
+    // neither the boards nor the headings over them do.
+    await swap(tester, c, a.white, b.white);
+    expect(last(c).games[1].white, b.white);
+    expect(last(c).games.first.outcome, Outcome.whiteWin);
+    expect(boards(tester, c), before, reason: 'swapped');
+    expect(groups(tester), headings);
+
+    // A result arriving on the picked player's board drops the pick.
+    await tester.tap(playerOn(c, b.white));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Swap Player'), findsOneWidget);
+    c.recordResult(last(c).games[1].id, Outcome.draw);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Swap Player'), findsNothing);
+    expect(find.byKey(const ValueKey('swap-banner')), findsOneWidget);
+    // The last result ends the editing.
+    for (final g in last(c).games.skip(2)) {
+      c.recordResult(g.id, Outcome.draw);
+    }
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('swap-banner')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the bye is swapped like a board, and moves nothing', (
+    tester,
+  ) async {
+    final c = await swissRound(tester, 5, rounds: 1);
+    final had = last(c).byes.single.player;
+    final seated = last(c).games.first.white;
+    await mountWorkspace(tester, c, size: const Size(1440, 900));
+    await openPairings(tester, c);
+    final row = tester.getRect(find.byKey(ValueKey('bye-$had')));
+    await editPairings(tester);
+    expect(tester.getRect(find.byKey(ValueKey('bye-$had'))), row);
+    await tester.tap(find.byKey(ValueKey('swap-bye-$had')));
+    await tester.pumpAndSettle();
+    await tester.tap(playerOn(c, seated));
+    await tester.pumpAndSettle();
+    expect(last(c).byes.single.player, seated);
+    expect(last(c).games.first.white, had);
+    expect(tester.getRect(find.byKey(ValueKey('bye-$seated'))), row);
+    await chord(tester, LogicalKeyboardKey.keyZ);
+    expect(last(c).byes.single.player, had);
     await tester.pumpWidget(const SizedBox());
   });
 }

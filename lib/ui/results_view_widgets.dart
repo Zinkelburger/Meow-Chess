@@ -4,6 +4,9 @@ part of 'results_view.dart';
 const _widestPane = 760.0;
 const _board = 40.0, _row = 32.0, _statusLine = 38.0;
 
+/// The narrowest boards, before text scaling, that show ratings.
+const _ratingsFrom = 640.0;
+
 double _scoreWidth(BuildContext context) =>
     math.max(36, MediaQuery.textScalerOf(context).scale(32));
 
@@ -35,6 +38,21 @@ class _BoardRatings extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_BoardRatings old) => shown != old.shown;
+}
+
+/// Whether the boards share the window with the crosstable in a pane too
+/// narrow for its heading and toolbar to keep to a line each as they are
+/// ([_BoardRatings] hides the ratings at the same width). The search box is
+/// then shorter, and what an earlier round allows is said under the boards
+/// instead of on a line of its own above them.
+class _NarrowPane extends InheritedWidget {
+  const _NarrowPane({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_NarrowPane>() != null;
+
+  @override
+  bool updateShouldNotify(_NarrowPane old) => false;
 }
 
 /// The boards and the crosstable: side by side in a wide window, with their
@@ -120,6 +138,9 @@ class _PairingsLayout extends StatelessWidget {
               ),
             );
           }
+          Widget boards(Widget child) => paneWidth < _ratingsFrom * scale
+              ? _NarrowPane(child: child)
+              : child;
           Widget sharedRow(Widget left, Widget right) => IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -142,8 +163,8 @@ class _PairingsLayout extends StatelessWidget {
                   child: SingleChildScrollView(
                     child: Column(
                       children: [
-                        sharedRow(crossHeading, boardHeading),
-                        sharedRow(toolbar, boardToolbar),
+                        sharedRow(crossHeading, boards(boardHeading)),
+                        sharedRow(toolbar, boards(boardToolbar)),
                       ],
                     ),
                   ),
@@ -162,12 +183,12 @@ class _PairingsLayout extends StatelessWidget {
                       width: paneWidth,
                       child: FocusTraversalGroup(
                         child: notices.isEmpty
-                            ? boardTable
+                            ? boards(boardTable)
                             : Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   ...notices,
-                                  Expanded(child: boardTable),
+                                  Expanded(child: boards(boardTable)),
                                 ],
                               ),
                       ),
@@ -411,14 +432,15 @@ class _RoundLine extends StatelessWidget {
           ?chips,
           // After the chips, so picking an earlier round never moves the
           // chip just clicked. Its room is kept whatever it says, so neither
-          // picking a round nor Correct a result moves the boards.
-          if (chips != null)
+          // picking a round nor Correct a result moves the boards. In a
+          // narrow pane that room would be an empty line; [_Legend] has it.
+          if (!_NarrowPane.of(context) && chips != null)
             SizedBox(
               width: MediaQuery.textScalerOf(context).scale(190),
               child: line(pastStatus ?? const SizedBox.shrink()),
             )
-          else if (pastStatus case final status?)
-            line(status),
+          else if (!_NarrowPane.of(context))
+            if (pastStatus case final status?) line(status),
         ],
       ),
     );
@@ -519,6 +541,7 @@ class _BoardToolbar extends StatelessWidget {
       SearchField(
         key: const ValueKey('board-search'),
         controller: search,
+        width: _NarrowPane.of(context) ? 144 : 200,
         enabled: searchable,
         onChanged: onSearchChanged,
         onSubmitted: onSearchSubmitted,
@@ -874,6 +897,7 @@ class _WithdrawnNotice extends StatelessWidget {
 class _Legend extends StatelessWidget {
   const _Legend({
     required this.line,
+    required this.past,
     required this.entered,
     required this.invalidKey,
     required this.drawHint,
@@ -882,6 +906,10 @@ class _Legend extends StatelessWidget {
 
   /// The focused box's board and whose result it enters.
   final String? line;
+
+  /// Whether the earlier round on screen may be changed; said here in a
+  /// narrow pane. While correcting, the focused board comes first.
+  final _PastStatus? past;
 
   /// The completion status, once every board was entered.
   final Widget? entered;
@@ -893,6 +921,13 @@ class _Legend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final past = this.past;
+    final status =
+        past != null &&
+            _NarrowPane.of(context) &&
+            (line == null || !past.correcting)
+        ? past
+        : null;
     return Container(
       key: const ValueKey('result-legend'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -917,6 +952,7 @@ class _Legend extends StatelessWidget {
               heightFactor: 1,
               child:
                   entered ??
+                  status ??
                   (line == null
                       ? const SizedBox.shrink()
                       : Text(
@@ -1053,6 +1089,7 @@ class _SwapBar extends StatelessWidget {
   const _SwapBar({
     required this.picked,
     required this.problem,
+    required this.someStarted,
     required this.concerns,
     required this.onDone,
   });
@@ -1062,6 +1099,9 @@ class _SwapBar extends StatelessWidget {
 
   /// Why the last swap was refused.
   final String? problem;
+
+  /// Some boards already have a result, so their players cannot be picked.
+  final bool someStarted;
 
   /// Players who have met, asked not to, or are team-mates kept apart. They
   /// may stay paired: the director decides.
@@ -1074,6 +1114,7 @@ class _SwapBar extends StatelessWidget {
     final ink = colors.onSecondaryContainer;
     final prompt = picked == null
         ? 'Click two players to swap them. Two on one board swap colors.'
+              '${someStarted ? ' Boards with a result stay.' : ''}'
         : 'Swap $picked with… Click another player, or $picked again to cancel.';
     final warning =
         problem ??
@@ -1206,7 +1247,7 @@ class _BoardFrame extends StatelessWidget {
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: _BoardRatings(
-            shown: width >= 640 * scale,
+            shown: width >= _ratingsFrom * scale,
             width: width,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
@@ -1471,6 +1512,10 @@ class _ByeRow extends StatelessWidget {
     required this.player,
     required this.round,
     required this.every,
+    required this.swapping,
+    required this.picked,
+    required this.concern,
+    required this.onPickSwap,
     required this.onShowPlayer,
   });
   final ByeAward bye;
@@ -1479,12 +1524,23 @@ class _ByeRow extends StatelessWidget {
 
   /// Every round is on screen, so the keys name the round too.
   final bool every;
+
+  /// While pairings are edited and the bye can go to someone else: whether
+  /// this player is the one picked, or worth a second look.
+  final bool swapping, picked, concern;
+  final ValueChanged<String> onPickSwap;
   final void Function(String id, {String? focus}) onShowPlayer;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final p = player, b = bye;
+    final name = Text(
+      p.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 14),
+    );
     return Container(
       key: ValueKey(every ? 'bye-${p.id}-$round' : 'bye-${p.id}'),
       constraints: const BoxConstraints(minHeight: _row),
@@ -1516,45 +1572,115 @@ class _ByeRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              spacing: 8,
-              children: [
-                // The grid is one Tab stop; names are not.
-                Flexible(
-                  child: ExcludeFocusTraversal(
-                    child: InkWell(
-                      key: ValueKey(
-                        every
-                            ? 'bye-player-${p.id}-$round'
-                            : 'bye-player-${p.id}',
-                      ),
-                      onTap: () => onShowPlayer(p.id),
-                      child: Text(
-                        p.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14),
-                      ),
-                    ),
-                  ),
-                ),
-                // The points are in the score column; a pairing bye needs
-                // no further words.
-                if (!b.allocated)
-                  Text(
-                    b.reason.toLowerCase(),
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-              ],
+          if (swapping) ...[
+            Expanded(
+              child: _SwapName(
+                key: ValueKey('swap-bye-${p.id}'),
+                picked: picked,
+                concern: concern,
+                onPick: () => onPickSwap(p.id),
+                child: name,
+              ),
             ),
-          ),
+            // Framed as wide as White's name on the boards above.
+            const Spacer(),
+          ] else
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                spacing: 8,
+                children: [
+                  // The grid is one Tab stop; names are not.
+                  Flexible(
+                    child: ExcludeFocusTraversal(
+                      child: InkWell(
+                        key: ValueKey(
+                          every
+                              ? 'bye-player-${p.id}-$round'
+                              : 'bye-player-${p.id}',
+                        ),
+                        onTap: () => onShowPlayer(p.id),
+                        child: name,
+                      ),
+                    ),
+                  ),
+                  // The points are in the score column; a pairing bye needs
+                  // no further words.
+                  if (!b.allocated)
+                    Text(
+                      b.reason.toLowerCase(),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
         ],
+      ),
+    );
+  }
+}
+
+/// A player's name while pairings are edited: framed, and picked with a
+/// click. The frame is drawn around the name, outside its place in the row:
+/// the row is no taller than when the boards are only read, so starting to
+/// edit moves nothing.
+class _SwapName extends StatelessWidget {
+  const _SwapName({
+    required this.picked,
+    required this.concern,
+    required this.onPick,
+    required this.child,
+    super.key,
+  });
+  final bool picked, concern;
+  final VoidCallback onPick;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final look = attentionColor(colors);
+    return Semantics(
+      selected: picked,
+      button: true,
+      hint: concern ? 'Pairing to check' : null,
+      child: InkWell(
+        canRequestFocus: false,
+        onTap: onPick,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              left: -6,
+              right: -6,
+              top: -2,
+              bottom: -2,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: picked
+                      ? colors.primary.withValues(alpha: 0.12)
+                      : concern
+                      ? look.withValues(alpha: 0.12)
+                      : null,
+                  border: Border.all(
+                    color: picked
+                        ? colors.primary
+                        : concern
+                        ? look
+                        : colors.outlineVariant,
+                    width: picked || concern ? 2 : 1,
+                  ),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+            SizedBox(width: double.infinity, child: child),
+          ],
+        ),
       ),
     );
   }
@@ -1568,7 +1694,7 @@ class _GameRow extends StatelessWidget {
     required this.before,
     required this.locked,
     required this.past,
-    required this.swapping,
+    required this.swappable,
     required this.swapPick,
     required this.concerns,
     required this.entryBox,
@@ -1590,7 +1716,10 @@ class _GameRow extends StatelessWidget {
 
   /// An earlier round, correcting or not.
   final bool past;
-  final bool swapping;
+
+  /// While pairings are edited, the players who can be picked; empty
+  /// otherwise.
+  final Set<String> swappable;
   final String? swapPick;
 
   /// While swapping, the players whose pairing is worth a second look.
@@ -1645,52 +1774,13 @@ class _GameRow extends StatelessWidget {
           ],
         );
       }
-      if (swapping) {
-        final picked = swapPick == p.id;
-        final concern = concerns.contains(p.id);
-        final look = attentionColor(colors);
-        // The frame is drawn around the name, outside its place in the row:
-        // the row is no taller than when the boards are only read, so
-        // starting to edit moves nothing.
-        return Semantics(
-          selected: picked,
-          button: true,
-          hint: concern ? 'Pairing to check' : null,
-          child: InkWell(
-            key: ValueKey('round-player-${g.id}-${p.id}'),
-            canRequestFocus: false,
-            onTap: () => onPickSwap(p.id),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  left: -6,
-                  right: -6,
-                  top: -2,
-                  bottom: -2,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: picked
-                          ? colors.primary.withValues(alpha: 0.12)
-                          : concern
-                          ? look.withValues(alpha: 0.12)
-                          : null,
-                      border: Border.all(
-                        color: picked
-                            ? colors.primary
-                            : concern
-                            ? look
-                            : colors.outlineVariant,
-                        width: picked || concern ? 2 : 1,
-                      ),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ),
-                SizedBox(width: double.infinity, child: label),
-              ],
-            ),
-          ),
+      if (swappable.contains(p.id)) {
+        return _SwapName(
+          key: ValueKey('round-player-${g.id}-${p.id}'),
+          picked: swapPick == p.id,
+          concern: concerns.contains(p.id),
+          onPick: () => onPickSwap(p.id),
+          child: label,
         );
       }
       void menu(Offset at) => showPlayerMenu(

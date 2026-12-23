@@ -582,6 +582,22 @@ class Round {
   bool get complete => games.every((g) => g.outcome.resolved);
   bool get hasPlay =>
       startedAt != null || games.any((g) => g.outcome != Outcome.unreported);
+
+  /// The boards that have not started: no result and no pairing assumption
+  /// on any of their games (both games of a double-game board count
+  /// together), in board order.
+  List<int> get unstartedBoards {
+    final started = {
+      for (final g in games)
+        if (g.outcome != Outcome.unreported || g.pairingAssumption != null)
+          g.board,
+    };
+    return {
+      for (final g in games)
+        if (!started.contains(g.board)) g.board,
+    }.toList()..sort();
+  }
+
   Round copy({
     List<Game>? games,
     List<ByeAward>? byes,
