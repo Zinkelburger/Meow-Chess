@@ -483,7 +483,7 @@ Pairings owns creating rounds, editing boards, entering results, and the
 two always-visible tables. Both tables use the Players table's compact
 14px type, 32px minimum rows, and 24px score fields. On wide windows, equal compact panes
 share heading and toolbar rows so their table headers align even when controls
-wrap. The panes sit either side of a 40px gutter with a centred hairline (64px between the tables), and the right-hand editor column stays reserved.
+wrap. The panes sit either side of a 32px gap with a centred hairline (64px between the tables; 48px on a laptop), and the right-hand editor column stays reserved.
 Narrow windows stack boards above the crosstable in one vertically scrolling page.
 There are no view-toggle chips. Missing only is an event-wide saved preference
 that carries across sections. Print packet always opens the preview. Selected

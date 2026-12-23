@@ -100,7 +100,7 @@ class _PairingsLayout extends StatelessWidget {
       final narrow = !wide && layout.maxWidth >= _leastSplit * scale;
       final split = wide || narrow;
       // A wide gutter with a hairline keeps the two tables distinct.
-      final gutter = narrow ? 24.0 : 40.0;
+      final gutter = narrow ? 16.0 : 32.0;
       final room = layout.maxWidth - gutter;
       // Each pane takes half of a wide window, so long names fit, up to
       // a width a row is still easy to read across.

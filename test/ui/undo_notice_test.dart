@@ -199,9 +199,16 @@ void main() {
       await mountWorkspace(tester, c, size: size);
       await pairings(tester);
       final g = c.event!.sections.first.rounds.last.games.first;
-      c.recordResult(g.id, Outcome.whiteWin);
+      final box = find.byKey(ValueKey('score-${g.id}-w'));
+      // A low window scrolls to the next boards as a result is typed. Let it,
+      // so whatever moves after this is the notice's doing.
+      await tester.tap(box);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(ValueKey('score-${g.id}-w')));
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await tester.pumpAndSettle();
+      expect(c.event!.games.first.outcome, Outcome.whiteWin);
+      expect(notice, findsNothing);
+      await tester.tap(box);
       await tester.pumpAndSettle();
       Map<String, Rect> places() => {
         for (final key in [
