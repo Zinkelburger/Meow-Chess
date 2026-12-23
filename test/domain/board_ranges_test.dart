@@ -58,9 +58,9 @@ List<int> grow(
 void main() {
   test('a section that grows pushes the ones after it down', () {
     final before = [section('a', 8, 1), section('b', 8, 5), section('c', 6, 9)];
-    expect(grow(before, 'a', 18), [1, 10, 14]);
-    // An odd player has a bye, which takes no board.
-    expect(grow(before, 'b', 9), [1, 5, 9]);
+    expect(grow(before, 'a', 17), [1, 10, 14]);
+    // An odd player's bye takes no board, but there is room for one more.
+    expect(grow(before, 'b', 9), [1, 5, 10]);
     // Room enough: nobody moves.
     expect(grow(before, 'a', 7), [1, 5, 9]);
   });
@@ -106,6 +106,48 @@ void main() {
     expect(grow(before, 'a', 7, out: {'a0'}), [5, 3]);
   });
 
+  test('the player who makes an odd section even moves nothing', () {
+    // Laid out as they were entered: 7 players have boards 1 to 4.
+    final empty = [section('a', 0, 1), section('b', 0, 1)];
+    final a = keepBoardRanges(empty, [section('a', 7, 1), empty.last], {'a'});
+    final both = keepBoardRanges(a, [a.first, section('b', 4, 1)], {'b'});
+    expect(both.map((s) => s.boardStart), [1, 5]);
+    final during = [
+      section('a', 7, 1, paired: true),
+      section('b', 4, 5, paired: true),
+    ];
+    expect(grow(during, 'a', 8), [1, 5]);
+    expect(grow(during, 'a', 9), [1, 5]);
+    expect(grow(during, 'a', 10), [7, 5]);
+  });
+
+  test(
+    'between rounds a paired section moves only for games, not for room',
+    () {
+      final played = [
+        section('a', 4, 1, played: true),
+        section('b', 4, 3, played: true),
+        section('c', 4, 6, played: true),
+      ];
+      expect(grow(played, 'a', 5), [1, 3, 6]);
+      // b moves for a's third game, and still ends before c.
+      expect(grow(played, 'a', 6), [1, 4, 6]);
+      // A section nobody has been paired in makes room at once.
+      expect(grow([played.first, section('b', 4, 3)], 'a', 5), [1, 4]);
+    },
+  );
+
+  test('a section grows round boards still being played on', () {
+    // b has moved to boards 7 to 9 with its round 1 still on 3 and 4.
+    final before = [
+      section('a', 4, 1, played: true),
+      section('b', 6, 7).copy(rounds: section('b', 4, 3, paired: true).rounds),
+      section('c', 4, 5, paired: true),
+    ];
+    expect(grow(before, 'a', 5), [1, 7, 5]);
+    expect(grow(before, 'a', 6), [10, 7, 5]);
+  });
+
   test('a reinstated player gets a board nobody else has', () {
     Event event(int players) => Event(
       id: 'e',
@@ -135,7 +177,8 @@ void main() {
       section('c', 4, 5, played: true),
     ];
     expect(grow(before, 'a', 5), [1, 3, 5]);
-    expect(grow(before, 'a', 6), [1, 4, 6]);
+    // b needs boards 4 and 5; as c has to move, b keeps room for a sixth.
+    expect(grow(before, 'a', 6), [1, 4, 7]);
     // With a round under way anywhere, players keep the boards they know.
     final during = [...before.take(2), section('c', 4, 5, paired: true)];
     expect(grow(during, 'a', 6), [7, 3, 5]);

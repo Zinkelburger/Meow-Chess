@@ -539,11 +539,15 @@ Round repairUnstartedRound(
   final keptGames = round.games.where(kept).toList();
   final taken = {
     for (final g in round.games) g.board,
-    // A section moved to other boards has left these to someone else.
+    // The other sections' boards: this one may have moved, or have a game
+    // more than its players need, one of them having played and left.
     for (final s in event.sections)
-      if (s.id != section.id)
+      if (s.id != section.id) ...[
         for (final r in s.unresolvedRounds)
           for (final g in r.games) g.board,
+        for (var i = 0; i < boardsNeeded(s, out: event.withdrawnIds); i++)
+          s.boardStart + i,
+      ],
   };
   final freed = (redo.map((g) => g.board).toSet().toList()..sort());
   var next = section.boardStart;
