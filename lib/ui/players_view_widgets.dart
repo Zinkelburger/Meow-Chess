@@ -259,13 +259,10 @@ class _SelectionPanel extends StatelessWidget {
               const SizedBox(height: 8),
             ],
             // Rounds have been played, so the move goes on record.
-            if (check.needsReason) ...[
-              TextField(
-                key: const ValueKey('move-reason'),
+            if (check.needsReason && check.problem == null) ...[
+              MoveReasonField(
                 controller: moveReason,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: 'Reason'),
-                onSubmitted: (_) => onConfirmMove(),
+                onSubmitted: onConfirmMove,
               ),
               const SizedBox(height: 8),
             ],

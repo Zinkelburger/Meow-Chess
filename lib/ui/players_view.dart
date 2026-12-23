@@ -848,8 +848,7 @@ class _PlayersViewState extends State<PlayersView> {
   }
 
   void confirmMove() {
-    final reason = moveReason.text.trim();
-    moveSelected(picks.moveTo!, reason: reason);
+    moveSelected(picks.moveTo!, reason: moveReasonOf(moveReason.text));
   }
 
   /// Removes, withdraws or reinstates players, then confirms it with Undo.

@@ -504,7 +504,7 @@ class _MovePlayerPanelState extends State<MovePlayerPanel> {
           : c.movePlayers(
               [player!],
               target!,
-              reason: reason.text.trim(),
+              reason: moveReasonOf(reason.text),
               unpair: true,
             );
       showUndoNotice(
@@ -695,21 +695,68 @@ class MoveFields extends StatelessWidget {
             onChanged: (v) => onSwap(v == '' ? null : v),
           ),
         ],
-        // Rounds have been played, so the move goes on record with a reason.
-        if (check?.needsReason ?? false) ...[
+        // Rounds have been played, so the move goes on record.
+        if (check case final check?
+            when check.needsReason && check.problem == null) ...[
           const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('move-reason'),
+          MoveReasonField(
+            key: ValueKey(('move-reason-for', target)),
             controller: reason,
-            decoration: const InputDecoration(labelText: 'Reason'),
-            onEditingComplete: keepCursor,
-            onSubmitted: (_) => ready ? onSubmit() : null,
+            onSubmitted: () => ready ? onSubmit() : null,
           ),
         ],
       ],
     );
   }
 }
+
+/// Why players move once rounds have been played, with the cursor in it as
+/// it appears. It may stay empty ([moveReasonOf]).
+class MoveReasonField extends StatefulWidget {
+  const MoveReasonField({
+    required this.controller,
+    required this.onSubmitted,
+    super.key,
+  });
+  final TextEditingController controller;
+  final VoidCallback onSubmitted;
+
+  @override
+  State<MoveReasonField> createState() => _MoveReasonFieldState();
+}
+
+class _MoveReasonFieldState extends State<MoveReasonField> {
+  final focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    // The list the section was chosen from takes the cursor as it closes.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    key: const ValueKey('move-reason'),
+    controller: widget.controller,
+    focusNode: focus,
+    decoration: const InputDecoration(labelText: 'Reason (optional)'),
+    onEditingComplete: keepCursor,
+    onSubmitted: (_) => widget.onSubmitted(),
+  );
+}
+
+/// The reason a move goes on record with: [typed], or that it was one.
+String moveReasonOf(String typed) =>
+    typed.trim().isEmpty ? 'Moved between sections' : typed.trim();
 
 /// When a withdrawal takes effect, in words: after the latest paired
 /// round, or null before play or once every round is paired.
