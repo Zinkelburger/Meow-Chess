@@ -48,11 +48,14 @@ From a review in which mock directors ran whole events and tried to break them.
     do that and the move in one step, so no made-up results are needed.
   - **Edit pairings** flags a swap that repeats a game or pairs team-mates,
     keeps the boards still, and takes Ctrl+Z.
-  - A withdrawal is pointed out under the boards, so none of them move.
+  - A withdrawal is pointed out under the boards, so none of them move, and
+    can be undone from the notice.
   - A person entered twice can be marked a duplicate after pairing and stays
     out of the rating report.
   - Boards stay numbered from 1 when a section grows, and Swiss pairing
-    numbers follow rating until round 1 is posted.
+    numbers follow rating until round 1 is posted. A late entry who adds no
+    game moves no section to other boards, and a section that has to move says
+    where.
   - **Combine sections** is one step with its button always in view, and one
     **Undo** takes back both the merge and the new pairings. It says at once
     what stands in the way and which prizes are not carried over. The caution
@@ -98,7 +101,9 @@ From a review in which mock directors ran whole events and tried to break them.
   - **Edit pairings** works while a round is being played. Boards with a result
     keep their players, and the bye can be swapped like a board.
   - **Re-pair unstarted boards** has a tick for each board to pair again, with
-    **All** and **None**.
+    **All** and **None**. Someone who arrives late can be paired there with the
+    player who has the bye, or with another late arrival. Players who keep their
+    opponent keep their colors.
   - Crosstable cells name the color and opponent ("W12"), and **Games** on a
     player's card lists everyone they have met.
   - "Round 4 can be paired after 2 more results" is a link to those boards.
