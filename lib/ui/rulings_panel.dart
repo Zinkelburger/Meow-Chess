@@ -6,6 +6,7 @@ import '../domain/model.dart';
 import '../domain/rulings.dart';
 import 'pane_controls.dart';
 import 'controller_listener.dart';
+import 'drafts.dart';
 import 'history_panel.dart' show historyTime;
 import 'select.dart';
 import 'side_panel.dart';
@@ -37,20 +38,59 @@ class _RulingsPanelState extends State<RulingsPanel>
   final round = TextEditingController();
   final playerSearch = TextEditingController();
   final playerFocus = FocusNode(debugLabel: 'ruling player');
-  String kind = 'ruling';
-  String? sectionId;
-  final players = <String>[];
+
+  // Choices are kept as text too, so the draft holds the whole entry.
+  final kindText = TextEditingController();
+  final sectionText = TextEditingController();
+  final playersText = TextEditingController();
+  late final fields = {
+    'kind': kindText,
+    'section': sectionText,
+    'round': round,
+    'players': playersText,
+    'playerSearch': playerSearch,
+    'text': text,
+    'outcome': outcome,
+    'decidedBy': decidedBy,
+  };
+
+  /// A half-typed entry waits here while the panel is closed: closing never
+  /// logs a ruling.
+  late final FormDraft draft;
   String? error;
+
+  Map<String, String> get blank => {
+    for (final key in fields.keys) key: '',
+    'kind': 'ruling',
+    'decidedBy': c.event!.tdId,
+  };
+
+  String get kind =>
+      rulingKinds.containsKey(kindText.text) ? kindText.text : 'ruling';
+  String? get sectionId =>
+      c.event!.sections.where((s) => s.id == sectionText.text).firstOrNull?.id;
+
+  /// The players involved who are still in the event.
+  List<String> get players {
+    final ids = playersText.text.split('\n');
+    return [
+      for (final p in c.event!.players)
+        if (ids.contains(p.id)) p.id,
+    ]..sort((a, b) => ids.indexOf(a) - ids.indexOf(b));
+  }
+
+  set players(List<String> ids) => playersText.text = ids.join('\n');
 
   @override
   void initState() {
     super.initState();
-    decidedBy.text = c.event!.tdId;
+    draft = FormDraft(c.workspaceState, 'draft-ruling', fields, blank);
   }
 
   @override
   void dispose() {
-    for (final t in [text, outcome, decidedBy, round, playerSearch]) {
+    draft.dispose();
+    for (final t in fields.values) {
       t.dispose();
     }
     playerFocus.dispose();
@@ -67,7 +107,7 @@ class _RulingsPanelState extends State<RulingsPanel>
   }
 
   void addPlayer(Player p) => setState(() {
-    players.add(p.id);
+    players = [...players, p.id];
     playerSearch.clear();
     error = null;
   });
@@ -119,12 +159,9 @@ class _RulingsPanelState extends State<RulingsPanel>
         decidedBy: decidedBy.text,
         outcome: outcome.text,
       );
-      setState(() {
-        error = null;
-        text.clear();
-        outcome.clear();
-        players.clear();
-      });
+      // The next entry is often about the same round.
+      draft.reset({...draft.values, 'text': '', 'outcome': '', 'players': ''});
+      setState(() => error = null);
     } catch (e) {
       setState(() => error = plainMessage(e));
     }
@@ -153,12 +190,36 @@ class _RulingsPanelState extends State<RulingsPanel>
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(error!, style: TextStyle(color: colors.error)),
           ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton(
-            key: const ValueKey('log-ruling'),
-            onPressed: log,
-            child: const Text('Log ruling'),
+        // Above the buttons, so they stay where they are.
+        ListenableBuilder(
+          listenable: Listenable.merge(fields.values.toList()),
+          builder: (context, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DraftStatus(
+                draft: draft,
+                pending: 'Not logged yet · kept as a draft',
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  FilledButton(
+                    key: const ValueKey('log-ruling'),
+                    onPressed: log,
+                    child: const Text('Log ruling'),
+                  ),
+                  TextButton(
+                    onPressed: draft.dirty
+                        ? () => setState(() {
+                            draft.reset(blank);
+                            error = null;
+                          })
+                        : null,
+                    child: const Text('Discard draft'),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ],
@@ -170,7 +231,7 @@ class _RulingsPanelState extends State<RulingsPanel>
           options: [
             for (final k in rulingKinds.entries) SelectOption(k.key, k.value),
           ],
-          onChanged: (v) => setState(() => kind = v),
+          onChanged: (v) => setState(() => kindText.text = v),
         ),
         const SizedBox(height: 8),
         Row(
@@ -195,7 +256,7 @@ class _RulingsPanelState extends State<RulingsPanel>
                   const SelectOption(null, 'Any section'),
                   for (final s in e.sections) SelectOption(s.id, s.name),
                 ],
-                onChanged: (v) => setState(() => sectionId = v),
+                onChanged: (v) => setState(() => sectionText.text = v ?? ''),
               ),
             ),
           ],
@@ -209,7 +270,8 @@ class _RulingsPanelState extends State<RulingsPanel>
               for (final id in players)
                 InputChip(
                   label: Text(name(id)),
-                  onDeleted: () => setState(() => players.remove(id)),
+                  onDeleted: () =>
+                      setState(() => players = [...players]..remove(id)),
                 ),
             ],
           ),
