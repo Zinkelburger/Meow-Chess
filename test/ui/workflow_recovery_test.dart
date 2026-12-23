@@ -132,7 +132,7 @@ void main() {
           .pickSection(destination);
       await tester.pumpAndSettle();
       final reason = find.byWidgetPredicate(
-        (w) => w is TextField && w.decoration?.labelText == 'Reason',
+        (w) => w is TextField && w.decoration?.labelText == 'Reason (optional)',
       );
       await tester.enterText(reason, 'Group requested by the TD');
       await tester.pumpAndSettle();

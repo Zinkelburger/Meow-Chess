@@ -5,7 +5,7 @@ import 'pairing.dart' show unplayedRounds;
 /// What stands between some players and the section they are to move to,
 /// read by the move forms and by the move itself, so all say the same.
 class MoveCheck {
-  MoveCheck._(this.playing, this.unstarted, this.needsReason);
+  MoveCheck._(this.playing, this.unstarted, this.needsReason, this._uneven);
 
   /// [players] moving into [targetId]. Those in no section are entries, not
   /// moves, and nothing holds them back here.
@@ -27,10 +27,26 @@ class MoveCheck {
             .any((r) => !r.complete))
           s,
     ];
-    return MoveCheck._(playing, [
+    final unstarted = [
       for (final s in affected)
         if (open(s) && unplayedRounds(s) > 0) s,
-    ], affected.any((s) => s.rounds.length > unplayedRounds(s)));
+    ];
+    // As they stand once the pairings nobody has played are gone.
+    int rounds(Section s) =>
+        s.rounds.length - (unstarted.contains(s) ? unplayedRounds(s) : 0);
+    return MoveCheck._(
+      playing,
+      unstarted,
+      affected.any((s) => s.rounds.length > unplayedRounds(s)),
+      // A round being played in one and paired in another levels out.
+      affected.map(rounds).toSet().length < 2 ||
+              playing.isNotEmpty &&
+                  affected.map((s) => s.rounds.length).toSet().length < 2
+          ? null
+          : 'These sections have played different numbers of rounds '
+                '(${[for (final s in affected) '${s.name} ${rounds(s)}'].join(', ')}), '
+                'so players cannot move between them.',
+    );
   }
 
   /// Sections with a round being played: its results come first.
@@ -43,11 +59,16 @@ class MoveCheck {
   /// Whether rounds have been played, so the move goes on record with why.
   final bool needsReason;
 
+  /// Why no results or unpairing would let these sections exchange players:
+  /// they have played different numbers of rounds. Null when they have not.
+  final String? _uneven;
+
   static String _round(Section s) => '${s.name} round ${s.rounds.length}';
 
   /// Why the move cannot be made yet whatever is unpaired, naming each
   /// section that holds it; null when nothing does.
   String? get problem {
+    if (_uneven != null) return _uneven;
     if (playing.isEmpty) return null;
     final waits = [
       for (final s in playing)

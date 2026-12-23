@@ -118,6 +118,74 @@ void main() {
     expect(step.context, endsWith('round 2 onward unpaired'));
   });
 
+  group('a player who changes section', () {
+    Event two({List<String> open = const [], List<String> under = const []}) =>
+        _event().copy(
+          sections: [
+            Section(id: 's', name: 'Open', players: open),
+            Section(id: 'u', name: 'U2000', players: under, boardStart: 3),
+          ],
+        );
+
+    test('was moved, and boards are said last', () {
+      final before = two(open: ['Ann', 'Ben'], under: ['Cal']);
+      final after = two(open: ['Ben'], under: ['Cal', 'Ann']);
+      final shifted = after.copy(
+        sections: [
+          after.sections.first.copy(boardStart: 7),
+          after.sections.last,
+        ],
+      );
+      expect(describeChanges(before, shifted), [
+        'Moved Ann from the Open to U2000',
+        'Open: first board 1 → 7',
+      ]);
+      expect(
+        summarizeStep(before, shifted).title,
+        'Moved Ann from the Open to U2000',
+      );
+      expect(describeChanges(shifted, before).first, contains('Moved Ann'));
+    });
+
+    test('leads whatever else went with the move', () {
+      final before = two(open: ['Ann', 'Ben']);
+      final after = two(open: ['Ben'], under: ['Ann']);
+      expect(
+        summarizeStep(
+          before.copy(
+            players: [
+              for (final p in before.players)
+                p.id == 'Ann' ? p.copy(byes: const {1: 0}) : p,
+            ],
+          ),
+          after,
+        ).title,
+        'Moved Ann from the Open to U2000',
+      );
+    });
+
+    test('was split off into the section created', () {
+      final before = two(open: ['Ann', 'Ben', 'Cal']);
+      final kept = two(open: ['Cal']);
+      final after = kept.copy(
+        sections: [
+          ...kept.sections,
+          Section(id: 'n', name: 'U1400', players: const ['Ann', 'Ben']),
+        ],
+      );
+      expect(describeChanges(before, after), [
+        'Created section U1400 with 2 players',
+        'Moved 2 players from the Open to U1400: Ann, Ben',
+      ]);
+      // A section emptied by it goes after what was done.
+      final emptied = after.copy(sections: [after.sections.last]);
+      expect(
+        summarizeStep(before, emptied).title,
+        'Created section U1400 with 2 players',
+      );
+    });
+  });
+
   test('a long list of names counts the ones it leaves out', () {
     final e = _event();
     final all = e.copy(sections: [e.sections.single.copy(players: _names)]);

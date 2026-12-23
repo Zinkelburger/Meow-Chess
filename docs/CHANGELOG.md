@@ -77,8 +77,14 @@ From a review in which mock directors ran whole events and tried to break them.
     there.
   - Adding someone who is already in the event says so, and in which section.
     Deleting a section says how many players it leaves in none.
-  - Moving ticked players names those rated too low for the section. A reason is
-    asked for only after rounds have been played.
+  - Moving ticked players names those rated too low for the section. A reason can
+    be given once rounds have been played, and is never required.
+  - A new section named like "U1400" takes 1400 as its rating cap, which can be
+    cleared. The play-up rule ignores side sections without a cap.
+  - The crosstable of all sections never gives an opponent's number from another
+    section, and a section that has started says at once that it can't be split.
+  - **History**, **Undo** and **Redo** say who moved where and which section was
+    made.
   - Walk-ups in no section, over the rating limit or fifth in a quad are
     pointed out. An imported Byes column that names rounds ("R3" or "3, 5")
     gives half-point byes, and the import says who has them.

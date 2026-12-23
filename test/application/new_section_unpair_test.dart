@@ -85,7 +85,7 @@ void main() {
       ],
     );
     final said = describeChanges(before, now).join('\n');
-    expect(said, contains('Created section Solo (1 player)'));
+    expect(said, contains('Created section Solo with 1 player'));
     expect(said, contains('round 1 paired (1 board, 1 bye)'));
   });
 }

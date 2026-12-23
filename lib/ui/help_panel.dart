@@ -357,7 +357,7 @@ const helpArticles = [
       ),
       (
         'After rounds are posted',
-        'Moves are restricted to preserve games, scores and schedules. Finish current games first; sections must have compatible round progress. A partial move out of a played quad or round robin is blocked. Accepted transitions require a reason and retain original game attribution.',
+        'Moves are restricted to preserve games, scores and schedules. Finish current games first; sections must have compatible round progress. A partial move out of a played quad or round robin is blocked. Accepted transitions go on record with a reason and retain original game attribution.',
       ),
     ],
   ),

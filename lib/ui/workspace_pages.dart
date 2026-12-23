@@ -670,8 +670,11 @@ PostState postState(Event e, Section? section) {
       '$notes registration ${notes == 1 ? 'note' : 'notes'} not reviewed.',
     if (few.length == 1)
       tooFewPlayers(e, few.single)!
+    else if (few.length == 2)
+      '${few.first.name} and ${few.last.name} have too few players.'
+    // More names than that do not fit beside the button.
     else if (few.isNotEmpty)
-      '${nameList([for (final s in few) s.name])} have too few players.',
+      '${few.length} sections have too few players.',
   ];
   final caution = cautions.isEmpty
       ? null

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../application/failures.dart';
 import '../application/tournament_controller.dart';
+import '../domain/eligibility.dart' show ratingCapInName;
 import '../domain/model.dart';
 import '../domain/pairing.dart' show notStarted, planQuads;
 import '../domain/section_rules.dart' show roundRobinRounds;
@@ -117,6 +118,27 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
       }
     }
     first = pool = usualPool;
+    namedCap = capInName;
+  }
+
+  /// The rating cap the name announces, as an import reads it. Quads and
+  /// prelims name themselves.
+  String get capInName {
+    final cap = format == Format.quad || holland
+        ? 0
+        : ratingCapInName(text['name']!.text);
+    return cap == 0 ? '' : '$cap';
+  }
+
+  /// The cap last read from the name. The Rating cap field follows it until
+  /// the director types there or clears it.
+  late String namedCap;
+
+  void followName() {
+    final cap = capInName, field = text['ratingCeiling']!;
+    if (cap == namedCap) return;
+    if (field.text.trim() == namedCap) field.text = cap;
+    namedCap = cap;
   }
 
   /// Whether the director chose who goes in; until then it follows the
@@ -237,6 +259,7 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
   ];
 
   void changed() => setState(() {
+    followName();
     error = null;
     problems.clear();
   });
@@ -364,10 +387,15 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
         '${pools.withdrawnTicked} withdrawn ${pools.withdrawnTicked == 1 ? 'is' : 'are'} left out',
     ].join(' · ');
     // Why nothing can be created yet, beside the grey button.
+    final staying = [
+      if (pools.startedTicked > 0)
+        'their sections have ${holland ? 'been paired' : 'started'}',
+      if (pools.withdrawnTicked > 0) 'they have withdrawn',
+    ].join(' or ');
     final waits = pool == null
         ? 'Choose who goes in the section'
         : nobodyTicked(pools)
-        ? 'None of the ticked players can go in'
+        ? 'None of the ticked players can go in: $staying'
         : quads && groups == null
         ? 'Quads need at least four players'
         : holland && (groups?.isEmpty ?? true)

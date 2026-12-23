@@ -77,6 +77,21 @@ void main() {
     expect(c.event!.sections.map((s) => s.rounds.length), [1, 1]);
   });
 
+  test('unequal rounds are known before the move', () async {
+    final c = two();
+    final [a, b] = c.event!.sections;
+    await pair(c, a.id);
+    // Only paired, it can be unpaired and is no difference.
+    expect(MoveCheck(c.event!, [a.players.first], b.id).problem, isNull);
+    finish(c, a.id);
+    final problem = MoveCheck(c.event!, [a.players.first], b.id).problem;
+    expect(problem, contains('(${a.name} 1, ${b.name} 0)'));
+    expect(
+      () => c.movePlayers([a.players.first], b.id, reason: 'x', unpair: true),
+      refuses([problem!]),
+    );
+  });
+
   test('played rounds stay when the next one is unpaired by a move', () async {
     final c = two();
     final [a, b] = c.event!.sections;

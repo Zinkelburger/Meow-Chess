@@ -905,7 +905,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
           : c.movePlayers(
               [widget.player!.id],
               target,
-              reason: reason.text.trim(),
+              reason: moveReasonOf(reason.text),
               // The form has said which pairings go with it.
               unpair: true,
             ),
