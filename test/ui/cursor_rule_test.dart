@@ -376,6 +376,10 @@ class _Day {
   /// The board this test itself put the cursor on, while it is there.
   String? put;
 
+  /// The website entered the board the cursor was on and the filter took it
+  /// away: the cursor waits off the boards until something puts it on one.
+  bool waits = false;
+
   String? get at => switch (focused()) {
     final label? when label.startsWith('score ') => label.split(' ')[1],
     _ => null,
@@ -409,10 +413,11 @@ class _Day {
     if (locked) return;
     final before = results;
     final resting = at;
+    if (resting != null) waits = false;
     if (resting != null && put != resting) {
       expect(before[resting]!.resolved, isFalse, reason: 'rests ${said()}');
     }
-    if (there && boards().isNotEmpty) {
+    if (there && !waits && boards().isNotEmpty) {
       expect(resting, isNotNull, reason: 'the cursor is on a board ${said()}');
     }
     if (resting != null && before[resting]!.resolved) return;
@@ -421,6 +426,7 @@ class _Day {
       pick([one, zero, LogicalKeyboardKey.keyD, LogicalKeyboardKey.keyF]),
     );
     final after = results;
+    if (waits) expect(after, before, reason: 'waits ${said()}');
     for (final MapEntry(:key, :value) in before.entries) {
       if (value.resolved) expect(after[key], value, reason: said());
     }
@@ -505,9 +511,8 @@ class _Day {
         // waits if the filter took the board away, and a key meant for that
         // board lands on no other.
         if (at case final here? when results[here]!.resolved) put = here;
-        final gone = was == game && at == null, before = results;
-        await type(there: !gone);
-        if (gone) expect(results, before);
+        if (was == game && at == null) waits = true;
+        await type();
       },
       'missing only': () async {
         await click(tester, find.text('Missing only'));
