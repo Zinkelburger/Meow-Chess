@@ -658,7 +658,13 @@ class ResultsViewState extends State<ResultsView> {
     final from = cameFrom;
     cameFrom = null;
     if (!cursorFree) return;
-    final at = boxes.hasPrimaryFocus ? gameOfBox(activeBox!) : from;
+    var at = boxes.hasPrimaryFocus ? gameOfBox(activeBox!) : from;
+    // A swap made in the panel replaces the boards of a quad, the one the
+    // cursor was on among them: it goes to the first still to enter.
+    if (activeBox case final was? when at == null) {
+      final id = gameOfBox(was);
+      if (!visibleRows().any((r) => r.game.id == id)) at = id;
+    }
     if (at != null) resume(at);
   }
 
@@ -1121,7 +1127,9 @@ class ResultsViewState extends State<ResultsView> {
       // enters its result with Missing only on. The cursor goes nowhere by
       // itself, and the shortcuts keep working.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !boxes.hasPrimaryFocus && cursorFree) dropFocus(context);
+        // Asked in this order: cursorFree lets a box that asked for the cursor
+        // since, as a round button does, have it first.
+        if (mounted && cursorFree && !boxes.hasPrimaryFocus) dropFocus(context);
       });
     }
     // Boxes of games no longer listed (earlier rounds, filtered boards) are
@@ -1181,7 +1189,10 @@ class ResultsViewState extends State<ResultsView> {
           : null,
       onPartners: (s) => showBughousePartners(context, c, sectionId: s.id),
       roundNumbers: roundNumbers,
-      selectedRound: selection.selectedRound,
+      // Quads list their whole schedule beside a Swiss section's round.
+      selectedRound: sections.any(selection.allRoundsOf)
+          ? null
+          : selection.selectedRound ?? roundNumbers.lastOrNull,
       showAllRounds: selection.showAllRounds,
       onPickRound: (n) => pickRound(n, roundNumbers.last),
       onShowAll: () => setState(selection.showAll),
