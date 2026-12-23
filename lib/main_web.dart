@@ -62,8 +62,9 @@ Future<void> main() async {
 }
 
 /// A save reaches IndexedDB a moment after it is made. Hiding or leaving the
-/// page finishes any write still on its way, and the browser's own "leave
-/// site?" question appears only if one is still unwritten at that instant.
+/// page finishes any write still on its way. The browser's own "leave site?"
+/// question appears only if one is still unwritten at that instant, or an
+/// open form holds a value that cannot be saved.
 void _keepSavesThroughLeaving() {
   void finish(web.Event _) => unawaited(flushWebStorage());
   web.document.addEventListener(
@@ -76,7 +77,8 @@ void _keepSavesThroughLeaving() {
   web.window.addEventListener(
     'beforeunload',
     ((web.Event event) {
-      if (!webStoragePending) return;
+      final saved = _app?._mayLeave() ?? true;
+      if (saved && !webStoragePending) return;
       finish(event);
       event.preventDefault();
     }).toJS,
@@ -138,6 +140,9 @@ class MeowWebApp extends StatefulWidget {
   State<MeowWebApp> createState() => _MeowWebAppState();
 }
 
+/// The app on screen, asked to save what is typed as the page is left.
+_MeowWebAppState? _app;
+
 class _MeowWebAppState extends State<MeowWebApp> {
   static const _library = '/library.json', _settings = '/settings.json';
 
@@ -159,6 +164,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
   @override
   void initState() {
     super.initState();
+    _app = this;
     if (_readLibrary()) {
       error =
           'The list of events in this browser was damaged. It has been rebuilt from the events themselves.';
@@ -176,6 +182,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
 
   @override
   void dispose() {
+    _app = null;
     webStorage.removeListener(_storageChanged);
     startScroll.dispose();
     form.dispose();
@@ -275,6 +282,21 @@ class _MeowWebAppState extends State<MeowWebApp> {
     _saveLibrary();
   }
 
+  /// Whether the open event may close now: what is typed in an open form is
+  /// saved first. The event stays when a value cannot be saved, and goes at
+  /// the second try.
+  bool _mayLeave() => switch (controller) {
+    null => true,
+    final c =>
+      GlobalObjectKey<WorkspaceState>(c).currentState?.canLeave() ?? true,
+  };
+
+  /// An error bar belongs to the event it was shown in.
+  void _clearFailure() {
+    final context = navigator.currentContext;
+    if (context != null && context.mounted) clearFailure(context);
+  }
+
   void _closeRetiring() {
     final retiring = _retiring.toList();
     _retiring.clear();
@@ -305,6 +327,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
       if (next.event == null) {
         throw const FormatException('This file has no Meow-Chess event.');
       }
+      _clearFailure();
       _retire(controller);
       controller = next;
       path = filename;
@@ -343,6 +366,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
   }
 
   void close() {
+    _clearFailure();
     if (path case final closing?) _touch(closing);
     _retire(controller);
     setState(() {
@@ -469,7 +493,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
     } catch (e, stack) {
       Diagnostics.record('create event', 'failed', error: e, stack: stack);
       _deleteDatabase(target);
-      if (context.mounted) showFailure(context, e);
+      return plainMessage(e);
     }
     return null;
   }
@@ -625,7 +649,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
     ),
     home: controller != null
         ? Workspace(
-            key: ValueKey(path),
+            key: GlobalObjectKey<WorkspaceState>(controller!),
             controller: controller!,
             path: 'In this browser',
             storage: webStorage,

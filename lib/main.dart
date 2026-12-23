@@ -18,6 +18,7 @@ import 'package:uuid/uuid.dart';
 import 'application/event_repository.dart' show EventFileDamaged;
 import 'application/event_template.dart';
 import 'application/failures.dart';
+import 'application/full_path.dart';
 import 'application/last_changed.dart';
 import 'application/tournament_controller.dart';
 import 'domain/fide.dart' show fideModeDefault;
@@ -312,7 +313,10 @@ class _MeowAppState extends State<MeowApp> {
         if (mounted && controller == null) setState(_readRecentStamps);
       },
       onExitRequested: () async {
+        if (!_mayLeave()) return AppExitResponse.cancel;
         _closeForExit();
+        // A frame drawn before the program ends must not ask the closed event.
+        if (mounted) setState(() {});
         return AppExitResponse.exit;
       },
     );
@@ -326,6 +330,7 @@ class _MeowAppState extends State<MeowApp> {
   /// screen, so they are closed before switching to another one.
   void openFromDesktop(String filename) {
     if (path != null && _samePath(filename, path!)) return;
+    if (!_mayLeave()) return;
     navigator.currentState?.popUntil((route) => route.isFirst);
     open(filename);
     if (error != null && controller != null) {
@@ -336,6 +341,21 @@ class _MeowAppState extends State<MeowApp> {
       final context = navigator.currentContext;
       if (context != null) showFailure(context, message);
     }
+  }
+
+  /// Whether the open event may close now: what is typed in an open form is
+  /// saved first. The event stays when a value cannot be saved, and goes at
+  /// the second try.
+  bool _mayLeave() => switch (controller) {
+    null => true,
+    final c =>
+      GlobalObjectKey<WorkspaceState>(c).currentState?.canLeave() ?? true,
+  };
+
+  /// An error bar belongs to the event it was shown in.
+  void _clearFailure() {
+    final context = navigator.currentContext;
+    if (context != null && context.mounted) clearFailure(context);
   }
 
   @override
@@ -423,6 +443,7 @@ class _MeowAppState extends State<MeowApp> {
         ...recent.where((x) => !_samePath(x, filename)),
       ].take(12).toList();
       _readRecentStamps();
+      _clearFailure();
       opened = true;
     } catch (e, stack) {
       Diagnostics.record('open event', 'failed', error: e, stack: stack);
@@ -575,6 +596,9 @@ class _MeowAppState extends State<MeowApp> {
       if (!mounted) return null;
       form.value = null;
       open(destination);
+      if (source != null && path == destination) {
+        _backUpWhere(source.backupFolder);
+      }
       if (!remembered && context.mounted) {
         showFailure(
           context,
@@ -590,9 +614,30 @@ class _MeowAppState extends State<MeowApp> {
         context: {'path': ?destination},
       );
       _removeIfEmpty(folder);
-      if (context.mounted) showFailure(context, e);
+      return plainMessage(e);
     }
     return null;
+  }
+
+  /// Backs a duplicate up where its original is. Every copy is named with its
+  /// own event's ID, and an event removes only copies it made, so the two never
+  /// meet there. A folder that has gone, or is empty as a pulled stick can
+  /// leave it, is not taken: the copies would land on this computer.
+  void _backUpWhere(String folder) {
+    try {
+      if (isFullPathHere(folder) &&
+          Directory(folder).existsSync() &&
+          Directory(folder).listSync().any((f) => f.path.endsWith('.meow'))) {
+        controller!.useBackupFolder(folder);
+      }
+    } catch (error, stack) {
+      Diagnostics.record(
+        'keep backup folder',
+        'failed',
+        error: error,
+        stack: stack,
+      );
+    }
   }
 
   /// A new event's folder, when saving the event into it failed.
@@ -746,6 +791,7 @@ class _MeowAppState extends State<MeowApp> {
   }
 
   void close() {
+    _clearFailure();
     _retire(controller);
     setState(() {
       controller = null;
@@ -775,7 +821,7 @@ class _MeowAppState extends State<MeowApp> {
     ),
     home: controller != null
         ? Workspace(
-            key: ValueKey(path),
+            key: GlobalObjectKey<WorkspaceState>(controller!),
             controller: controller!,
             path: path!,
             onClose: close,

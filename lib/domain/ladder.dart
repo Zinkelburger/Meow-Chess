@@ -17,12 +17,11 @@ import 'model.dart';
 ///
 /// Games are stored in rounds so results, history, printing and the rating
 /// report keep working: each round is one batch of challenge games in which
-/// every player appears at most once, and [Section.plannedRounds] is the
-/// most batches the ladder may hold ([ladderDefaultBatches] by default).
+/// every player appears at most once. [Section.plannedRounds] only sizes
+/// tables and reports; it grows with the batches and never limits them.
 /// The ladder is reordered once, when the game is recorded; a later result
 /// correction leaves the order to the director (see `setLadderOrder`).
 const ladderChallengeRange = 2;
-const ladderDefaultBatches = 32;
 
 /// The ladder from the top: player IDs in position order.
 List<String> ladderPositions(Section section) => section.players;

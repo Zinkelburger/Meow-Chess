@@ -1,10 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/application/tournament_controller.dart';
+import 'package:meow_chess/application/tournament_controller_core.dart'
+    show LadderCommands;
 import 'package:meow_chess/domain/history.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/domain/trf.dart';
 import 'package:meow_chess/infrastructure/dbf_export.dart';
+import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/infrastructure/tournament_tools.dart';
 
 import '../dbf_reader.dart' show readDbf;
@@ -237,4 +241,42 @@ void main() {
       );
     });
   });
+
+  test(
+    'every game of a ladder is reported, past the rounds it was made with',
+    () {
+      final c = TournamentController(SqliteEventRepository(':memory:'));
+      addTearDown(c.dispose);
+      c.change(
+        'Ladder',
+        syntheticEvent(
+          players: [for (var i = 1; i <= 4; i++) syntheticPlayer(i)],
+          sections: [
+            Section(
+              id: 'l',
+              name: 'Ladder',
+              players: const ['p1', 'p2', 'p3', 'p4'],
+              format: Format.ladder,
+            ),
+          ],
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        c.recordLadderGame('l', 'p2', 'p1', Outcome.whiteWin);
+      }
+      c.recordLadderGame('l', 'p4', 'p3', Outcome.draw);
+      final e = c.event!;
+      expect(ratingPreflight(e, today: today), isEmpty);
+      final files = ratingPackage(e, today: today);
+      expect(_sections(e).single['S_TOT_RNDS'], '5');
+      final rows = {
+        for (final row in readDbf(files['TDEXPORT.DBF']!).$2)
+          row['D_PAIR_NUM']: [
+            for (var r = 1; r <= 5; r++) row['D_RND${'$r'.padLeft(2, '0')}'],
+          ],
+      };
+      expect(rows, hasLength(4));
+      expect(rows['1'], everyElement('W2W'));
+    },
+  );
 }

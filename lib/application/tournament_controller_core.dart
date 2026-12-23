@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert' show jsonEncode, utf8;
 import 'dart:io' show Directory, File, FileSystemException, Platform;
 import 'dart:isolate';
-import 'dart:math' show Random;
+import 'dart:math' show Random, max;
 
 import 'full_path.dart';
 import 'headless_foundation.dart';
@@ -152,6 +152,10 @@ class TournamentControllerCore extends ChangeNotifier
     }
     try {
       _useThisComputersBackups();
+      // A copy that failed, or was never made, before the event was closed
+      // is still owed.
+      final copied = repository.readPreference('lastBackup')?.split('|').first;
+      _uncopied = (int.tryParse(copied ?? '') ?? 0) < (event?.revision ?? 0);
     } catch (error, stack) {
       // The event is open; a foreign folder is still refused when a backup
       // is attempted.
@@ -176,25 +180,25 @@ class TournamentControllerCore extends ChangeNotifier
   @override
   EventFileProblem? fileProblem;
 
-  /// [fileProblem] in a director's words, with what to do about it.
+  /// [fileProblem] in a director's words, with what to do about it. The
+  /// status bar may show only its start, so what matters most leads.
   String? get fileWarning => switch (fileProblem) {
     null => null,
     EventFileProblem.moved =>
-      'The event file is no longer where it was opened: it was moved, '
-          'renamed or deleted while open here. What you enter now is kept only '
-          'until this window closes. Save a copy under a new name and carry on '
-          'in the copy.',
+      'Event file moved or deleted. What you enter now is kept only until this '
+          'window closes. Save a copy under a new name and carry on in the '
+          'copy.',
     EventFileProblem.unreachable =>
-      'The drive or folder holding this event can no longer be reached, so '
-          'changes are not being saved. Reconnect it and reopen the event, or '
+      'Changes are not being saved: the drive or folder holding this event '
+          'can no longer be reached. Reconnect it and reopen the event, or '
           'save a copy somewhere else and carry on in the copy.',
     EventFileProblem.overwritten =>
-      'Another program has written over this event file while it was open, so '
-          'nothing more is saved into it. '
+      'Changes are not being saved: another program has written over this '
+          'event file while it was open. '
           '${repository.keptCopy == null ? 'Save a copy under a new name and carry on in the copy.' : 'The event as last saved was kept in ${repository.keptCopy}. Open that copy and carry on there.'}',
     EventFileProblem.notStored =>
-      'This browser has not stored the latest changes, usually because it is '
-          'out of space. They are only in this tab: download a copy now and '
+      'The latest changes are only in this tab: this browser has not stored '
+          'them, usually because it is out of space. Download a copy now and '
           'keep the tab open. They are tried again every few seconds, so '
           'they will be stored once there is room. Deleting events you no '
           'longer need from the start screen makes room.',
@@ -636,7 +640,7 @@ class TournamentControllerCore extends ChangeNotifier
       stack: stack,
     );
     backupWarning =
-        'Saved to the event file, but the backup copy failed. ${plainMessage(error)}';
+        'Backup failed; the event file itself is saved. ${plainMessage(error)}';
   }
 
   /// The copy made during a round that the next copy replaces.

@@ -22,6 +22,7 @@ import '../domain/member_observation.dart';
 import '../domain/rating_choice.dart';
 
 import 'pairing_reasons.dart';
+import 'panels.dart' show HeldOpenNote, SavesOnLeave;
 import 'player_actions.dart';
 import 'fide_list_panel.dart';
 import 'fide_mode.dart';
@@ -76,7 +77,7 @@ class PlayerPanel extends StatefulWidget {
   State<PlayerPanel> createState() => PlayerPanelState();
 }
 
-class PlayerPanelState extends State<PlayerPanel> {
+class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
   static const _fields = [
     ('name', 'Full name', 1),
     ('memberId', 'US Chess ID', 1),
@@ -201,8 +202,13 @@ class PlayerPanelState extends State<PlayerPanel> {
     c.workspaceState.write(_groupPref(group), open ? 'open' : 'closed');
   }
 
-  void focusRequestedField() {
-    final field = widget.focusField ?? 'name';
+  // Opened for no field in particular, the card stays at its top, where its
+  // facts and warnings are.
+  void focusRequestedField() =>
+      showField(widget.focusField ?? 'name', scroll: widget.focusField != null);
+
+  /// Puts the cursor in [field], opening the group it is in.
+  void showField(String field, {bool scroll = true}) {
     final group = groupOf(field);
     if (group != null && !expanded.contains(group)) {
       setState(() => expanded.add(group));
@@ -213,9 +219,7 @@ class PlayerPanelState extends State<PlayerPanel> {
           fieldFocus[field] ?? (group == null ? null : groupFocus[group]);
       if (node == null) return;
       node.requestFocus();
-      // Opened for no field in particular, the card stays at its top, where
-      // its facts and warnings are.
-      if (widget.focusField != null && node.context != null) {
+      if (scroll && node.context != null) {
         Scrollable.ensureVisible(node.context!, alignment: 0.2);
       }
     });
@@ -376,7 +380,10 @@ class PlayerPanelState extends State<PlayerPanel> {
     moveTo = null;
     swapWith = null;
     moving = false;
-    setState(() => error = null);
+    setState(() {
+      error = null;
+      heldOpen = false;
+    });
     if (widget.player == null) fieldFocus['name']!.requestFocus();
   }
 
@@ -398,6 +405,7 @@ class PlayerPanelState extends State<PlayerPanel> {
       applyAfterFrame(old.player);
       draft.dispose();
       notice = null;
+      heldOpen = false;
       moving = false;
       moveTo = null;
       swapWith = null;
@@ -438,7 +446,8 @@ class PlayerPanelState extends State<PlayerPanel> {
 
   Player get fresh => c.event!.player(widget.player!.id);
 
-  /// Runs a change, showing any failure in the panel.
+  /// Runs a change, showing any failure in the panel, with the cursor in the
+  /// field at fault.
   bool attempt(void Function() change) {
     try {
       change();
@@ -446,24 +455,34 @@ class PlayerPanelState extends State<PlayerPanel> {
       return true;
     } catch (e) {
       setState(() => error = plainMessage(e));
+      if (e case FieldProblem(:final field)) showField(field);
       return false;
     }
   }
 
-  /// Called by the view holding this card before it closes it or shows
-  /// another player: applies a pending valid edit of an existing player as
-  /// one change and says so with Undo. Returns false, with the reason shown
-  /// in the card, when the edit cannot be saved, so the view keeps the card
-  /// open. A half-typed new player is never registered this way; it stays a
-  /// draft.
-  bool applyEdits() {
+  /// An edit of a player already in the event. A half-typed new player is
+  /// never registered by leaving; it stays a draft.
+  @override
+  bool get unsaved {
     final p = widget.player;
-    if (p == null || !c.event!.players.any((x) => x.id == p.id)) return true;
+    return p != null &&
+        (c.event?.players.any((x) => x.id == p.id) ?? false) &&
+        _fields.any((f) => draft.isEdited(f.$1));
+  }
+
+  /// Applies the pending edit as one change and says so with Undo.
+  @override
+  bool saveEdit() {
     final head = c.graph.head;
     if (!commit()) return false;
     if (c.graph.head != head) showUndoNotice(context, c, savedNotice(fresh));
     return true;
   }
+
+  /// Called by the view holding this card before it closes it or shows
+  /// another player. False, with the reason shown in the card, when the edit
+  /// cannot be saved, so the view keeps the card open.
+  bool applyEdits() => saveBeforeLeaving();
 
   static String savedNotice(Player p) => 'Saved ${p.name}’s changes';
 
@@ -530,14 +549,15 @@ class PlayerPanelState extends State<PlayerPanel> {
   Player editedPlayer(Map<String, String> v, Player? existing) {
     final rating = parseRating(v['rating']!);
     if (v['name']!.trim().isEmpty) {
-      throw const TournamentException('Enter the player\'s name.');
+      throw const FieldProblem('name', 'Enter the player\'s name.');
     }
     if (rating == null) {
-      throw const TournamentException('Enter a rating number, or UNR.');
+      throw const FieldProblem('rating', 'Enter a rating number, or UNR.');
     }
     final state = v['state']!.trim().toUpperCase();
     if (state.isNotEmpty && !isStateCode(state)) {
-      throw const TournamentException(
+      throw const FieldProblem(
+        'state',
         'Enter the state as two letters, like MA.',
       );
     }
@@ -546,7 +566,8 @@ class PlayerPanelState extends State<PlayerPanel> {
       if (value.isEmpty) return 0;
       final n = int.tryParse(value);
       if (n == null || n < 0 || n > 4000) {
-        throw TournamentException(
+        throw FieldProblem(
+          key,
           'Enter the $label as a number, or leave it blank.',
         );
       }
@@ -565,12 +586,14 @@ class PlayerPanelState extends State<PlayerPanel> {
     if (v['memberExpires'] != stored(existing)['memberExpires']) {
       final expires = parseMembershipDate(v['memberExpires']!);
       if (expires == null) {
-        throw const TournamentException(
+        throw const FieldProblem(
+          'memberExpires',
           'Enter the membership expiration date as YYYY-MM-DD, like 2027-03-31, or Life.',
         );
       }
       if (expires.isNotEmpty && !isMemberId(memberId)) {
-        throw const TournamentException(
+        throw const FieldProblem(
+          'memberId',
           'Enter the US Chess ID the membership expiration date belongs to.',
         );
       }
@@ -1033,7 +1056,7 @@ class PlayerPanelState extends State<PlayerPanel> {
                   ? const EdgeInsets.symmetric(horizontal: 8, vertical: 8)
                   : null,
             ),
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() => heldOpen = false),
             onEditingComplete: keepCursor,
             onSubmitted: (_) => commit(),
           ),
@@ -1416,9 +1439,13 @@ class PlayerPanelState extends State<PlayerPanel> {
         if (dirty || error != null || notice != null) ...[
           DraftStatus(
             draft: draft,
-            pending: 'Not saved yet · saves when this card closes',
+            pending: heldOpen
+                ? 'Not saved yet'
+                : 'Not saved yet · saves when this card closes',
           ),
           ?problem,
+          if (dirty && heldOpen)
+            const HeldOpenNote(key: ValueKey('player-card-held')),
           if (dirty)
             Wrap(
               spacing: 8,

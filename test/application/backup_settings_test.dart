@@ -297,6 +297,26 @@ void main() {
       ).dispose();
       expect(copies(), hasLength(2));
     });
+
+    test(
+      'a copy that failed is still owed when the event opens again',
+      () async {
+        final pulled = p.join(directory.path, 'pulled');
+        backups.renameSync(pulled);
+        c.recordResult(c.event!.games.first.id, Outcome.whiteWin);
+        c.dispose();
+        c = TournamentController(
+          SqliteEventRepository(p.join(directory.path, 'event.meow')),
+        );
+        addTearDown(c.dispose);
+        await c.backupIfDue();
+        expect(c.backupWarning, contains('Backup failed'));
+        Directory(pulled).renameSync(backups.path);
+        await c.backupIfDue(every: Duration.zero);
+        expect(c.backupWarning, isNull);
+        expect(latest().encode(), c.event!.encode());
+      },
+    );
   });
 
   group('a backup folder that has gone', () {
@@ -379,7 +399,7 @@ void main() {
     );
     expect(c.event!.name, 'On a USB stick');
     expect(c.fileProblem, EventFileProblem.unreachable);
-    expect(c.fileWarning, contains('changes are not being saved'));
+    expect(c.fileWarning, contains('Changes are not being saved'));
     expect(notified, greaterThan(0));
   });
 }

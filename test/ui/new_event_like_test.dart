@@ -89,4 +89,65 @@ void main() {
     expect(made.sections.every((s) => s.players.isEmpty), isTrue);
     expect(made.sections.every((s) => s.format == Format.swiss), isTrue);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('a duplicate is backed up where its original is, beside its '
+      'copies', (tester) async {
+    final source = p.join(directory.path, 'friday.meow');
+    final backups = Directory(p.join(directory.path, 'copies'))..createSync();
+    final c = fixture(count: 8, format: Format.swiss, path: source);
+    c.useBackupFolder(backups.path);
+    final id = c.event!.id;
+    c.dispose();
+    final theirs = backups.listSync().whereType<File>().single;
+    final bytes = theirs.readAsBytesSync();
+    File(
+      p.join(directory.path, 'library.json'),
+    ).writeAsStringSync(jsonEncode([source]));
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Future<Event> duplicate(String name) async {
+      await tester.pumpWidget(
+        MeowApp(
+          dataDirectory: directory,
+          defaultTournamentsFolder: p.join(directory.path, 'Events'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Duplicate event…').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('new-event-name')),
+        name,
+      );
+      await tester.tap(find.text('Create event'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      return SqliteEventRepository.peek(
+        p.join(
+          directory.path,
+          'Events',
+          name,
+          '${name.toLowerCase().replaceAll(' ', '-')}.meow',
+        ),
+      )!;
+    }
+
+    // The same name, so only the event's ID tells the copies apart.
+    final made = await duplicate('Saturday Quads');
+    expect(made.backupFolder, backups.path);
+    final copies = [
+      for (final f in backups.listSync())
+        SqliteEventRepository.peek(f.path)!.id,
+    ];
+    expect(copies.toSet(), {id, made.id});
+    expect(theirs.readAsBytesSync(), bytes);
+
+    // With the stick out, its empty place is not taken for it.
+    backups.renameSync(p.join(directory.path, 'pulled'));
+    Directory(backups.path).createSync();
+    expect((await duplicate('Next Week')).backupFolder, isEmpty);
+    expect(backups.listSync(), isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

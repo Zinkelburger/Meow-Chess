@@ -267,6 +267,33 @@ void main() {
     );
   });
 
+  testWidgets('a name that is taken is said in the form, and moves nothing', (
+    tester,
+  ) async {
+    Directory(
+      p.join(directory.path, 'Meow-Chess', 'Friday Blitz'),
+    ).createSync(recursive: true);
+    File(
+      p.join(directory.path, 'Meow-Chess', 'Friday Blitz', 'notes.txt'),
+    ).createSync();
+    await start(tester);
+    final before = places(tester);
+    await click(tester, find.text('New event'));
+    await tester.pumpAndSettle();
+    tester.testTextInput.enterText('Friday Blitz');
+    await tester.pump();
+    await click(tester, find.text('Create event'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.textContaining('Friday Blitz already exists'), findsOneWidget);
+    expect(field(tester).focusNode.hasFocus, isTrue);
+    expect(places(tester), before);
+    tester.testTextInput.enterText('Friday Blitz 2');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('new-event-problem')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('the duplicate form tells events of the same name apart', () {
     expect(
       eventChoices([

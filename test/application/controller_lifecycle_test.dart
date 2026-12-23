@@ -65,7 +65,7 @@ void main() {
     c.change('Backup config', c.event!.copy(backupFolder: notDirectory.path));
     final lines = captureDiagnostics();
     c.secondaryBackup();
-    expect(c.backupWarning, contains('Saved to the event file'));
+    expect(c.backupWarning, contains('the event file itself is saved'));
     expect(lines.single, contains('secondary backup — failed'));
     expect(lines.single, contains('revision: ${c.event!.revision}'));
   });

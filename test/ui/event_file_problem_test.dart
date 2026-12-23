@@ -40,15 +40,15 @@ void main() {
     'a deleted event file stops "Event saved" and a copy carries on',
     (tester) async {
       await start(tester, open: eventPath);
-      expect(find.byKey(const ValueKey('event-file-problem')), findsNothing);
+      expect(find.byKey(const ValueKey('status-warning')), findsNothing);
       expect(find.textContaining('Event saved'), findsOneWidget);
       File(eventPath).deleteSync();
       // Noticed by the periodic look, with nothing entered meanwhile.
       await tester.pump(const Duration(seconds: 11));
       await tester.pump();
-      expect(find.byKey(const ValueKey('event-file-problem')), findsOneWidget);
+      expect(find.byKey(const ValueKey('status-warning')), findsOneWidget);
       expect(find.textContaining('Event saved'), findsNothing);
-      expect(find.text('Event file moved or deleted'), findsOneWidget);
+      expect(find.textContaining('Event file moved'), findsOneWidget);
       // Told inline: nothing opens over the workspace.
       expect(find.byType(Dialog), findsNothing);
       final copy = p.join(directory.path, 'carry-on.meow');
@@ -60,7 +60,7 @@ void main() {
       await tester.pumpAndSettle();
       // Now working in the copy, which is a file again.
       expect(File(copy).existsSync(), isTrue);
-      expect(find.byKey(const ValueKey('event-file-problem')), findsNothing);
+      expect(find.byKey(const ValueKey('status-warning')), findsNothing);
       expect(find.textContaining('Event saved'), findsOneWidget);
       expect(find.textContaining('carry-on.meow'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
@@ -71,14 +71,14 @@ void main() {
 
   testWidgets('a save still on its way is not called saved, and does not move '
       'the rest', (tester) async {
-    Future<Offset> show({required bool saving, String? problem}) async {
+    Future<Offset> show({required bool saving, bool saved = true}) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: WorkspaceStatusBar(
               savedAt: 'today 14:05',
               saving: saving,
-              fileProblem: problem,
+              saved: saved,
               backup: 'Download a copy',
               summary: '8 players',
               onBackups: () {},
@@ -108,7 +108,7 @@ void main() {
     );
     expect(find.text('Saving…'), findsOneWidget);
     expect(saving, saved);
-    await show(saving: false, problem: 'Not saved');
+    expect(await show(saving: false, saved: false), saved);
     expect(find.textContaining('Event saved'), findsNothing);
     expect(find.text('Not saved'), findsOneWidget);
   });

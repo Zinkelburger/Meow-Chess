@@ -184,7 +184,10 @@ readSection(
   final rounds = !hasRoundsField(format) && roundsText.isEmpty
       ? 3
       : int.tryParse(roundsText);
-  if (rounds == null || rounds < 1 || rounds > 32) {
+  if (rounds == null ||
+      rounds < 1 ||
+      // A ladder counts its games there, and has no most.
+      (rounds > 32 && format != Format.ladder)) {
     throw const SectionFieldProblem(
       'rounds',
       'Number of rounds must be between 1 and 32.',
