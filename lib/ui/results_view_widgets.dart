@@ -581,6 +581,7 @@ class _BoardToolbar extends StatelessWidget {
   const _BoardToolbar({
     required this.controller,
     required this.search,
+    required this.searchNode,
     required this.searchable,
     required this.onSearchChanged,
     required this.onSearchSubmitted,
@@ -608,6 +609,7 @@ class _BoardToolbar extends StatelessWidget {
   });
   final TournamentController controller;
   final TextEditingController search;
+  final FocusNode searchNode;
   final bool searchable;
   final VoidCallback onSearchChanged, onSearchSubmitted;
   final VoidCallback onSearchEscape;
@@ -680,6 +682,7 @@ class _BoardToolbar extends StatelessWidget {
       SearchField(
         key: const ValueKey('board-search'),
         controller: search,
+        focusNode: searchNode,
         enabled: searchable,
         onChanged: onSearchChanged,
         onSubmitted: onSearchSubmitted,

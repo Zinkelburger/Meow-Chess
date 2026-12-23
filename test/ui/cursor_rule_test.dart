@@ -272,6 +272,77 @@ void main() {
     });
   }
 
+  testWidgets('slips in any order need no mouse: the result goes back to '
+      'Search, with its number selected', (tester) async {
+    final c = await paired(tester, name: letter);
+    final g = games(c);
+    await openPairings(tester, c);
+    final search = find.descendant(
+      of: k('board-search'),
+      matching: find.byType(EditableText),
+    );
+    await click(tester, search);
+    EditableTextState field() => tester.state<EditableTextState>(search);
+    for (final i in [3, 0, 4]) {
+      expect(field().widget.focusNode.hasPrimaryFocus, isTrue);
+      final selected = field().textEditingValue.selection;
+      expect(
+        selected.textInside(field().textEditingValue.text),
+        field().textEditingValue.text,
+      );
+      tester.testTextInput.enterText('${g[i].board}');
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(focused(), box(g[i]));
+      await press(tester, i == 0 ? zero : one);
+      expect(games(c)[i].outcome, i == 0 ? Outcome.blackWin : Outcome.whiteWin);
+    }
+    // Enter once more does not put the cursor on the board just entered.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(focused(), isNot(startsWith('score ')));
+    // Ctrl+Z there takes back the result, not the number, and its board has
+    // the cursor for the right one.
+    await chord(tester, LogicalKeyboardKey.keyZ);
+    expect(games(c)[4].outcome, Outcome.unreported);
+    expect(focused(), box(g[4]));
+    await press(tester, zero);
+    expect(games(c)[4].outcome, Outcome.blackWin);
+    expect(field().widget.focusNode.hasPrimaryFocus, isTrue);
+    // Another finished board is still reached by its number, to change it.
+    tester.testTextInput.enterText('${g[0].board}');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(focused(), box(g[0]));
+    // Esc is still the way back to the boards.
+    await press(tester, escape);
+    expect(focused(), box(g[1]));
+    expect(scoreBox(g[4]), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('undoing the last result after a search goes to its board, not '
+      'back to Search', (tester) async {
+    final c = await paired(tester, name: letter);
+    final g = games(c);
+    for (final g in g.skip(1)) {
+      c.recordResult(g.id, Outcome.draw);
+    }
+    await openPairings(tester, c);
+    await tester.enterText(k('board-search'), '${g[0].board}');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await press(tester, one);
+    await press(tester, escape);
+    expect(focused(), 'all results entered');
+    await chord(tester, LogicalKeyboardKey.keyZ);
+    expect(focused(), box(g[0]));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   final seeds = [
     for (final s in (Platform.environment['CURSOR_SEEDS'] ?? '1 2 3').split(
       ' ',

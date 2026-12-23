@@ -124,6 +124,17 @@ class ResultsViewState extends State<ResultsView> {
   /// first.
   late final scroll = ScrollController(initialScrollOffset: scrollOffset);
   final jump = TextEditingController();
+  final searchNode = FocusNode(debugLabel: 'board search');
+
+  /// The search whose last board has just got its result; null once anything
+  /// is typed in Search.
+  String? searched;
+
+  /// The cursor waits in Search for the next slip's number.
+  bool get searchRests =>
+      searchNode.hasPrimaryFocus &&
+      jump.text.isNotEmpty &&
+      jump.text == searched;
 
   /// Why the boards not started are being paired again, and the boards the
   /// director says have started; both outlive closing the panel.
@@ -377,6 +388,7 @@ class ResultsViewState extends State<ResultsView> {
     scroll.dispose();
     stackedScroll.dispose();
     jump.dispose();
+    searchNode.dispose();
     repairReason.dispose();
     super.dispose();
   }
@@ -689,11 +701,20 @@ class ResultsViewState extends State<ResultsView> {
   }
 
   /// Nothing is left to enter: the cursor moves to the completion status,
-  /// so the next key changes nothing.
+  /// so the next key changes nothing. After a search it moves to Search,
+  /// where the next slip's number replaces this one.
   void rest() {
     _aim = null;
-    _resting = true;
     setState(() => allEntered = true);
+    if (jump.text.trim().isNotEmpty) {
+      searched = jump.text;
+      jump.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: jump.text.length,
+      );
+      return searchNode.requestFocus();
+    }
+    _resting = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_resting) return;
       _resting = false;
@@ -707,6 +728,7 @@ class ResultsViewState extends State<ResultsView> {
     FocusManager.instance.applyFocusChangesIfNeeded();
     return boxes.hasPrimaryFocus ||
         doneNode.hasPrimaryFocus ||
+        searchRests ||
         focusIsIdle(context);
   }
 
@@ -1267,11 +1289,22 @@ class ResultsViewState extends State<ResultsView> {
     final boardToolbar = _BoardToolbar(
       controller: c,
       search: jump,
+      searchNode: searchNode,
       searchable: shown.isNotEmpty,
-      onSearchChanged: () => setState(() {}),
+      onSearchChanged: () => setState(() {
+        allEntered = false;
+        searched = null;
+      }),
       onSearchSubmitted: () {
         final first = firstOpenRow(visibleRows());
-        if (first != null) focusBox(first.game.id, true);
+        // Finished boards are for one asked for, to change it: not for the
+        // one just entered, nor for no search at all.
+        if (first == null ||
+            first.game.outcome.resolved &&
+                (searchRests || jump.text.trim().isEmpty)) {
+          return;
+        }
+        focusBox(first.game.id, true);
       },
       onSearchEscape: endSearch,
       // A finished Holland prelim offers its final from here.
