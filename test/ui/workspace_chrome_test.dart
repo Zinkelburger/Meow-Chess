@@ -388,7 +388,10 @@ void main() {
     expect(at(tester, 'close-event').right, 1366 - pageGutter);
     expect(at(tester, 'new-section').right, 1366 - pageGutter);
     await page(tester, 'page-results');
-    expect(at(tester, 'round-line').left, pageGutter);
+    // The crosstable is the left of the two tables beside each other.
+    expect(k('pairings-split'), findsOneWidget);
+    expect(at(tester, 'player-column-header').left, pageGutter);
+    expect(at(tester, 'player-search').left, pageGutter);
     await tester.pumpWidget(const SizedBox());
   });
 }
