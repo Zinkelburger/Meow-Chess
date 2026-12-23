@@ -757,6 +757,16 @@ List<Game> swapInRound(Round round, String a, String b) {
   ];
 }
 
+/// The byes of [round] with [a] and [b] in each other's places: whoever
+/// changes places with the player pairing gave the bye has it instead.
+List<ByeAward> byesSwapped(Round round, String a, String b) => [
+  for (final bye in round.byes)
+    if (bye.allocated && (bye.player == a || bye.player == b))
+      ByeAward(bye.player == a ? b : a, bye.points, bye.reason, allocated: true)
+    else
+      bye,
+];
+
 /// What the Pairings page remembers between visits, saved as a map whose
 /// keys and order stay as older versions wrote them. It is restored only
 /// while the [signature] (each section's round count) is unchanged.

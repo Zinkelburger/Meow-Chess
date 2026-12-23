@@ -141,7 +141,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('fide-report')));
     await capture('fide-report-light');
-    await tester.tap(find.text('Edit FIDE details').first);
+    final fix = find
+        .byWidgetPredicate(
+          (w) => switch (w.key) {
+            ValueKey<String>(:final value) => value.startsWith('repair-event-'),
+            _ => false,
+          },
+        )
+        .first;
+    await tester.ensureVisible(fix);
+    await tester.tap(fix);
     await tester.pumpAndSettle();
     await capture('fide-event-panel');
     await tester.ensureVisible(

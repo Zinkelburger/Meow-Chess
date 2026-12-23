@@ -27,6 +27,10 @@ From a review in which mock directors ran whole events and tried to break them.
   - The message about a change sits at the right of the status bar, covers no
     button, and leaves after ten seconds, at the next change, or when the event
     closes. Its **Undo** always takes back the change it names.
+  - Keys typed faster than the screen can draw all count, each on its own
+    board.
+  - Esc after a board search brings every board back. A no-show in the first
+    game of a two-game match leads to the same player in the second.
   - **Undo** takes back a quad round's first result like any other.
   - A recorded result can be marked adjudicated or given a note. The choices
     about later rounds are beside **Save**.
@@ -39,6 +43,8 @@ From a review in which mock directors ran whole events and tried to break them.
     do that and the move in one step, so no made-up results are needed.
   - **Edit pairings** flags a swap that repeats a game or pairs team-mates,
     keeps the boards still, and takes Ctrl+Z.
+    The bye pairing gave can change hands the same way.
+  - A withdrawal is pointed out under the boards, so none of them move.
   - A person entered twice can be marked a duplicate after pairing and stays
     out of the rating report.
   - Boards stay numbered from 1 when a section grows, and Swiss pairing
@@ -110,7 +116,8 @@ From a review in which mock directors ran whole events and tried to break them.
     start a row higher.
   - **Create pairings**, or what it waits for, and **Finish & export** stay in
     one place beside the section tabs. On Pairings, **Set up** and **New
-    section** are under **Sections** when room is short.
+    section** are under **Sections** when room is short, with a list of every
+    section and how far it has got.
   - **Rulings**, **Check event**, **Scoreboard** and **Close event** show their
     names when there is room.
 

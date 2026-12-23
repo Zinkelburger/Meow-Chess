@@ -369,4 +369,70 @@ void main() {
     expect(focused(), box(g[1]));
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('Esc after looking a board up shows every board again, with the '
+      'cursor on the first still to enter', (tester) async {
+    final c = await paired(tester);
+    await openPairings(tester, c);
+    final games = c.event!.sections.single.rounds.single.games;
+    final search = find.byKey(const ValueKey('board-search'));
+    for (final entered in [false, true]) {
+      await tester.tap(search);
+      await tester.pumpAndSettle();
+      await tester.enterText(search, '3');
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('score-${games[0].id}-w')), findsNothing);
+      if (entered) {
+        // The board looked up is scored first; Esc then works from there.
+        await press(tester, LogicalKeyboardKey.enter);
+        await press(tester, LogicalKeyboardKey.digit1);
+        expect(
+          c.event!.sections.single.rounds.single.games[2].outcome,
+          Outcome.whiteWin,
+        );
+      }
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.byKey(ValueKey('score-${games[0].id}-w')), findsOneWidget);
+      expect(focused(), box(games[0]));
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a no-show in the first game of a match leads to the same '
+      'player in the second', (tester) async {
+    final c = TournamentController(SqliteEventRepository(':memory:'))
+      ..create('Blitz');
+    addTearDown(c.dispose);
+    c.importPlayers([
+      for (var i = 0; i < 4; i++)
+        Player(id: 'p$i', name: 'Player $i', rating: 2000 - i * 50),
+    ]);
+    c.addSection('Blitz', Format.swiss, 2);
+    c.change(
+      'Two games a round',
+      c.event!.copy(
+        sections: [c.event!.sections.single.copy(doubleGames: true)],
+      ),
+    );
+    c.post((await tester.runAsync(() => c.propose()))!);
+    await openPairings(tester, c);
+    List<Game> games() => c.event!.sections.single.rounds.single.games;
+    final first = games().first;
+    final absent = first.white;
+    await tapBox(tester, first);
+    await press(tester, LogicalKeyboardKey.keyF);
+    await press(tester, LogicalKeyboardKey.keyF);
+    final match = [
+      for (final g in games())
+        if ({g.white, g.black}.contains(absent)) g,
+    ];
+    expect(match, hasLength(2));
+    for (final g in match) {
+      expect(
+        g.outcome,
+        g.white == absent ? Outcome.blackForfeit : Outcome.whiteForfeit,
+      );
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
 }

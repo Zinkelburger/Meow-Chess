@@ -524,8 +524,9 @@ mixin _RoundCommands on _CommandContext {
     String sectionId,
     int number,
     List<Game> games,
-    String reason,
-  ) {
+    String reason, {
+    List<ByeAward>? byes,
+  }) {
     final e = event!;
     final s = _section(sectionId);
     if (number < 1 || number > s.rounds.length) {
@@ -553,9 +554,20 @@ mixin _RoundCommands on _CommandContext {
         );
       }
     }
-    final oldIds = r.games.expand((g) => [g.white, g.black]).toList()..sort();
-    final newIds = games.expand((g) => [g.white, g.black]).toList()..sort();
-    if (!listEquals(oldIds, newIds)) {
+    // The bye pairing gave is a place in the round like a board's; one a
+    // player asked for is theirs.
+    List<String> seated(List<Game> games, List<ByeAward> byes) => [
+      for (final g in games) ...[g.white, g.black],
+      for (final b in byes)
+        if (b.allocated) b.player,
+    ]..sort();
+    List<String> asked(List<ByeAward> byes) => [
+      for (final b in byes)
+        if (!b.allocated) '${b.player} ${b.points}',
+    ];
+    final after = byes ?? r.byes;
+    if (!listEquals(seated(r.games, r.byes), seated(games, after)) ||
+        !listEquals(asked(r.byes), asked(after))) {
       throw const TournamentException(
         'Replacement must preserve the participants.',
       );
@@ -588,6 +600,7 @@ mixin _RoundCommands on _CommandContext {
                             (r) => r.number == number
                                 ? r.copy(
                                     games: replacements,
+                                    byes: after,
                                     revision: r.revision + 1,
                                     note: reason,
                                   )

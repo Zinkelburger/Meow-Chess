@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'theme.dart';
 
@@ -32,6 +33,7 @@ class SearchField extends StatelessWidget {
     required this.controller,
     required this.onChanged,
     this.onSubmitted,
+    this.onEscape,
     this.width = 200,
     this.enabled = true,
     super.key,
@@ -39,6 +41,9 @@ class SearchField extends StatelessWidget {
   final TextEditingController controller;
   final VoidCallback onChanged;
   final VoidCallback? onSubmitted;
+
+  /// What Esc does while there is a search; without one Esc is not taken.
+  final VoidCallback? onEscape;
 
   /// Unscaled width; grows with the text scale.
   final double width;
@@ -50,56 +55,62 @@ class SearchField extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final height = scaler.scale(controlHeight);
     final empty = controller.text.isEmpty;
-    return SizedBox(
-      width: scaler.scale(width),
-      height: height,
-      child: TextField(
-        controller: controller,
-        enabled: enabled,
-        maxLines: 1,
-        textAlignVertical: TextAlignVertical.center,
-        style: const TextStyle(fontSize: 14),
-        decoration: InputDecoration(
-          hintText: 'Search',
-          hintStyle: TextStyle(color: colors.onSurfaceVariant),
-          contentPadding: EdgeInsets.zero,
-          prefixIcon: Icon(
-            Icons.search,
-            size: 18,
-            color: colors.onSurfaceVariant,
-          ),
-          prefixIconConstraints: BoxConstraints.tightFor(
-            width: 34,
-            height: height,
-          ),
-          suffixIconConstraints: BoxConstraints.tightFor(
-            width: 34,
-            height: height,
-          ),
-          // Always present so the text area keeps one width.
-          suffixIcon: ExcludeFocus(
-            excluding: empty,
-            child: Visibility.maintain(
-              visible: !empty,
-              child: IconButton(
-                tooltip: 'Clear search',
-                icon: const Icon(Icons.close, size: 16),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 28,
-                  height: 28,
+    return CallbackShortcuts(
+      bindings: {
+        if (onEscape case final run? when !empty)
+          const SingleActivator(LogicalKeyboardKey.escape): run,
+      },
+      child: SizedBox(
+        width: scaler.scale(width),
+        height: height,
+        child: TextField(
+          controller: controller,
+          enabled: enabled,
+          maxLines: 1,
+          textAlignVertical: TextAlignVertical.center,
+          style: const TextStyle(fontSize: 14),
+          decoration: InputDecoration(
+            hintText: 'Search',
+            hintStyle: TextStyle(color: colors.onSurfaceVariant),
+            contentPadding: EdgeInsets.zero,
+            prefixIcon: Icon(
+              Icons.search,
+              size: 18,
+              color: colors.onSurfaceVariant,
+            ),
+            prefixIconConstraints: BoxConstraints.tightFor(
+              width: 34,
+              height: height,
+            ),
+            suffixIconConstraints: BoxConstraints.tightFor(
+              width: 34,
+              height: height,
+            ),
+            // Always present so the text area keeps one width.
+            suffixIcon: ExcludeFocus(
+              excluding: empty,
+              child: Visibility.maintain(
+                visible: !empty,
+                child: IconButton(
+                  tooltip: 'Clear search',
+                  icon: const Icon(Icons.close, size: 16),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 28,
+                    height: 28,
+                  ),
+                  onPressed: () {
+                    controller.clear();
+                    onChanged();
+                  },
                 ),
-                onPressed: () {
-                  controller.clear();
-                  onChanged();
-                },
               ),
             ),
           ),
+          onChanged: (_) => onChanged(),
+          onEditingComplete: keepCursor,
+          onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
         ),
-        onChanged: (_) => onChanged(),
-        onEditingComplete: keepCursor,
-        onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
       ),
     );
   }

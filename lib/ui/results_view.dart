@@ -155,7 +155,23 @@ class ResultsViewState extends State<ResultsView> {
 
   /// Every board was entered; focus rests on the completion status.
   bool allEntered = false;
-  final doneNode = FocusNode(debugLabel: 'all results entered');
+  late final doneNode = FocusNode(
+    debugLabel: 'all results entered',
+    onKeyEvent: (_, event) {
+      if (jump.text.isEmpty || commandKey(event) != LogicalKeyboardKey.escape) {
+        return KeyEventResult.ignored;
+      }
+      if (event is KeyDownEvent) endSearch();
+      return KeyEventResult.handled;
+    },
+  );
+
+  /// Esc after looking a board up: every board again, and the cursor on the
+  /// first still to enter.
+  void endSearch() {
+    setState(jump.clear);
+    WidgetsBinding.instance.addPostFrameCallback((_) => focusFirst());
+  }
 
   /// A printable key that is not a result was typed; the legend says which
   /// keys are.
@@ -715,8 +731,18 @@ class ResultsViewState extends State<ResultsView> {
       return;
     }
     final ids = order ?? [for (final r in visibleRows()) r.game.id];
-    final next = nextOpenGame(ids, rows(), gameId);
-    next != null ? focusBox(next, true, typing: true) : rest();
+    final open = rows();
+    final next = nextOpenGame(ids, open, gameId);
+    if (next == null) return rest();
+    // An absent player is absent from the second game of the match too, where
+    // they have the other color: the cursor goes to them, not to White.
+    Game game(String id) => open.firstWhere((r) => r.game.id == id).game;
+    final to = game(next), from = game(gameId);
+    final absent = white ? from.white : from.black;
+    final same =
+        isForfeit(outcome) &&
+        {to.white, to.black}.containsAll([from.white, from.black]);
+    focusBox(next, !same || to.white == absent, typing: true);
   }
 
   /// A key on a score box applies at once. Replacing or clearing a result
@@ -1046,6 +1072,7 @@ class ResultsViewState extends State<ResultsView> {
         r.number,
         swapInRound(r, a, id),
         'Swapped ${e.player(a).name} and ${e.player(id).name}',
+        byes: byesSwapped(r, a, id),
       );
     } on TournamentException catch (error) {
       // Said where the director is looking, and gone at the next click.
@@ -1168,6 +1195,7 @@ class ResultsViewState extends State<ResultsView> {
         final first = firstOpenRow(visibleRows());
         if (first != null) focusBox(first.game.id, true);
       },
+      onSearchEscape: endSearch,
       // A finished Holland prelim offers its final from here.
       prelim: sections
           .where((s) => s.id == widget.sectionId && isHollandPrelim(s))
@@ -1248,14 +1276,11 @@ class ResultsViewState extends State<ResultsView> {
             sectionId: s.id,
             text: everySection ? '${s.name}: $issue' : issue,
           ),
-      if (repair != null)
-        if (withdrawnOnUnstarted(repair.round, e) case final gone
-            when gone.isNotEmpty)
-          _WithdrawnNotice(
-            gone: gone,
-            onRepair: repairing ? null : () => openRepair(repair.round),
-          ),
     ];
+    // Under the boards, so a withdrawal never pushes them down.
+    final withdrawn = repair == null
+        ? const <(String, int)>[]
+        : withdrawnOnUnstarted(repair.round, e);
     if (allEntered && !visible.every((r) => r.game.outcome.resolved)) {
       allEntered = false;
     }
@@ -1334,7 +1359,20 @@ class ResultsViewState extends State<ResultsView> {
               boardToolbar: boardToolbar,
               notices: notices,
               boardTable: boardTable,
-              legend: _legend(visible, done: allEntered && !noBoards),
+              legend: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (withdrawn.isNotEmpty)
+                    _WithdrawnNotice(
+                      gone: withdrawn,
+                      onRepair: repairing
+                          ? null
+                          : () => openRepair(repair!.round),
+                    ),
+                  _legend(visible, done: allEntered && !noBoards),
+                ],
+              ),
             ),
     );
   }
@@ -1393,7 +1431,13 @@ class ResultsViewState extends State<ResultsView> {
             player: e.player(bye.player),
             round: round,
             every: every,
-            onShowPlayer: showPlayer,
+            swap: swapping && bye.allocated ? swapPick == bye.player : null,
+            concern: concerns.contains(bye.player),
+            // The bye pairing gave can change hands; one asked for stays, and
+            // a click shows the card it is on.
+            onTap: swapping && bye.allocated
+                ? () => pickSwap(bye.player)
+                : () => showPlayer(bye.player),
           ),
         },
     ];

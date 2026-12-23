@@ -177,7 +177,10 @@ class PairingControl extends StatelessWidget {
     final section = this.section;
     final colors = Theme.of(context).colorScheme;
     final (:offer, :state) = pairingOffer(event, pairingEvent, section);
-    final muted = TextStyle(color: colors.onSurfaceVariant);
+    final muted = TextStyle(
+      color: colors.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     switch (offer) {
       case PairingOffer.none:
         return const SizedBox.shrink();

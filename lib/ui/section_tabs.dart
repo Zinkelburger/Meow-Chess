@@ -238,6 +238,21 @@ class SectionTabs extends StatelessWidget {
       onPressed: () => menu.isOpen ? menu.close() : menu.open(),
     ),
     menuChildren: [
+      // Every section, as some tabs can be scrolled out of sight.
+      for (final s in event.sections)
+        MenuItemButton(
+          key: ValueKey('sections-menu-${s.id}'),
+          onPressed: () => onPick(s.id),
+          trailingIcon: Text(
+            progress(s),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          child: Text(s.name),
+        ),
+      if (event.sections.isNotEmpty) const Divider(height: 9),
       if (_setsUp)
         MenuItemButton(
           key: const ValueKey('set-up-sections'),

@@ -1490,6 +1490,9 @@ class _PlayerRow extends StatelessWidget {
                           children: [
                             TextSpan(
                               text: p.name,
+                              semanticsLabel: p.withdrawn && standingsOnly
+                                  ? '${p.name}, withdrawn'
+                                  : null,
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: standingsOnly
@@ -1508,7 +1511,9 @@ class _PlayerRow extends StatelessWidget {
                                 text: '  · ${p.team}',
                                 style: muted.copyWith(fontSize: 12),
                               ),
-                            if (p.withdrawn)
+                            // The crosstable has room only for the line
+                            // through the name.
+                            if (p.withdrawn && !standingsOnly)
                               TextSpan(
                                 text: '  withdrawn',
                                 style: muted.copyWith(fontSize: 12),

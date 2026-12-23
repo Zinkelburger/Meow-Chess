@@ -209,7 +209,12 @@ ThemeData meowTheme(Brightness brightness) {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       side: WidgetStateBorderSide.resolveWith(
         (states) => states.contains(WidgetState.focused)
-            ? BorderSide(color: focusRing(colors), width: focusRingWidth)
+            // Half outside, so the chip takes no more room with focus.
+            ? BorderSide(
+                color: focusRing(colors),
+                width: focusRingWidth,
+                strokeAlign: BorderSide.strokeAlignCenter,
+              )
             : BorderSide(color: colors.outline),
       ),
     ),

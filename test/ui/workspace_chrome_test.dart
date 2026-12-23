@@ -394,4 +394,27 @@ void main() {
     expect(at(tester, 'player-search').left, pageGutter);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('the Sections menu reaches every section, with how far each has '
+      'got', (tester) async {
+    final c = fixture(count: 48);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1000, 700));
+    await tester.tap(find.text('Pairings').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sections-menu')));
+    await tester.pumpAndSettle();
+    for (final s in c.event!.sections) {
+      expect(find.byKey(ValueKey('sections-menu-${s.id}')), findsOneWidget);
+    }
+    final last = c.event!.sections.last;
+    final item = find.byKey(ValueKey('sections-menu-${last.id}'));
+    await tester.ensureVisible(item);
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+    expect(item, findsNothing);
+    final chip = find.byKey(ValueKey('section-chip-${last.id}'));
+    expect(chip.hitTestable(), findsOneWidget, reason: 'its tab is in view');
+    await tester.pumpWidget(const SizedBox());
+  });
 }

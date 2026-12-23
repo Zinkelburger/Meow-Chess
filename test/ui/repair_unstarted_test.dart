@@ -92,8 +92,15 @@ void main() {
     // One result in: swapping is over, re-pairing the rest is not.
     c.recordResult(before[0].id, Outcome.draw);
     final gone = c.event!.player(before[2].white);
+    await tester.pumpAndSettle();
+    List<Rect> places() => [
+      for (final g in before)
+        tester.getRect(find.byKey(ValueKey('score-${g.id}-w'))),
+    ];
+    final still = places();
     c.setWithdrawn([gone.id], true);
     await tester.pumpAndSettle();
+    expect(places(), still, reason: 'the withdrawal moves no board');
     await openChange(tester);
     expect(
       tester
