@@ -541,4 +541,65 @@ void main() {
       expect(checkEvent(e).findings, isEmpty);
     });
   });
+
+  test('a quad with nothing typed is behind once another has gone on', () {
+    Section quad(int n, List<Round> rounds) => Section(
+      id: 'q$n',
+      name: 'Quad $n',
+      players: [for (var i = 0; i < 4; i++) 'p${(n - 1) * 4 + i}'],
+      format: Format.quad,
+      boardStart: 2 * n - 1,
+      rounds: rounds,
+    );
+    Event quads(int typed) => Event(
+      id: 'e',
+      name: 'Quads',
+      date: '2026-11-21',
+      players: [for (var i = 0; i < 8; i++) player(i)],
+      sections: [
+        quad(1, [
+          for (final (i, (a, b, c, d)) in const [
+            (0, 3, 1, 2),
+            (2, 0, 3, 1),
+            (0, 1, 2, 3),
+          ].take(typed).indexed)
+            Round(
+              number: i + 1,
+              games: [game(i + 1, 1, a, b), game(i + 1, 2, c, d)],
+            ),
+        ]),
+        quad(2, const []),
+      ],
+    );
+    CheckLine missing(Event e, [String? section]) => line(
+      checkEvent(e, sectionId: section),
+      'Results missing from an earlier round',
+    );
+    expect(missing(quads(0)).skipped, 'no round is paired yet');
+    // Both quads are on round 1: nothing is late.
+    expect(missing(quads(1)).findings, isEmpty);
+    final all = missing(quads(3));
+    expect(
+      [for (final f in all.findings) (f.sectionId, f.round, f.message)],
+      [
+        for (final r in [1, 2])
+          (
+            'q2',
+            r,
+            'Quad 2: round $r is missing 2 results and other quads have '
+                'results in round 3.',
+          ),
+      ],
+    );
+    expect(missing(quads(3), 'q2').findings, hasLength(2));
+    expect(missing(quads(3), 'q1').findings, isEmpty);
+    // Nobody left to play: nothing is missing.
+    final e = quads(3);
+    final gone = e.copy(
+      players: [
+        for (final (i, p) in e.players.indexed) p.copy(withdrawn: i >= 4),
+      ],
+    );
+    expect(missing(gone).findings, isEmpty);
+  });
 }

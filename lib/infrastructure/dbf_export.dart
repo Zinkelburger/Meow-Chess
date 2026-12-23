@@ -241,8 +241,29 @@ _Report _report(Event e) {
 Event? _lastReported;
 _Report? _lastReport;
 
-_Report _build(Event e) {
+_Report _build(Event stored) {
   final report = _Report();
+  // A quad's schedule is known before any of it is saved: its games still to
+  // be played hold the report back, and a withdrawal's forfeits are settled.
+  // A quad whose schedule cannot be completed as it stands is [stuck], unless
+  // nobody is left to play it.
+  final stuck = <String>{};
+  final e = stored.copy(
+    sections: [
+      for (final s in stored.sections)
+        if (hasFixedQuadSchedule(s))
+          () {
+            final (:rounds, :issue) = projectQuad(stored, s);
+            if (issue != null &&
+                s.players.any((id) => !stored.player(id).withdrawn)) {
+              stuck.add(s.id);
+            }
+            return s.copy(rounds: rounds);
+          }()
+        else
+          s,
+    ],
+  );
   final players = {for (final p in e.players) p.id: p};
   final rated = [
     for (final s in e.sections)
@@ -465,7 +486,10 @@ _Report _build(Event e) {
     final s = c.section;
     // Nothing was played and nothing is waiting for a result: once another
     // section has games, this one has nothing to send.
-    if (report.anyPlayed && !c.played && s.rounds.every((r) => r.complete)) {
+    if (report.anyPlayed &&
+        !c.played &&
+        !stuck.contains(s.id) &&
+        s.rounds.every((r) => r.complete)) {
       report.leftOut.add(s);
       report.issues.add(
         ReportIssue(
