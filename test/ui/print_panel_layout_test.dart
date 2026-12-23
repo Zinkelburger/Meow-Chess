@@ -42,6 +42,7 @@ void main() {
     ReportKind kind = ReportKind.packet,
     RememberedPrinting? printing,
     double text = 1,
+    double height = 563,
   }) async {
     tester.view.physicalSize = const Size(1366, 768);
     tester.view.devicePixelRatio = 1;
@@ -56,22 +57,25 @@ void main() {
           ).copyWith(textScaler: TextScaler.linear(text)),
           child: child!,
         ),
-        home: Scaffold(
-          body: Align(
-            alignment: Alignment.topLeft,
-            child: SizedBox(
-              width: 360,
-              height: 563,
-              child: PrintPanel(
-                event: c.event!,
-                controller: c,
-                kind: kind,
-                onClose: () => closed++,
-                printing: printing,
-                saveFile: (name, _) async => '/tmp/$name',
-                generate: (_) => printing == null
-                    ? sheet.future
-                    : Future.value(Uint8List(3)),
+        // The workspace's text selection, which takes keys too.
+        home: SelectionArea(
+          child: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 360,
+                height: height,
+                child: PrintPanel(
+                  event: c.event!,
+                  controller: c,
+                  kind: kind,
+                  onClose: () => closed++,
+                  printing: printing,
+                  saveFile: (name, _) async => '/tmp/$name',
+                  generate: (_) => printing == null
+                      ? sheet.future
+                      : Future.value(Uint8List(3)),
+                ),
               ),
             ),
           ),
@@ -127,6 +131,18 @@ void main() {
     final print = tester.getRect(k('print-preview'));
     expect(print.bottom, lessThan(panel.bottom));
     await tester.tap(k('print-preview'), warnIfMissed: true);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a low window with large text overflows nowhere', (tester) async {
+    c.post((await tester.runAsync(() => c.propose()))!);
+    await open(tester, text: 1.5, height: 400);
+    await openPrintMore(tester);
+    await tester.tap(k('save-pgn'));
+    await tester.pump();
+    await tester.pump();
+    expect(k('print-saved'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -423,7 +423,7 @@ class _ReportsViewState extends State<ReportsView> {
               ),
               if (usChess) ...[
                 // The form above ends in the line kept for its Save.
-                const SizedBox(height: 4),
+                const SizedBox(height: 16),
                 _sections(context, e),
               ],
               if (fide && usChess) ...[
@@ -683,7 +683,7 @@ class _ReportsViewState extends State<ReportsView> {
     return [
       for (final MapEntry(key: place, value: found) in places.entries)
         _Ruled(
-          key: ValueKey('fix-place-$place'),
+          key: ValueKey(('fix-place', place, found.first.blocking)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1408,34 +1408,47 @@ class _SaveSlot extends StatelessWidget {
   final VoidCallback onSave, onDiscard;
 
   @override
-  Widget build(BuildContext context) => Container(
-    constraints: BoxConstraints(
-      minHeight: 8 + MediaQuery.textScalerOf(context).scale(controlHeight),
-    ),
-    padding: const EdgeInsets.only(top: 8),
-    child: Wrap(
-      spacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (draft.dirty) ...[
-          FilledButton(onPressed: onSave, child: const Text('Save')),
-          TextButton(onPressed: onDiscard, child: const Text('Discard draft')),
-        ],
-        // As much room above as it keeps below, to sit level with Save.
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: DraftStatus(
-            draft: draft,
-            pending: 'Not saved yet · saves when you leave this page',
-          ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scaler = MediaQuery.textScalerOf(context);
+      // The words go under the buttons where the line cannot hold both.
+      final twoLines = box.maxWidth < scaler.scale(540);
+      return Container(
+        constraints: BoxConstraints(
+          minHeight:
+              8 +
+              scaler.scale(controlHeight) +
+              (twoLines ? 16 + scaler.scale(20) : 0),
         ),
-        if (error case final problem?)
-          Text(
-            problem,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
+        padding: const EdgeInsets.only(top: 8),
+        alignment: Alignment.topLeft,
+        child: _line(context),
+      );
+    },
+  );
+
+  Widget _line(BuildContext context) => Wrap(
+    spacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      if (draft.dirty) ...[
+        FilledButton(onPressed: onSave, child: const Text('Save')),
+        TextButton(onPressed: onDiscard, child: const Text('Discard draft')),
       ],
-    ),
+      // As much room above as it keeps below, to sit level with Save.
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: DraftStatus(
+          draft: draft,
+          pending: 'Not saved yet · saves when you leave this page',
+        ),
+      ),
+      if (error case final problem?)
+        Text(
+          problem,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+    ],
   );
 }
 

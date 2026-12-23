@@ -77,6 +77,16 @@ Future<void> openExport(WidgetTester tester, TournamentController c) async {
 }
 
 void main() {
+  // The app's own letters: the test font is twice as wide, and whether a
+  // line holds its words is what some of these check.
+  setUpAll(() async {
+    final inter = FontLoader('Inter');
+    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+      inter.addFont(rootBundle.load('assets/fonts/Inter-$weight.ttf'));
+    }
+    await inter.load();
+  });
+
   testWidgets('a finished event shows the report has problems at once, and '
       'the overview goes there', (tester) async {
     final c = finished();
@@ -158,8 +168,12 @@ void main() {
       expect(within('rating-checks', message), findsOne, reason: message);
     }
     // One block for each place, however many problems it fixes.
-    final event = k('fix-place-Event details');
-    final report = k('fix-place-Report details');
+    final event = find.byKey(
+      const ValueKey(('fix-place', 'Event details', true)),
+    );
+    final report = find.byKey(
+      const ValueKey(('fix-place', 'Report details', true)),
+    );
     expect(event, findsOne);
     expect(report, findsOne);
     for (final (place, fixes) in [
