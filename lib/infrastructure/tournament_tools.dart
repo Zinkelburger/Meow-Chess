@@ -1347,17 +1347,19 @@ class TournamentTools {
         );
       case 'prize_report':
         if (args['sectionId'] != null) _section(args['sectionId'] as String);
+        // As Awards counts them: a quad's rounds decided by withdrawals too.
+        final e = controller.pairingEvent;
         return {
           'revision': event.revision,
           'sections': [
-            for (final s in event.sections)
+            for (final s in e.sections)
               if (args['sectionId'] == null || s.id == args['sectionId'])
                 {
                   'id': s.id,
                   'name': s.name,
                   'prizes': s.prizes.toJson(),
-                  ...allocatePrizes(event, s).toJson(),
-                  if (allocateTeamPrizes(event, s) case final teams
+                  ...allocatePrizes(e, s).toJson(),
+                  if (allocateTeamPrizes(e, s) case final teams
                       when !teams.isEmpty)
                     'teamPrizes': teams.toJson(),
                 },

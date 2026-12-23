@@ -43,7 +43,8 @@ def release_issues(root, ref=''):
         issues.append(f'Package version {version} does not match appVersion {dart[1]}')
     if len('MEOW ' + version) > 10:
         issues.append('The release version exceeds the ten-character DBF H_PROGRAM field')
-    if ref.startswith('refs/tags/') and ref != 'refs/tags/v' + version:
+    # A test release of 1.2.0 is tagged v1.2.0-rc1 and carries the version 1.2.0.
+    if ref.startswith('refs/tags/') and ref.split('-')[0] != 'refs/tags/v' + version:
         issues.append(f'Release tag {ref} does not match package version {version}')
     metainfo = root / 'packaging/flatpak/org.meowchess.meow_chess.metainfo.xml'
     try:

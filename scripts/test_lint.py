@@ -79,6 +79,8 @@ class ReleaseVersionTest(unittest.TestCase):
             source.write_text("const appVersion = '1.2.0';\n", encoding='utf-8')
             write_metainfo(root, '1.2.0', '1.1.1')
             self.assertEqual(release_issues(root, 'refs/tags/v1.2.0'), [])
+            self.assertEqual(release_issues(root, 'refs/tags/v1.2.0-rc1'), [])
+            self.assertEqual(len(release_issues(root, 'refs/tags/v1.1.1-rc1')), 1)
             self.assertEqual(len(release_issues(root, 'refs/tags/v1.1.1')), 1)
             source.write_text("const appVersion = '1.1.1';\n", encoding='utf-8')
             self.assertEqual(len(release_issues(root)), 1)
