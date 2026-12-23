@@ -37,10 +37,24 @@ Section? _sectionOf(Event event, Round round) => event.sections
     .where((s) => s.rounds.any((r) => identical(r, round)))
     .firstOrNull;
 
+/// Where [playerId] played [round] of [section]: that round itself, or the
+/// same round of the section they were in then ([roundPlayed]).
+(Section?, Round) _playedIn(
+  Event event,
+  Section? section,
+  Round round,
+  String playerId,
+) {
+  final s = section ?? _sectionOf(event, round);
+  final at = s == null ? null : roundPlayed(event, s, round.number, playerId);
+  return at == null ? (s, round) : (at.section, at.round);
+}
+
 /// A player's result, stable opponent number, and color. Both print and text
 /// reports use this representation; a bye is distinct from an unplayed cell.
 /// [section] is the one [round] belongs to; it is looked up in [event] when
-/// not given, for the value of a full-point bye.
+/// not given, for the value of a full-point bye. A player who has joined the
+/// section since has the round where they played it ([roundPlayed]).
 String crosstableCell(
   Event event,
   Round round,
@@ -48,13 +62,12 @@ String crosstableCell(
   Map<String, int> numbers, {
   Section? section,
 }) {
+  (section, round) = _playedIn(event, section, round, playerId);
   final seats = roundSeats(round, playerId);
   if (seats.isEmpty) {
     final bye = round.byes.where((b) => b.player == playerId).firstOrNull;
     if (bye == null) return '--';
-    final doubleGames =
-        (section ?? _sectionOf(event, round))?.doubleGames ?? false;
-    return byeMark(bye.points, doubleGames: doubleGames);
+    return byeMark(bye.points, doubleGames: section?.doubleGames ?? false);
   }
   return seats
       .map((seat) {
@@ -69,7 +82,10 @@ String crosstableCell(
             ? 'D'
             : 'L';
         // Rule 18G: an adjudicated result is marked on the chart.
-        return '$code${numbers[seat.opponent] ?? reportName(event.player(seat.opponent).name)}${seat.white ? 'w' : 'b'}${game.adjudicated ? ' ADJ' : ''}';
+        final opponent =
+            numbers[seat.opponent] ??
+            ' ${reportName(event.player(seat.opponent).name)} ';
+        return '$code$opponent${seat.white ? 'w' : 'b'}${game.adjudicated ? ' ADJ' : ''}';
       })
       .join('/');
 }
@@ -85,11 +101,13 @@ String crosstableCell(
   // A fixed schedule's coming round: the pairing, with no result to mark.
   bool scheduled = false,
 }) {
+  final Section? section;
+  (section, round) = _playedIn(event, null, round, playerId);
   final seats = roundSeats(round, playerId);
   if (seats.isEmpty) {
     final bye = round.byes.where((b) => b.player == playerId).firstOrNull;
     if (bye == null) return (opponent: '-', color: '');
-    final doubleGames = _sectionOf(event, round)?.doubleGames ?? false;
+    final doubleGames = section?.doubleGames ?? false;
     return (
       opponent: switch (byeMark(bye.points, doubleGames: doubleGames)) {
         'B---' => 'bye',
@@ -208,8 +226,22 @@ String crosstable(
       return width > n ? width : n;
     });
     // Rule 28O: each cell is the result, then the score so far.
-    final cellWidth = s.doubleGames ? 22 : 12;
     final carries = reentryCarries(e, s);
+    final cells = [
+      for (final row in rows)
+        if (cumulativeScores(e, s, row.player.id, carries: carries)
+            case final totals)
+          [
+            for (final n in columns)
+              if (s.rounds.indexWhere((r) => r.number == n) case final i)
+                i < 0
+                    ? ''
+                    : '${crosstableCell(e, s.rounds[i], row.player.id, numbers, section: s)} ${scoreText(totals[i])}',
+          ],
+    ];
+    final cellWidth = cells
+        .expand((row) => row)
+        .fold(s.doubleGames ? 22 : 12, (n, cell) => max(n, cell.length));
     lines.add(
       s.format == Format.ladder
           ? '${s.name} — ladder, ${s.rounds.length} ${s.rounds.length == 1 ? 'batch' : 'batches'} of challenge games'
@@ -219,21 +251,10 @@ String crosstable(
     lines.add(
       '${'#'.padLeft(3)}  ${'Name'.padRight(nameWidth)}  ${'Rtg'.padLeft(4)}  ${'Pts'.padLeft(4)}  ${[for (final n in columns) 'R$n'.padRight(cellWidth)].join(' ')}',
     );
-    for (final row in rows) {
-      final id = row.player.id;
-      final totals = cumulativeScores(e, s, id, carries: carries);
-      final cells = columns
-          .map((n) {
-            final i = s.rounds.indexWhere((r) => r.number == n);
-            return i < 0
-                ? ''
-                : '${crosstableCell(e, s.rounds[i], id, numbers, section: s)} ${scoreText(totals[i])}';
-          })
-          .map((cell) => cell.padRight(cellWidth))
-          .join(' ');
+    for (final (i, row) in rows.indexed) {
       final name = _chartName(e, s, row, wall: wall);
       lines.add(
-        '${numbers[id].toString().padLeft(3)}  ${name.padRight(nameWidth)}  ${wallChartRating(row.player).padLeft(4)}  ${scoreText(row.points).padLeft(4)}  $cells',
+        '${numbers[row.player.id].toString().padLeft(3)}  ${name.padRight(nameWidth)}  ${wallChartRating(row.player).padLeft(4)}  ${scoreText(row.points).padLeft(4)}  ${[for (final cell in cells[i]) cell.padRight(cellWidth)].join(' ')}',
       );
     }
     // A knockout places by the bracket, not by points.

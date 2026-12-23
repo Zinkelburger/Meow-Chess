@@ -635,12 +635,12 @@ void main() {
     );
 
     test('a player\'s games in a round are found without throwing', () {
-      final open = club().sections.first;
-      expect([for (final g in gamesOf(open, 1, 'a')) g.id], ['g1']);
-      expect([for (final g in gamesOf(open, 2, 'c')) g.id], ['g3']);
+      final e = club(), open = e.sections.first;
+      expect([for (final g in gamesOf(e, open, 1, 'a')) g.id], ['g1']);
+      expect([for (final g in gamesOf(e, open, 2, 'c')) g.id], ['g3']);
       // A round not posted yet, and a player not in the round.
-      expect(gamesOf(open, 3, 'a'), isEmpty);
-      expect(gamesOf(open, 1, 'q1'), isEmpty);
+      expect(gamesOf(e, open, 3, 'a'), isEmpty);
+      expect(gamesOf(e, open, 1, 'q1'), isEmpty);
       final double = open.copy(
         rounds: [
           Round(
@@ -652,7 +652,7 @@ void main() {
           ),
         ],
       );
-      expect([for (final g in gamesOf(double, 1, 'a')) g.id], ['l1', 'l2']);
+      expect([for (final g in gamesOf(e, double, 1, 'a')) g.id], ['l1', 'l2']);
     });
 
     test('a quad that has not started is not ranked', () {

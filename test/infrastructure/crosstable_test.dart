@@ -121,6 +121,103 @@ void main() {
     expect(byeMark(2), 'B---');
   });
 
+  test('a player who joined later shows the rounds played before', () {
+    // Combined after round 1: Ann beat Bo in U1800, where Cy had the bye.
+    // Di was moved alone, so her round 1 opponent Ed has no number here.
+    const names = {'a': 'Ann', 'b': 'Bo', 'c': 'Cy', 'd': 'Di', 'e': 'Ed'};
+    final event = Event(
+      id: 'joined',
+      name: 'Joined',
+      date: '2026-01-01',
+      players: [
+        for (final MapEntry(:key, :value) in names.entries)
+          Player(id: key, name: value),
+      ],
+      sections: [
+        Section(
+          id: 'open',
+          name: 'Open',
+          players: const ['a', 'b', 'c', 'd'],
+          rounds: [
+            Round(number: 1, games: const []),
+            Round(
+              number: 2,
+              games: const [
+                Game(
+                  id: 'g2',
+                  white: 'c',
+                  black: 'a',
+                  board: 1,
+                  outcome: Outcome.draw,
+                ),
+              ],
+            ),
+          ],
+        ),
+        Section(
+          id: 'u18',
+          name: 'U1800',
+          players: const [],
+          rounds: [
+            Round(
+              number: 1,
+              games: const [
+                Game(
+                  id: 'g1',
+                  white: 'a',
+                  black: 'b',
+                  board: 2,
+                  outcome: Outcome.whiteWin,
+                ),
+              ],
+              byes: const [ByeAward('c', 2, 'Odd one out')],
+            ),
+          ],
+        ),
+        Section(
+          id: 'u14',
+          name: 'U1400',
+          players: const ['e'],
+          rounds: [
+            Round(
+              number: 1,
+              games: const [
+                Game(
+                  id: 'g3',
+                  white: 'e',
+                  black: 'd',
+                  board: 3,
+                  outcome: Outcome.blackWin,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    final [open, u18, _] = event.sections;
+    final numbers = chartNumbers(event, open);
+    final [one, two] = open.rounds;
+    String cell(Round r, String id) =>
+        crosstableCell(event, r, id, numbers, section: open);
+    expect(
+      [for (final id in 'abcd'.split('')) cell(one, id)],
+      ['W2w', 'L1b', 'B---', 'W Ed b'],
+    );
+    // Round 2 is their own section's, and one with no game there stays so.
+    expect(cell(two, 'a'), 'D3b');
+    expect(cell(two, 'b'), '--');
+    // The section they left says nothing of what they did after it.
+    expect(
+      crosstableCell(event, u18.rounds.single, 'd', const {}, section: u18),
+      '--',
+    );
+    final marks = wallChartMarks(event, one, 'a', numbers);
+    expect(marks.opponent, '2');
+    expect(marks.color, 'W');
+    expect(wallChart(event), contains(RegExp(r'Ann .*W2w 1 .*D3b 1.5')));
+  });
+
   group('bughouse partners', () {
     // Ann and Bo against Cy and Di: Ann and Cy on board 1, their partners
     // on board 2 with the colors swapped (bughouse.dart).

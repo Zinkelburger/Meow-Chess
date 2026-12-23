@@ -102,6 +102,45 @@ void main() {
       expect(selection.shownRounds(s), isEmpty);
     });
 
+    test('a section combined into another leaves the current round, and '
+        'keeps its own', () {
+      final open = swiss();
+      final gone = swiss(id: 'u18', name: 'U1800');
+      final played = gone.copy(players: [], rounds: [gone.rounds.first]);
+      final selection = RoundSelection();
+      List<String> shown(List<Section> sections) => [
+        for (final (s, r) in selection.shownOf(sections)) '${s.id} ${r.number}',
+      ];
+      // The others are in round 2: its round 1 is not beside it, but is
+      // under 1 and All.
+      expect(shown([open, played]), ['open 2']);
+      expect(ids(boardRows([open, played], selection)), [
+        for (var i = 1; i <= 4; i++) 'open-2-$i',
+      ]);
+      selection.pick(1, 2);
+      expect(shown([open, played]), ['open 1', 'u18 1']);
+      selection.showAll();
+      expect(shown([open, played]), ['open 1', 'open 2', 'u18 1']);
+      selection.pick(2, 2);
+      // Before round 2 is paired its boards stand beside the others' round
+      // 1, and on its own tab always.
+      final before = open.copy(rounds: [open.rounds.first]);
+      expect(shown([before, played]), ['open 1', 'u18 1']);
+      expect(shown([played]), ['u18 1']);
+      // A result cleared there is missing, and says so.
+      final cleared = played.copy(
+        rounds: [
+          gone.rounds.first.copy(
+            games: [
+              ...gone.rounds.first.games.skip(1),
+              game('u18-1-1', 'u18-a', 'u18-b', 1),
+            ],
+          ),
+        ],
+      );
+      expect(shown([open, cleared]), ['open 2', 'u18 1']);
+    });
+
     test(
       'a fixed quad schedule shows every round; a Swiss beside it does not',
       () {

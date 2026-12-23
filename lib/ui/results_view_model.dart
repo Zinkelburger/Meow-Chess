@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../domain/model.dart';
 import '../domain/pairing.dart';
+import '../domain/section_placement.dart' show movedOut;
 import 'result_format.dart';
 
 // The rules behind the Pairings page's board sheet, kept apart from its
@@ -74,6 +75,24 @@ class RoundSelection {
   Iterable<Round> shownRounds(Section s) =>
       allRoundsOf(s) ? s.rounds : [?shownRound(s)];
 
+  /// The rounds on screen of all of [sections]. One combined into another
+  /// has no current round once the others have gone on: its games are under
+  /// the number of their own round. A result missing there still shows.
+  List<(Section, Round)> shownOf(Iterable<Section> sections) {
+    final latest = sections.fold(0, (n, s) => math.max(n, s.rounds.length));
+    bool past(Section s) =>
+        selectedRound == null &&
+        !showAllRounds &&
+        movedOut(s) &&
+        s.rounds.length < latest &&
+        s.rounds.last.complete;
+    return [
+      for (final s in sections)
+        if (!past(s))
+          for (final r in shownRounds(s)) (s, r),
+    ];
+  }
+
   /// A board of an earlier round, while not correcting.
   bool locked(BoardRow row) =>
       isEarlierRound(row.section, row.round) && !correcting;
@@ -119,11 +138,9 @@ class RoundSelection {
 /// and game.
 List<BoardRow> boardRows(Iterable<Section> sections, RoundSelection selection) {
   final result = <BoardRow>[];
-  for (final s in sections) {
-    for (final r in selection.shownRounds(s)) {
-      for (final g in r.games) {
-        result.add(BoardRow(s, r, g));
-      }
+  for (final (s, r) in selection.shownOf(sections)) {
+    for (final g in r.games) {
+      result.add(BoardRow(s, r, g));
     }
   }
   result.sort((a, b) {

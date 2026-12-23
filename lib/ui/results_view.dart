@@ -1102,10 +1102,7 @@ class ResultsViewState extends State<ResultsView> {
         sections.expand((s) => s.rounds).map((r) => r.number).toSet().toList()
           ..sort();
     selection.keepWithin(roundNumbers);
-    final shown = [
-      for (final s in sections)
-        for (final r in selection.shownRounds(s)) (s, r),
-    ];
+    final shown = selection.shownOf(sections);
     final all = rows(), visible = visibleRows();
     // Tab enters the grid at the active box, or the first board missing a
     // result; every other box is reached with the arrows.
