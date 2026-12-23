@@ -3,9 +3,10 @@ part of 'results_view.dart';
 /// The widest a pane of boards grows, before text scaling.
 const _widestPane = 760.0;
 
-/// The least width the boards and the crosstable share, before text scaling:
-/// below it a pane could not show both names, or a name and three rounds.
-const _leastSplit = 920.0;
+/// The least width the boards and the crosstable share, and the least of it
+/// the boards take, before text scaling. In less, the boards' tools need a
+/// second row and names are cut short, so one table goes under the other.
+const _leastSplit = 980.0, _leastBoards = 556.0;
 const _board = 40.0, _row = 32.0;
 
 /// The status line's height at least: the completion status and its ring.
@@ -106,7 +107,7 @@ class _PairingsLayout extends StatelessWidget {
       final boardsWidth = !split
           ? math.min(layout.maxWidth, _widestPane * scale)
           : narrow
-          ? (room * 0.57).floorToDouble()
+          ? math.max(_leastBoards * scale, (room * 0.57).floorToDouble())
           : math.min(room / 2, _widestPane * scale);
       final crossWidth = narrow ? room - boardsWidth : boardsWidth;
       final divider = SizedBox(

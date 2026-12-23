@@ -486,7 +486,7 @@ class ResultsViewState extends State<ResultsView> {
   }
 
   /// Scrolls only when [target]'s row is near an edge, and then far enough
-  /// to stand a third of the way down: one jump now and then, with the next
+  /// to stand three boards from the top: one jump now and then, with the next
   /// boards in sight, not a nudge at every key.
   void _keepInView(String gameId, BuildContext target) {
     // The boards' own list, or the whole page where that is what scrolls.
@@ -518,11 +518,12 @@ class ResultsViewState extends State<ResultsView> {
         top + height + ahead <= position.pixels + position.viewportDimension) {
       return;
     }
+    final lead = math.min(
+      heads + height * 1.4 * 3,
+      position.viewportDimension / 3,
+    );
     position.jumpTo(
-      (top - position.viewportDimension / 3).clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      ),
+      (top - lead).clamp(position.minScrollExtent, position.maxScrollExtent),
     );
   }
 

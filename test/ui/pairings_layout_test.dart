@@ -193,12 +193,19 @@ void main() {
       c,
       () => ResultsView(controller: c, onAddPlayers: () => asked++),
     );
+    // Once, at the page's left edge, with no tools or tables that have
+    // nothing to work on.
+    expect(find.text('No players yet'), findsOneWidget);
     expect(
-      find.text(
-        'Add players on the Players page, then create a section to pair them.',
-      ),
+      find.text('Add players, then put them in a section to pair them.'),
       findsOneWidget,
     );
+    expect(tester.getTopLeft(find.text('No players yet')).dx, 12);
+    for (final key in ['board-search', 'player-search', 'no-players']) {
+      expect(find.byKey(ValueKey(key)), findsNothing);
+    }
+    expect(find.text('Crosstable'), findsNothing);
+    expect(find.text('Missing only'), findsNothing);
     expect(find.byKey(const ValueKey('blank-board-sheet')), findsNothing);
     expect(find.text('No matching boards'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('empty-add-players')));
