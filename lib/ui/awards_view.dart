@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../application/tournament_controller.dart';
 import '../domain/model.dart';
+import '../domain/pairing.dart' show hasFixedQuadSchedule;
 import '../domain/prizes.dart';
 import '../domain/standings.dart';
 import '../domain/team_standings.dart';
@@ -17,15 +18,22 @@ import 'theme.dart';
 /// playing, or final. [done] is true once every planned round has every
 /// result, so the awards can be handed out.
 ({String text, bool done}) awardsProgress(Section section) {
-  if (section.rounds.isEmpty) {
+  final rounds = [...section.rounds];
+  if (hasFixedQuadSchedule(section)) {
+    // A quad's coming rounds are listed before anyone plays them.
+    while (rounds.isNotEmpty && !rounds.last.complete && !rounds.last.hasPlay) {
+      rounds.removeLast();
+    }
+  }
+  if (rounds.isEmpty) {
     return (text: 'Not started', done: false);
   }
-  final last = section.rounds.last;
-  final open = last.games.where((g) => !g.outcome.resolved).length;
-  if (open > 0) {
+  final playing = rounds.where((r) => !r.complete).firstOrNull;
+  if (playing != null) {
+    final open = playing.games.where((g) => !g.outcome.resolved).length;
     return (
       text:
-          'Provisional · round ${last.number}: $open '
+          'Provisional · round ${playing.number}: $open '
           '${open == 1 ? 'game' : 'games'} still playing',
       done: false,
     );
@@ -33,7 +41,8 @@ import 'theme.dart';
   if (!section.finished) {
     return (
       text:
-          'Provisional · after round ${last.number} of ${section.plannedRounds}',
+          'Provisional · after round ${rounds.last.number} of '
+          '${section.plannedRounds}',
       done: false,
     );
   }
@@ -297,46 +306,72 @@ const _handedOut = 'awards-handed-out';
 bool _isHanded(Map<String, dynamic> ticks, AwardRow r) =>
     ticks[r.key] is String;
 
-/// What was handed out in a section and is not on its list any more.
-typedef _Before = ({List<String> keys, String text, String why});
+/// Whose tick [key] is, within its section. See [AwardRow.key].
+String _personOf(String key) => key.split('|').elementAtOrNull(2) ?? '';
+
+/// What the tick [key] handed over, as its row said it.
+String _awardOf(String key) => key.split('|').skip(3).join('|');
+
+/// What one person was handed in a section and the list does not give them any
+/// more. [person] is empty for ticks from an older version, listed together.
+typedef _Before = ({List<String> keys, String person, String text, String why});
 
 /// The ticks among [ticks] that no award of [s] answers to now: a correction
 /// or a changed prize moved the award, so money may be owed either way.
-List<_Before> _handedBefore(Event e, Section s, Map<String, dynamic> ticks) {
+/// [settled] holds those already put right on this page.
+List<_Before> _handedBefore(
+  Event e,
+  Section s,
+  Map<String, dynamic> ticks, [
+  Map<String, dynamic> settled = const {},
+]) {
   final now = {for (final r in _rowsOf(e, s)) r.key};
-  final before = <_Before>[], old = <String, String>{};
-  for (final MapEntry(:key, :value) in ticks.entries) {
-    if (!key.startsWith('${s.id}|')) continue;
-    if (value is! String) {
-      final [_, prizes, winner, ...] = [...key.split('|'), '', ''];
-      final to = winner.startsWith('team:')
-          ? winner.substring(5)
-          : _playerName(e, winner);
-      old[key] = [
-        [
-          for (final id in prizes.split('+'))
-            s.prizes.list.where((p) => p.id == id).firstOrNull?.title ??
-                'a prize since removed',
-        ].join(' + '),
-        if (to.isNotEmpty) 'to $to',
-      ].join(' ');
-    } else if (!now.contains(key)) {
-      before.add((
-        keys: [key],
-        text: value,
-        why:
-            'This award has changed. Get it back, or pay the difference, '
-            'then tick Settled.',
-      ));
+  final old = <String, String>{}, changed = <String, Map<String, String>>{};
+  for (final from in [ticks, settled]) {
+    final people = <String, Map<String, String>>{};
+    for (final MapEntry(:key, :value) in from.entries) {
+      if (!key.startsWith('${s.id}|')) continue;
+      if (value is! String) {
+        final [_, prizes, winner, ...] = [...key.split('|'), '', ''];
+        final to = winner.startsWith('team:')
+            ? winner.substring(5)
+            : _playerName(e, winner);
+        old[key] = [
+          [
+            for (final id in prizes.split('+'))
+              s.prizes.list.where((p) => p.id == id).firstOrNull?.title ??
+                  'a prize since removed',
+          ].join(' + '),
+          if (to.isNotEmpty) 'to $to',
+        ].join(' ');
+      } else if (!now.contains(key)) {
+        (people[_personOf(key)] ??= {})[key] = value;
+      }
+    }
+    // Somebody with an award to settle has not settled it, whatever they
+    // settled before it changed once more.
+    for (final MapEntry(:key, :value) in people.entries) {
+      changed.putIfAbsent(key, () => value);
     }
   }
-  // In an order of their own, so settling one moves none of them.
-  before.sort((a, b) => a.keys.first.compareTo(b.keys.first));
   return [
-    ...before,
+    // In an order of their own, so settling one moves none of them.
+    ...[
+      for (final MapEntry(key: person, value: had) in changed.entries)
+        (
+          keys: [...had.keys]..sort(),
+          person: person,
+          text: [
+            for (final key in had.keys.skip(1)) _awardOf(key),
+            had.values.first,
+          ].join(' + '),
+          why: 'This award has changed. Get it back, then tick Settled.',
+        ),
+    ]..sort((a, b) => a.keys.first.compareTo(b.keys.first)),
     if (old.isNotEmpty)
       (
         keys: [...old.keys],
+        person: '',
         text: old.values.join('; '),
         why:
             'Ticked in an earlier version, which did not keep the amounts. '
@@ -345,35 +380,111 @@ List<_Before> _handedBefore(Event e, Section s, Map<String, dynamic> ticks) {
   ];
 }
 
-/// Where the awards stand, in the few words Export opens with: how many are
-/// still to hand out, or what they wait for.
+/// The cash in the award of [key], and what else it is, named with its prize.
+({int cents, String? item}) _worth(Section s, String key) {
+  final parts = _awardOf(key).split(' + ');
+  final cash = RegExp(r'^\$([\d,]+)(?:\.(\d\d))?$').firstMatch(parts.last);
+  if (cash != null) parts.removeLast();
+  final item = parts.join(' + '), prize = key.split('|')[1];
+  return (
+    cents: cash == null
+        ? 0
+        : int.parse(cash[1]!.replaceAll(',', '')) * 100 +
+              int.parse(cash[2] ?? '0'),
+    item: item.isEmpty
+        ? null
+        : s.prizes.list
+                  .where((p) => p.id == prize)
+                  .firstOrNull
+                  ?.copy(item: item)
+                  .awardTitle ??
+              item,
+  );
+}
+
+/// What somebody who was handed [had] and is due [due] gives back or gets.
+String _difference(Section s, Iterable<String> had, Iterable<String> due) {
+  ({int cents, List<String> items, String text}) sum(Iterable<String> keys) {
+    final worth = [for (final key in keys) _worth(s, key)];
+    final cents = worth.fold(0, (sum, w) => sum + w.cents);
+    final items = [for (final w in worth) ?w.item];
+    return (
+      cents: cents,
+      items: items,
+      text: [...items, if (cents > 0) dollars(cents)].join(' + '),
+    );
+  }
+
+  final before = sum(had), now = sum(due);
+  final more = now.cents - before.cents;
+  final back = [
+    for (final item in before.items)
+      if (!now.items.contains(item)) 'the $item',
+    if (more < 0) dollars(-more),
+  ];
+  final give = [
+    for (final item in now.items)
+      if (!before.items.contains(item)) 'the $item',
+    if (more > 0) '${dollars(more)} more',
+  ];
+  final change = [
+    if (back.isNotEmpty) 'get back ${back.join(' and ')}',
+    if (give.isNotEmpty) 'hand over ${give.join(' and ')}',
+  ].join(', ');
+  return 'Had ${before.text}, now due ${now.text}: '
+      '${change.isEmpty ? 'nothing to pay or get back' : change}.';
+}
+
+/// Whether an award that was handed out, in section [sectionId] or anywhere,
+/// has changed since and is not settled.
+bool handedOutChanged(TournamentController c, {String? sectionId}) {
+  final e = c.pairingEvent, ticks = c.workspaceState.readMap(_handedOut);
+  return ticks.isNotEmpty &&
+      _awardSections(e).any(
+        (s) =>
+            (sectionId == null || s.id == sectionId) &&
+            _handedBefore(e, s, ticks).any((b) => b.person.isNotEmpty),
+      );
+}
+
+/// Whether anything is ticked as handed out.
+bool anyHandedOut(TournamentController c) =>
+    c.workspaceState.readMap(_handedOut).isNotEmpty;
+
+/// Where the awards stand, in the few words Export opens with: how many people
+/// are still to be handed something, or what they wait for. Somebody whose
+/// award changed is to settle, and not counted again for what is due now.
 String awardsSummary(TournamentController c) {
-  final e = c.event!;
+  final e = c.pairingEvent;
   final prized = [
     for (final s in _awardSections(e))
       if (s.prizes.list.isNotEmpty) s,
   ];
   final handed = c.workspaceState.readMap(_handedOut);
-  final unsettled = _awardSections(
-    e,
-  ).fold(0, (n, s) => n + _handedBefore(e, s, handed).length);
+  final settling = {
+    for (final s in _awardSections(e))
+      for (final b in _handedBefore(e, s, handed)) (s.id, b.person),
+  };
   final done = prized.where((s) => awardsProgress(s).done).toList();
-  if (unsettled == 0) {
+  if (settling.isEmpty) {
     if (prized.isEmpty) return 'No prizes yet';
     if (done.isEmpty) return 'Waiting for the last results';
   }
   final won = [
     for (final s in done)
       for (final r in _rowsOf(e, s))
-        if (r.winner.isNotEmpty) r,
+        if (r.winner.isNotEmpty) (r, (s.id, _personOf(r.key))),
   ];
-  final open = won.where((r) => !_isHanded(handed, r)).length;
+  final open = {
+    for (final (r, person) in won)
+      if (!_isHanded(handed, r) && !settling.contains(person)) person,
+  }.length;
   final waiting = done.length < prized.length;
   return [
-    if (unsettled > 0) '$unsettled to settle',
+    if (settling.isNotEmpty) '${settling.length} to settle',
     if (open > 0)
       '$open to hand out'
-    else if (unsettled == 0)
+    else if (settling.isEmpty)
       won.isEmpty
           ? 'Nothing to hand out'
           : waiting
@@ -420,13 +531,30 @@ class _AwardsBoardState extends State<AwardsBoard> {
   /// left, so a wrong click can be taken back and nothing moves.
   final settled = <String, dynamic>{};
 
+  /// The awards ticked by settling what their winners had before.
+  final settledWith = <String>{};
+
   void tick(AwardRow r, bool on) => _save((next) {
     settled.remove(r.key);
     next.remove(r.key);
     if (on) next[r.key] = '${r.award} to ${r.winner}';
   });
 
-  void settle(_Before before, bool on) => _save((next) {
+  /// Puts [before] right, and with it the awards [due] to the same person.
+  void settle(_Before before, List<AwardRow> due, bool on) => _save((next) {
+    // What they settled earlier is not part of what they have now.
+    if (on && before.person.isNotEmpty) {
+      settled.removeWhere((key, _) => _personOf(key) == before.person);
+    }
+    for (final r in due) {
+      if (on) {
+        next[r.key] = '${r.award} to ${r.winner}';
+        settledWith.add(r.key);
+      } else {
+        next.remove(r.key);
+        settledWith.remove(r.key);
+      }
+    }
     final from = on ? next : settled, to = on ? settled : next;
     for (final key in before.keys) {
       if (from.remove(key) case final value?) to[key] = value;
@@ -457,7 +585,9 @@ class _AwardsBoardState extends State<AwardsBoard> {
 
   @override
   Widget build(BuildContext context) {
-    final e = c.event!, theme = Theme.of(context);
+    // As Pairings counts them: a quad's last games can be decided by
+    // withdrawals alone, and those rounds are never posted.
+    final e = c.pairingEvent, theme = Theme.of(context);
     final colors = theme.colorScheme;
     final muted = TextStyle(color: colors.onSurfaceVariant);
     final sections = _awardSections(e);
@@ -516,7 +646,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
   Widget _section(BuildContext context, Section s) {
     final colors = Theme.of(context).colorScheme;
     final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
-    final e = c.event!;
+    final e = c.pairingEvent;
     final rows = _rowsOf(e, s);
     final progress = awardsProgress(s);
     final cut = rows.isEmpty ? null : reducedPrizes(e, s);
@@ -556,7 +686,28 @@ class _AwardsBoardState extends State<AwardsBoard> {
             ),
           );
     final ticks = handed;
-    final before = _handedBefore(e, s, {...ticks, ...settled});
+    final before = _handedBefore(e, s, ticks, settled);
+    // Somebody due an award now has one row for that and what they had; one
+    // due nothing has a row at the end.
+    final both = <String, ({_Before before, List<AwardRow> due})>{};
+    final owing = <_Before>[];
+    for (final b in before) {
+      final done = b.keys.every(settled.containsKey);
+      final due = [
+        if (b.person.isNotEmpty)
+          for (final r in rows)
+            if (r.winner.isNotEmpty &&
+                _personOf(r.key) == b.person &&
+                (done
+                    ? settledWith.contains(r.key) && _isHanded(ticks, r)
+                    : !_isHanded(ticks, r)))
+              r,
+      ];
+      if (due.isEmpty) owing.add(b);
+      for (final r in due) {
+        both[r.key] = (before: b, due: due);
+      }
+    }
     if (rows.isEmpty && before.isEmpty) {
       return upset == null
           ? heading
@@ -582,8 +733,15 @@ class _AwardsBoardState extends State<AwardsBoard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (i, r) in rows.indexed)
-                _row(context, s, r, first: i == 0, ticked: _isHanded(ticks, r)),
-              for (final (i, b) in before.indexed)
+                _row(
+                  context,
+                  s,
+                  r,
+                  first: i == 0,
+                  ticked: _isHanded(ticks, r),
+                  settling: both[r.key],
+                ),
+              for (final (i, b) in owing.indexed)
                 _beforeRow(context, b, first: rows.isEmpty && i == 0),
             ],
           ),
@@ -720,7 +878,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
               word: 'Settled',
               label: b.text,
               value: done,
-              onChanged: (on) => settle(b, on),
+              onChanged: (on) => settle(b, const [], on),
             ),
           ),
         ],
@@ -734,6 +892,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
     AwardRow r, {
     required bool first,
     required bool ticked,
+    ({_Before before, List<AwardRow> due})? settling,
   }) {
     final colors = Theme.of(context).colorScheme;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -767,31 +926,27 @@ class _AwardsBoardState extends State<AwardsBoard> {
               decorationColor: colors.onSurfaceVariant,
             ),
     );
-    final detail = nobody || r.detail.isEmpty
+    Widget? line(String text, {Color? warn}) => nobody || text.isEmpty
         ? null
         : Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (r.lot) ...[
+                if (warn != null) ...[
                   Padding(
                     padding: const EdgeInsets.only(top: 1),
-                    child: Icon(
-                      Icons.error_outline,
-                      size: 16,
-                      color: attention,
-                    ),
+                    child: Icon(Icons.error_outline, size: 16, color: warn),
                   ),
                   const SizedBox(width: 4),
                 ],
                 Expanded(
                   child: Text(
-                    r.detail,
+                    text,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: r.lot ? FontWeight.w600 : null,
-                      color: r.lot ? attention : colors.onSurfaceVariant,
+                      fontWeight: warn == null ? null : FontWeight.w600,
+                      color: warn ?? colors.onSurfaceVariant,
                       fontFeatures: tabular,
                     ),
                   ),
@@ -799,6 +954,16 @@ class _AwardsBoardState extends State<AwardsBoard> {
               ],
             ),
           );
+    final detail = line(r.detail, warn: r.lot ? attention : null);
+    // What the person had before, once, on the first of their awards.
+    final had = settling != null && identical(settling.due.first, r)
+        ? line(
+            _difference(s, settling.before.keys, [
+              for (final x in settling.due) x.key,
+            ]),
+            warn: ticked ? colors.onSurfaceVariant : attention,
+          )
+        : null;
     final points = Text.rich(
       TextSpan(
         children: [
@@ -823,10 +988,12 @@ class _AwardsBoardState extends State<AwardsBoard> {
     );
     Widget check({required bool worded}) => _tick(
       key: ValueKey('handed-${r.key}'),
-      word: 'Handed out',
+      word: settling == null ? 'Handed out' : 'Settled',
       label: '${r.prize} to ${r.winner}',
       value: ticked,
-      onChanged: (on) => tick(r, on),
+      onChanged: (on) => settling == null
+          ? tick(r, on)
+          : settle(settling.before, settling.due, on),
       worded: worded,
     );
     return _frame(
@@ -852,6 +1019,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
                       ),
                       winner,
                       ?detail,
+                      ?had,
                     ],
                   ),
                 ),
@@ -872,7 +1040,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [winner, ?detail],
+                  children: [winner, ?detail, ?had],
                 ),
               ),
               const SizedBox(width: 12),

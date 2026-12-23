@@ -10,6 +10,7 @@ import '../infrastructure/reports.dart' show ReportKind;
 import 'pane_controls.dart';
 import 'panels.dart' show showPrint;
 import 'controller_listener.dart';
+import 'drafts.dart';
 import 'select.dart';
 import 'side_panel.dart';
 import 'theme.dart';
@@ -42,6 +43,16 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
 
   /// The prize just added, whose cash field takes the cursor as it appears.
   String? added;
+
+  /// The cursor goes to the first field as the panel opens, and not when a
+  /// change to the prizes brings that field back.
+  bool opening = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => opening = false);
+  }
 
   @override
   Listenable controllerOf(PrizeTablePanel widget) => widget.controller;
@@ -175,9 +186,52 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
     final muted = TextStyle(color: colors.onSurfaceVariant, fontSize: 13);
     // How many entrants could win each prize; nothing to count before
     // anyone has entered.
-    final canWin = s.players.isEmpty || table.isEmpty
-        ? const <String, int>{}
-        : allocatePrizes(widget.controller.event!, s).eligible;
+    final allocation = s.players.isEmpty || table.isEmpty
+        ? null
+        : allocatePrizes(widget.controller.event!, s);
+    final terms = [
+      Text(
+        'The prizes as announced. Tied cash prizes pool and split; '
+        'a trophy, medal or other award goes by tie-breaks.',
+        style: muted,
+      ),
+      const SizedBox(height: 16),
+      // A line each: side by side the panel cut the label short.
+      _CommitField(
+        key: const ValueKey('prize-based-on'),
+        takesCursor: opening && !table.isEmpty,
+        label: 'Based on this many entries',
+        hint: '0 = guaranteed',
+        value: table.basedOn == 0 ? '' : '${table.basedOn}',
+        onCommit: (v) => apply((t) => t.copy(basedOn: _whole(v, 'Based on'))),
+      ),
+      const SizedBox(height: 12),
+      if (!table.isEmpty) ...[
+        _CommitField(
+          key: const ValueKey('prize-fund'),
+          label: 'Announced fund \$',
+          value: _money(table.fundCents),
+          onCommit: (v) =>
+              apply((t) => t.copy(fundCents: _cents(v, 'Announced fund'))),
+        ),
+        const SizedBox(height: 12),
+      ],
+      _CommitField(
+        key: const ValueKey('prize-unrated-cap'),
+        label: 'Unrated prize limit \$',
+        hint: 'blank = no limit',
+        value: _money(table.unratedCapCents),
+        onCommit: (v) =>
+            apply((t) => t.copy(unratedCapCents: _cents(v, 'Unrated limit'))),
+      ),
+      PlainCheckRow(
+        key: const ValueKey('prize-withdrawn'),
+        title: const Text('Withdrawn players stay eligible'),
+        value: table.withdrawnEligible,
+        onChanged: (v) => apply((t) => t.copy(withdrawnEligible: v)),
+      ),
+      const SizedBox(height: 12),
+    ];
     return SidePanel(
       key: ValueKey('prizes-${s.id}'),
       // The kind of panel first: a long section name is cut at its end.
@@ -200,7 +254,14 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
           ),
         Row(
           children: [
-            Expanded(child: Text('Each change saves at once.', style: muted)),
+            Expanded(
+              child: Text(
+                table.isEmpty
+                    ? 'What you type stays if you close this.'
+                    : 'Each change saves at once.',
+                style: muted,
+              ),
+            ),
             const SizedBox(width: 12),
             OutlinedButton(
               key: const ValueKey('prizes-done'),
@@ -211,59 +272,28 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
         ),
       ],
       children: [
-        Text(
-          'The prizes as announced. Tied cash prizes pool and split; '
-          'a trophy, medal or other award goes by tie-breaks.',
-          style: muted,
-        ),
-        const SizedBox(height: 16),
-        // A line each: side by side the panel cut the label short.
-        _CommitField(
-          key: const ValueKey('prize-based-on'),
-          takesCursor: true,
-          label: 'Based on this many entries',
-          hint: '0 = guaranteed',
-          value: table.basedOn == 0 ? '' : '${table.basedOn}',
-          onCommit: (v) => apply((t) => t.copy(basedOn: _whole(v, 'Based on'))),
-        ),
-        const SizedBox(height: 12),
-        _CommitField(
-          key: const ValueKey('prize-fund'),
-          label: 'Announced fund \$',
-          value: _money(table.fundCents),
-          onCommit: (v) =>
-              apply((t) => t.copy(fundCents: _cents(v, 'Announced fund'))),
-        ),
-        const SizedBox(height: 12),
-        _CommitField(
-          key: const ValueKey('prize-unrated-cap'),
-          label: 'Unrated prize limit \$',
-          hint: 'blank = no limit',
-          value: _money(table.unratedCapCents),
-          onCommit: (v) =>
-              apply((t) => t.copy(unratedCapCents: _cents(v, 'Unrated limit'))),
-        ),
-        PlainCheckRow(
-          key: const ValueKey('prize-withdrawn'),
-          title: const Text('Withdrawn players stay eligible'),
-          value: table.withdrawnEligible,
-          onChanged: (v) => apply((t) => t.copy(withdrawnEligible: v)),
-        ),
-        const SizedBox(height: 12),
-        if (table.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text('No prizes yet.', style: muted),
-          ),
+        // The form for the first prizes comes before the terms, so all of it
+        // and Add prize are in view. It asks for the fund itself.
         if (table.isEmpty)
           _QuickStart(
             key: ValueKey('quick-prizes-${s.id}'),
+            draftKey: 'draft-first-prizes-${s.id}',
+            controller: widget.controller,
             fundCents: table.fundCents,
-            newId: widget.controller.newId,
-            onCreate: (fund, prizes) =>
-                apply((t) => t.copy(fundCents: fund, list: prizes)),
-          ),
-        for (final p in table.list) _prizeRow(context, s, table, p, canWin),
+            takesCursor: opening,
+            onCreate: (fund, prizes) {
+              apply((t) => t.copy(fundCents: fund, list: prizes));
+              if (error == null) {
+                widget.controller.workspaceState.write(
+                  'draft-first-prizes-${s.id}',
+                  '',
+                );
+              }
+            },
+          )
+        else
+          ...terms,
+        for (final p in table.list) _prizeRow(context, s, table, p, allocation),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -287,30 +317,32 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
               ),
           ],
         ),
+        if (table.isEmpty) ...[const Divider(height: 32), ...terms],
         const SizedBox(height: 12),
         // The button at the edge, where a growing total does not push it.
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${table.list.length} ${table.list.length == 1 ? 'prize' : 'prizes'}'
-                ' · ${dollars(table.list.fold(0, (sum, p) => sum + p.cents))} in cash',
-                key: const ValueKey('prize-summary'),
-                style: muted,
+        if (!table.isEmpty)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${table.list.length} ${table.list.length == 1 ? 'prize' : 'prizes'}'
+                  ' · ${dollars(table.list.fold(0, (sum, p) => sum + p.cents))} in cash',
+                  key: const ValueKey('prize-summary'),
+                  style: muted,
+                ),
               ),
-            ),
-            TextButton(
-              key: const ValueKey('prize-report'),
-              onPressed: () => showPrint(
-                context,
-                widget.controller.event!,
-                sectionId: s.id,
-                kind: ReportKind.prizes,
+              TextButton(
+                key: const ValueKey('prize-report'),
+                onPressed: () => showPrint(
+                  context,
+                  widget.controller.pairingEvent,
+                  sectionId: s.id,
+                  kind: ReportKind.prizes,
+                ),
+                child: const Text('Prize report…'),
               ),
-              child: const Text('Prize report…'),
-            ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }
@@ -320,7 +352,7 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
     Section s,
     PrizeTable table,
     Prize p,
-    Map<String, int> canWin,
+    PrizeAllocation? allocation,
   ) {
     final colors = Theme.of(context).colorScheme;
     final named = p.kind == PrizeKind.junior || p.kind == PrizeKind.senior;
@@ -483,11 +515,13 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
               ),
             ],
           ),
-          if (canWin[p.id] case final n?)
+          if (allocation?.eligible[p.id] case final n?)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                n == 0
+                n == 0 && allocation!.everyoneLeft
+                    ? 'Every player left early, so nobody can win this.'
+                    : n == 0
                     ? 'Nobody entered can win this. Check its rating range '
                           'and the players it names.'
                     : '$n ${n == 1 ? 'entrant' : 'entrants'} can win this',
@@ -550,15 +584,23 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
 /// that Undo takes back.
 class _QuickStart extends StatefulWidget {
   const _QuickStart({
+    required this.controller,
+    required this.draftKey,
     required this.fundCents,
-    required this.newId,
+    required this.takesCursor,
     required this.onCreate,
     super.key,
   });
+  final TournamentController controller;
+
+  /// Where what is typed is kept until the prizes are made.
+  final String draftKey;
 
   /// The announced fund, offered as the cash to split.
   final int fundCents;
-  final String Function() newId;
+
+  /// Whether the cursor goes to the cash as the form appears.
+  final bool takesCursor;
   final void Function(int fundCents, List<Prize> prizes) onCreate;
 
   @override
@@ -566,24 +608,60 @@ class _QuickStart extends StatefulWidget {
 }
 
 class _QuickStartState extends State<_QuickStart> {
-  late final fund = TextEditingController(text: _money(widget.fundCents));
-  final split = TextEditingController(text: '50/30/20');
+  final fund = TextEditingController(), split = TextEditingController();
   final under = TextEditingController(), underCash = TextEditingController();
-  int roundCents = 500;
+
+  /// Cents the places are rounded to, as text like the rest of the draft.
+  final round = TextEditingController();
+  final fundFocus = FocusNode(debugLabel: 'cash to split');
+  late final FormDraft draft;
+  int get roundCents => int.tryParse(round.text) ?? 500;
 
   static const _splits = ['100', '60/40', '50/30/20', '40/30/20/10'];
 
   @override
+  void initState() {
+    super.initState();
+    draft = FormDraft(
+      widget.controller.workspaceState,
+      widget.draftKey,
+      {
+        'fund': fund,
+        'split': split,
+        'under': under,
+        'underCash': underCash,
+        'round': round,
+      },
+      {
+        'fund': _money(widget.fundCents),
+        'split': '50/30/20',
+        'under': '',
+        'underCash': '',
+        'round': '500',
+      },
+    );
+    if (!widget.takesCursor) return;
+    // Asked for once laid out: the page takes the focus on any click.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) fundFocus.requestFocus();
+    });
+  }
+
+  @override
   void didUpdateWidget(_QuickStart old) {
     super.didUpdateWidget(old);
-    if (old.fundCents != widget.fundCents) fund.text = _money(widget.fundCents);
+    if (old.fundCents != widget.fundCents) {
+      draft.reconcile({'fund': _money(widget.fundCents)});
+    }
   }
 
   @override
   void dispose() {
-    for (final field in [fund, split, under, underCash]) {
+    draft.dispose();
+    for (final field in [fund, split, under, underCash, round]) {
       field.dispose();
     }
+    fundFocus.dispose();
     super.dispose();
   }
 
@@ -631,9 +709,11 @@ class _QuickStartState extends State<_QuickStart> {
       TextEditingController controller,
       String label, {
       String? hint,
+      FocusNode? focus,
     }) => TextField(
       key: ValueKey(key),
       controller: controller,
+      focusNode: focus,
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
@@ -645,7 +725,6 @@ class _QuickStartState extends State<_QuickStart> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 4),
         Text(
           'Work them out from the fund',
           style: Theme.of(context).textTheme.titleSmall,
@@ -653,7 +732,14 @@ class _QuickStartState extends State<_QuickStart> {
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(child: input('quick-fund', fund, 'Cash to split \$')),
+            Expanded(
+              child: input(
+                'quick-fund',
+                fund,
+                'Cash to split \$',
+                focus: fundFocus,
+              ),
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: PlainSelect<int>(
@@ -665,7 +751,7 @@ class _QuickStartState extends State<_QuickStart> {
                   SelectOption(500, r'$5'),
                   SelectOption(1000, r'$10'),
                 ],
-                onChanged: (v) => setState(() => roundCents = v),
+                onChanged: (v) => setState(() => round.text = '$v'),
               ),
             ),
           ],
@@ -732,7 +818,7 @@ class _QuickStartState extends State<_QuickStart> {
             onPressed: !ready
                 ? null
                 : () {
-                    final (cents, prizes) = work(widget.newId);
+                    final (cents, prizes) = work(widget.controller.newId);
                     widget.onCreate(cents, prizes);
                   },
             child: const Text('Create these prizes'),

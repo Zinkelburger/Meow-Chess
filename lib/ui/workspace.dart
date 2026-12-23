@@ -112,7 +112,7 @@ class WorkspaceState extends State<Workspace> {
   final eventPanel = GlobalKey<EventPanelState>();
 
   /// New sections, section settings, combine and print, docked at the right.
-  late final dock = DockController(tournament: c);
+  late final dock = DockController(tournament: c)..onExport = finish;
   final resultsKeys = <String, GlobalKey<ResultsViewState>>{};
   late final ratingRefresh = RatingRefresh(
     c,
@@ -459,8 +459,9 @@ class WorkspaceState extends State<Workspace> {
     );
   }
 
-  /// Finish & export: Export from its top, where the awards are, and not
-  /// where it was last read, as its own tab opens it.
+  /// Finish & export, and a panel's way to Export: from its top, where each
+  /// job says where it stands, and not where it was last read, as its own tab
+  /// opens it.
   void finish() {
     if (go(TaskView.reports)) {
       c.workspaceState.writeMap(reportsPlaceKey, {'scroll': 0});

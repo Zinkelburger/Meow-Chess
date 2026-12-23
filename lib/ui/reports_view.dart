@@ -24,6 +24,7 @@ import 'drafts.dart';
 import 'event_panel.dart';
 import 'fide_list_panel.dart';
 import 'player_panel.dart';
+import 'saved_files.dart';
 import 'side_panel.dart';
 import 'theme.dart' show buttonTextOf, controlHeight, pageGutter;
 import '../infrastructure/member_directory.dart';
@@ -214,6 +215,13 @@ class _ReportsViewState extends State<ReportsView> {
   bool saveTyped(BuildContext context) =>
       Dock.maybeOf(context)?.canLeave() ?? true;
 
+  /// After a tick or a save, neither of which changes the event: this page,
+  /// and a docked Check event, say what is left.
+  void redraw() {
+    setState(() {});
+    Dock.maybeOf(context)?.refresh();
+  }
+
   Future<void> exportRating(BuildContext context) async {
     if (!saveTyped(context)) return;
     final event = controller.event!;
@@ -231,11 +239,8 @@ class _ReportsViewState extends State<ReportsView> {
       }
       if (controller.event?.id == event.id) {
         controller.secondaryBackup();
-        controller.repository.writePreference(
-          'lastExport',
-          '$path|${event.revision}',
-        );
-        if (mounted) setState(() {});
+        recordSavedFiles(controller, usChessFiles, path, event);
+        if (mounted) redraw();
       }
     } catch (e) {
       if (context.mounted) showFailure(context, e);
@@ -259,11 +264,8 @@ class _ReportsViewState extends State<ReportsView> {
       }
       if (controller.event?.id == event.id) {
         controller.secondaryBackup();
-        controller.repository.writePreference(
-          'lastFideExport',
-          '$path|${event.revision}',
-        );
-        if (mounted) setState(() {});
+        recordSavedFiles(controller, fideFiles, path, event);
+        if (mounted) redraw();
       }
     } catch (e) {
       if (context.mounted) showFailure(context, e);
@@ -365,7 +367,7 @@ class _ReportsViewState extends State<ReportsView> {
         _Job(
           const ValueKey('jump-us-chess'),
           'US Chess rating report',
-          _reportSummary(issues.length, 'lastExport', 'DBF', e),
+          _reportSummary(issues.length, usChessFiles, 'DBF'),
           usChessHeading,
           problems: issues.isNotEmpty,
         ),
@@ -375,7 +377,7 @@ class _ReportsViewState extends State<ReportsView> {
           return _Job(
             const ValueKey('jump-fide'),
             'FIDE rating report',
-            _reportSummary(open, 'lastFideExport', 'TRF', e),
+            _reportSummary(open, fideFiles, 'TRF'),
             fideHeading,
             problems: open > 0,
           );
@@ -433,7 +435,7 @@ class _ReportsViewState extends State<ReportsView> {
                 controller: controller,
                 heading: awardsHeading,
                 // The overview counts what is left to hand out.
-                onHanded: () => setState(() {}),
+                onHanded: redraw,
               ),
               const SizedBox(height: 32),
               _afterUpload(context, e),
@@ -453,33 +455,28 @@ class _ReportsViewState extends State<ReportsView> {
 
   /// Where a report stands: its problems, or whether its files are made and
   /// still say what the event says.
-  String _reportSummary(int problems, String saved, String files, Event e) {
+  String _reportSummary(int problems, String report, String files) {
     if (problems > 0) return _toFix(problems);
-    final last = controller.repository.readPreference(saved);
+    final last = savedFiles(controller, report);
     return last == null
         ? 'Ready to generate'
-        : last.split('|').last == '${e.revision}'
+        : last.current
         ? '$files files saved'
         : 'Changed since the files were saved';
   }
 
   /// The files a report last made. Its two lines are there from the start,
   /// so making the files moves nothing below them.
-  Widget _savedFiles(
-    Event e,
-    String saved,
-    String files, {
-    required bool ready,
-  }) {
-    final last = controller.repository.readPreference(saved);
+  Widget _savedFiles(String report, String files, {required bool ready}) {
+    final last = savedFiles(controller, report);
     if (last == null && !ready) return const SizedBox.shrink();
     final style = TextStyle(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
     final text = last == null
         ? 'No $files files saved yet.'
-        : '$files files saved to ${last.substring(0, last.lastIndexOf('|'))}\n'
-              '${last.split('|').last == '${e.revision}' ? 'Includes the current event revision.' : 'Newer changes are not included. Save again to update the report.'}';
+        : '$files files saved to ${last.path}\n'
+              '${last.current ? 'They match the event as it is now.' : 'Newer changes are not included. Save again to update the report.'}';
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: ConstrainedBox(
@@ -547,7 +544,7 @@ class _ReportsViewState extends State<ReportsView> {
             ),
           ],
         ),
-        _savedFiles(e, 'lastExport', 'DBF', ready: issues.isEmpty),
+        _savedFiles(usChessFiles, 'DBF', ready: issues.isEmpty),
       ],
     );
   }
@@ -958,7 +955,7 @@ class _ReportsViewState extends State<ReportsView> {
             ),
           ],
         ),
-        _savedFiles(e, 'lastFideExport', 'TRF', ready: issues.isEmpty),
+        _savedFiles(fideFiles, 'TRF', ready: issues.isEmpty),
         if (issues.isNotEmpty || advice.isNotEmpty) ...[
           const SizedBox(height: 20),
           _Sheet(

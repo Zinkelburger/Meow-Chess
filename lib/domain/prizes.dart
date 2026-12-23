@@ -616,6 +616,7 @@ class PrizeAllocation {
     required List<String> explanations,
     required this.entries,
     required this.payoutPercent,
+    this.everyoneLeft = false,
     Map<String, int> eligible = const {},
   }) : lines = List.unmodifiable(lines),
        awards = List.unmodifiable(awards),
@@ -629,6 +630,9 @@ class PrizeAllocation {
   /// means the prize cannot be won as announced: a mistyped rating range,
   /// or a class nobody entered in.
   final Map<String, int> eligible;
+
+  /// Nobody is left to win anything because every player withdrew.
+  final bool everyoneLeft;
 
   /// In standings order; only players who receive something.
   final List<PlayerAward> awards;
@@ -962,6 +966,14 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
     }
     entrants.add(e);
   }
+
+  final everyoneLeft =
+      entrants.isEmpty &&
+      section.players.any((id) => event.player(id).withdrawn) &&
+      section.players.map(event.player).every((p) => p.withdrawn || p.house);
+  final nobody = everyoneLeft
+      ? 'Every player left early'
+      : 'No eligible player';
 
   bool qualifies(_Entrant e, Prize prize) {
     if (prize.eligible.isNotEmpty &&
@@ -1565,11 +1577,9 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
     } else if (cash.isEmpty &&
         p.cents > 0 &&
         (!p.trophy || trophyWinner[p.id] == null)) {
-      note = entrants.any((e) => eligible(e, p))
-          ? 'Not awarded'
-          : 'No eligible player (32C3)';
+      note = entrants.any((e) => eligible(e, p)) ? 'Not awarded' : nobody;
     } else if (cash.isEmpty && p.trophy && trophyWinner[p.id] == null) {
-      note = 'No eligible player';
+      note = nobody;
     }
     lines.add(
       PrizeLine(
@@ -1591,6 +1601,8 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
     if (p.cents > 0 && p.kind != PrizeKind.points && cashLines[p.id]!.isEmpty) {
       final why = entrants.any((e) => eligible(e, p))
           ? 'every eligible player already holds a larger prize'
+          : everyoneLeft
+          ? 'every player left early'
           : 'no eligible player finished (32C3)';
       notes.add('${p.title} (${dollars(paid[p.id]!)}) is not awarded: $why.');
     }
@@ -1614,6 +1626,7 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
     explanations: notes,
     entries: entries,
     payoutPercent: payout.percent,
+    everyoneLeft: everyoneLeft,
     eligible: {
       for (final p in table.list)
         p.id: entrants.where((e) => eligible(e, p)).length,

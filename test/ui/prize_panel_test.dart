@@ -36,7 +36,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     PrizeTable table() => c.event!.sections.first.prizes;
-    expect(find.text('No prizes yet.'), findsOneWidget);
+    expect(find.text('No prizes yet.'), findsNothing);
     expect(find.byType(FilledButton), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('add-prize')));
@@ -128,7 +128,13 @@ void main() {
       tester.testTextInput.enterText('20');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(table().basedOn, 20);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('quick-fund')))
+            .controller!
+            .text,
+        '20',
+      );
       final add = find.byKey(const ValueKey('add-prize'));
       for (final cash in ['100', '50']) {
         await tester.ensureVisible(add);
@@ -257,12 +263,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('prize-fund')), '250');
+    await tester.enterText(
+      find.byKey(const ValueKey('prize-unrated-cap')),
+      '250',
+    );
     // Closed while the field still has focus: no Enter, no blur first.
     open.value = false;
     await tester.pumpAndSettle();
     expect(find.byType(PrizeTablePanel), findsNothing);
-    expect(c.event!.sections.first.prizes.fundCents, 25000);
+    expect(c.event!.sections.first.prizes.unratedCapCents, 25000);
   });
 
   testWidgets('a section\'s prizes copy to the sections without any, as one '
@@ -388,5 +397,71 @@ void main() {
     expect(c.graph.head, head);
     await tester.pumpAndSettle();
     expect(create, findsOneWidget);
+  });
+
+  testWidgets('a half-filled fund form is kept, for its own section, until '
+      'the prizes are made', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final c = fixture();
+    addTearDown(c.dispose);
+    final [first, second] = c.event!.sections;
+    Future<void> open(String? id) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: meowTheme(Brightness.light),
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: id == null
+                  ? null
+                  : PrizeTablePanel(
+                      key: ValueKey(id),
+                      controller: c,
+                      sectionId: id,
+                      onClose: () {},
+                    ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder at(String key) => find.byKey(ValueKey(key));
+    List<String> typed() => [
+      for (final key in [
+        'quick-fund',
+        'quick-split',
+        'quick-under',
+        'quick-under-cash',
+      ])
+        tester.widget<TextField>(at(key)).controller!.text,
+    ];
+    await open(first.id);
+    await tester.enterText(at('quick-fund'), '800');
+    await tester.enterText(at('quick-under'), '2000');
+    await tester.enterText(at('quick-under-cash'), '50');
+    await tester.tap(at('quick-split-60/40'));
+    await chooseOption(tester, at('quick-round'), r'$10');
+    final kept = ['800', '60/40', '2000', '50'];
+    expect(typed(), kept);
+    final preview = tester.widget<Text>(at('quick-preview')).data;
+
+    await open(second.id);
+    expect(typed(), ['', '50/30/20', '', '']);
+    await open(null);
+    await open(first.id);
+    expect(typed(), kept);
+    // The rounding too, which the amounts depend on.
+    expect(tester.widget<Text>(at('quick-preview')).data, preview);
+
+    await tester.tap(at('quick-create'));
+    await tester.pumpAndSettle();
+    expect(c.event!.sections.first.prizes.fundCents, 80000);
+    c.undo();
+    await tester.pumpAndSettle();
+    expect(typed(), ['', '50/30/20', '', '']);
   });
 }

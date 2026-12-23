@@ -384,6 +384,36 @@ void main() {
     );
   });
 
+  test('a prize nobody can win because every player left says so', () {
+    final e = event(
+      const [],
+      players: 4,
+      section: (s) => s.copy(
+        prizes: PrizeTable.fromJson({
+          'list': [
+            {'id': '1', 'kind': 'place', 'place': 1, 'cents': 10000},
+          ],
+        }),
+      ),
+    );
+    Event left(Iterable<String> gone) => e.copy(
+      players: [
+        for (final p in e.players) p.copy(withdrawn: gone.contains(p.id)),
+      ],
+    );
+    CheckLine prizes(Event e) => line(checkEvent(e), 'Prizes somebody can win');
+    final all = left([for (final p in e.players) p.id]);
+    expect(
+      prizes(all).findings.single.message,
+      'Open: every player left early, so nobody can win 1st.',
+    );
+    final allocation = allocatePrizes(all, all.sections.single);
+    expect(allocation.lines.single.note, 'Every player left early');
+    expect(allocation.explanations.last, contains('every player left early.'));
+    // One player still here can win it.
+    expect(prizes(left(['p0', 'p1', 'p2'])).findings, isEmpty);
+  });
+
   test('one person in two sections is found by ID, then by name', () {
     final roster = [
       player(0, memberId: '12345678'),

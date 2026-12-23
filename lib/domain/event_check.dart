@@ -621,8 +621,11 @@ CheckLine _prizes(Event event, List<Section> sections) {
       findings.add(
         CheckFinding(
           CheckLevel.look,
-          '${s.name}: nobody entered can win ${p.title}. Check its rating '
-          'range and the players it names.',
+          allocation.everyoneLeft
+              ? '${s.name}: every player left early, so nobody can win '
+                    '${p.title}.'
+              : '${s.name}: nobody entered can win ${p.title}. Check its '
+                    'rating range and the players it names.',
           sectionId: s.id,
         ),
       );

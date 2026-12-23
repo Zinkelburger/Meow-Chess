@@ -83,6 +83,31 @@ void main() {
     );
   });
 
+  test('the table by player names a trophy, not only its place', () async {
+    final e = event();
+    final s = e.sections.single;
+    final won = e.copy(
+      sections: [
+        s.copy(
+          prizes: PrizeTable.fromJson({
+            'list': [
+              {'id': '1', 'kind': 'place', 'place': 1, 'item': 'Trophy'},
+            ],
+          }),
+        ),
+      ],
+    );
+    final words = [
+      for (final page in pdfPages(await reportPdf(won, ReportKind.prizes)))
+        for (final run in page.runs) run.text,
+    ].join(' ');
+    final byPlayer = words.substring(
+      words.indexOf('Awards'),
+      words.indexOf('How the prizes were allocated'),
+    );
+    expect(byPlayer, contains('1st trophy'));
+  });
+
   test('no amount is broken across lines, whatever stands beside it', () async {
     final names = [
       for (var i = 0; i < 9; i++)
