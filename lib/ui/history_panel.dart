@@ -882,7 +882,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
 /// [title] with its score kept on one line: a dash is a place to break, and
 /// "0–1" was cut in two at the edge of the panel.
 String _wholeScores(String title) =>
-    title.replaceAllMapped(RegExp(r'(?<=\S)–(?=\S)'), (_) => '–\u2060');
+    title.replaceAllMapped(RegExp(r'(?<=\S)–(?=\S)'), (_) => '–\uFEFF');
 
 /// Whether the row's own two lines already say [item]: a one-line change is
 /// its title, and a result's players, score, round and board are both lines.
