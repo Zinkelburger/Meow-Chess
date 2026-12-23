@@ -112,6 +112,10 @@ void main() {
       final c = fixture();
       addTearDown(c.dispose);
       c.post((await tester.runAsync(() => c.propose()))!);
+      // Only a move after play goes on record with a reason.
+      for (final g in c.event!.games.toList()) {
+        c.recordResult(g.id, Outcome.draw);
+      }
       final player = c.event!.players.first;
       final destination = c.event!.sections.last.id;
       final revision = c.event!.revision;

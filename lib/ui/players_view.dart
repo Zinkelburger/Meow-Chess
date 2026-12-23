@@ -815,6 +815,8 @@ class _PlayersViewState extends State<PlayersView> {
       }
       final count = selected.length;
       final sources = {for (final id in selected) ?e.sectionOf(id)?.id};
+      final to = e.sections.firstWhere((s) => s.id == targetId);
+      final outside = outsideRatingNote(e, selected, to);
       c.movePlayers(
         selected.toList(),
         targetId,
@@ -827,8 +829,8 @@ class _PlayersViewState extends State<PlayersView> {
       showDone(
         'Players moved',
         [
-          'Moved $count ${count == 1 ? 'player' : 'players'} to '
-              '${c.event!.sections.firstWhere((s) => s.id == targetId).name}.',
+          'Moved ${counted(count, 'player')} to ${to.name}.',
+          ?outside,
           ?rosterNote(c.event!, {...sources, targetId}, before: e),
         ].join(' '),
       );

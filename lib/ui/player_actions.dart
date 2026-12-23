@@ -89,6 +89,21 @@ String statusLabel(Event e, StatusAction action, List<String> ids) {
   }
 }
 
+/// Which of [ids] are rated outside what [s] takes, and what that is; null
+/// when none is. Said beside a move, which it never holds back.
+String? outsideRatingNote(Event e, Iterable<String> ids, Section s) {
+  final outside = [
+    for (final id in ids)
+      if (eligibilityProblem(e, e.player(id), s) != null)
+        '${e.player(id).name} (${ratingText(e.player(id).rating)})',
+  ];
+  if (outside.isEmpty) return null;
+  final named = outside.length > 6
+      ? [...outside.take(5), '${outside.length - 5} more']
+      : outside;
+  return '${eligibilityRule(e, s)} Outside that: ${nameList(named)}.';
+}
+
 /// What one more player does to the quad [s], said before it is done; null
 /// when it is not a full quad waiting to be paired.
 String? fifthPlayerNote(Section s) =>
@@ -544,11 +559,6 @@ class MoveFields extends StatelessWidget {
   String get actionLabel =>
       check?.unstarted.isNotEmpty ?? false ? 'Unpair and move' : 'Move';
 
-  /// Rounds have been played, so the move goes on record with a reason; one
-  /// that only takes back pairings, or enters a paired section, may have one.
-  bool get playStarted =>
-      (from?.rounds.isNotEmpty ?? false) || (to?.rounds.isNotEmpty ?? false);
-
   @override
   Widget build(BuildContext context) {
     final destinations = [
@@ -615,7 +625,8 @@ class MoveFields extends StatelessWidget {
             onChanged: (v) => onSwap(v == '' ? null : v),
           ),
         ],
-        if (to != null && playStarted) ...[
+        // Rounds have been played, so the move goes on record with a reason.
+        if (check?.needsReason ?? false) ...[
           const SizedBox(height: 12),
           TextField(
             key: const ValueKey('move-reason'),
