@@ -141,16 +141,13 @@ class RosterTable {
     ],
   };
 
+  /// A heading as [aliases] write it: "Bye round(s)" is `byerounds`.
+  static String _headerKey(Object? cell) =>
+      '$cell'.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
   Map<RosterField, int> get headerColumns {
     if (rows.isEmpty) return {};
-    final header = rows.first
-        .map(
-          (v) => v.toString().trim().toLowerCase().replaceAll(
-            RegExp(r'[^a-z0-9]'),
-            '',
-          ),
-        )
-        .toList();
+    final header = rows.first.map(_headerKey).toList();
     return {
       for (final field in RosterField.values)
         if (header.indexWhere(aliases[field]!.contains) case final index
@@ -170,14 +167,24 @@ class RosterTable {
         };
 
   /// With [readByes], a cell of the byes column that plainly names rounds
-  /// gives the player half-point byes in them; any other is kept as a note
-  /// that says what it is. Without it the cell is the note, word for word.
+  /// gives the player half-point byes in them, a lone number too when the
+  /// column is headed Bye rounds; any other is kept as a note that says what
+  /// it is. Without it the cell is the note, word for word.
   List<ImportRow> interpret({
     required bool hasHeader,
     required Map<RosterField, int> columns,
     bool readByes = true,
   }) {
     final result = <ImportRow>[];
+    final byesAt = columns[RosterField.byes] ?? -1;
+    final loneRound =
+        hasHeader &&
+        byesAt >= 0 &&
+        byesAt < rows.first.length &&
+        const {
+          'byeround',
+          'byerounds',
+        }.contains(_headerKey(rows.first[byesAt]));
     for (var index = hasHeader ? 1 : 0; index < rows.length; index++) {
       final row = rows[index];
       if (row.every((v) => v.toString().trim().isEmpty)) continue;
@@ -218,7 +225,9 @@ class RosterTable {
         );
       }
       final statedByes = value(RosterField.byes);
-      final byeRounds = readByes ? parseByeRounds(statedByes) : null;
+      final byeRounds = readByes
+          ? parseByeRounds(statedByes, loneRound: loneRound)
+          : null;
       final byeNote = !readByes
           ? statedByes
           : byeRounds != null && byeRounds.isEmpty
@@ -306,8 +315,9 @@ int? rosterRating(String text) {
 /// The rounds a registration list asks for byes in, when it plainly says
 /// rounds: `R3`, `Rd 3 & 5`, `Round 1`, or several numbers, as in `3, 5`.
 /// Empty for none. Null for anything else: a lone `3` may be round 3 or
-/// three byes, and words need reading.
-List<int>? parseByeRounds(String text) {
+/// three byes, unless [loneRound] says the list asks for rounds, and words
+/// need reading.
+List<int>? parseByeRounds(String text, {bool loneRound = false}) {
   final t = text.trim().toLowerCase();
   if (const {'', '-', '--', '—', '0', 'no', 'none', 'n/a', 'na'}.contains(t)) {
     return const [];
@@ -324,7 +334,7 @@ List<int>? parseByeRounds(String text) {
   for (final (i, r) in rounds.indexed) {
     if (r < 1 || r > 32 || (i > 0 && r <= rounds[i - 1])) return null;
   }
-  return rounds.length == 1 && !t.startsWith('r') ? null : rounds;
+  return rounds.length == 1 && !loneRound && !t.startsWith('r') ? null : rounds;
 }
 
 /// The US Chess ID a registration list states: eight digits (a spreadsheet

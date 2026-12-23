@@ -639,4 +639,22 @@ void main() {
     );
     expect(missing(gone).findings, isEmpty);
   });
+
+  test('names with commas in them are told apart', () {
+    final e = event(
+      [
+        Round(number: 1, games: [game(1, 1, 0, 1)]),
+      ],
+      players: 2,
+      roster: [
+        for (final (i, name) in ['Ames, Lee', 'Birch, Dana'].indexed)
+          player(i, memberId: '1234567$i').copy(name: name),
+      ],
+    );
+    final found = checkEvent(e).checks.expand((l) => l.findings);
+    expect(
+      found.map((f) => f.message),
+      contains(contains('not been checked: Ames, Lee; Birch, Dana. ')),
+    );
+  });
 }

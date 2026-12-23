@@ -20,6 +20,7 @@ import '../infrastructure/member_directory.dart';
 import 'member_identity_lookup.dart';
 import '../domain/member_observation.dart';
 import '../domain/rating_choice.dart';
+import '../domain/rating_update.dart' show pairingRatingFixed;
 
 import 'pairing_reasons.dart';
 import 'panels.dart' show HeldOpenNote, SavesOnLeave;
@@ -963,15 +964,30 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
   static const ratingLockedNote =
       'This section is paired, so the pairing rating stays.';
 
-  /// Once the player's section is paired, the pairing rating is fixed, as
-  /// with the US Chess rating chips.
+  /// Once the player is paired, the pairing rating is fixed, as with the
+  /// US Chess rating chips.
   bool get ratingLocked {
     final p = widget.player;
     return p != null && ratingLockedFor(p);
   }
 
-  bool ratingLockedFor(Player p) =>
-      c.event!.sectionOf(p.id)?.rounds.isNotEmpty ?? false;
+  bool ratingLockedFor(Player p) => pairingRatingFixed(c.event!, p);
+
+  /// The ID and the rating, typed one after the other: Tab goes straight from
+  /// one to the next, and the ID's buttons between them come after.
+  Widget idAndRating() => FocusTraversalGroup(
+    policy: OrderedTraversalPolicy(),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, key) in const ['memberId', 'rating'].indexed)
+          FocusTraversalOrder(
+            order: NumericFocusOrder(i + 1),
+            child: field(key),
+          ),
+      ],
+    ),
+  );
 
   Widget field(String key) {
     final (_, label, lines) = _fields.firstWhere((f) => f.$1 == key);
@@ -1062,15 +1078,18 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
           ),
         ),
         if (key == 'memberId')
-          MemberIdentityLookup(
-            key: ValueKey('player-identity-${widget.player?.id ?? 'new'}'),
-            id: text['memberId']!,
-            name: text['name'],
-            lookup: (id) => widget.identityLookup(id),
-            search: widget.memberSearch,
-            onSelected: (member) => setState(() {
-              text['memberId']!.text = member.id;
-            }),
+          FocusTraversalOrder(
+            order: const NumericFocusOrder(3),
+            child: MemberIdentityLookup(
+              key: ValueKey('player-identity-${widget.player?.id ?? 'new'}'),
+              id: text['memberId']!,
+              name: text['name'],
+              lookup: (id) => widget.identityLookup(id),
+              search: widget.memberSearch,
+              onSelected: (member) => setState(() {
+                text['memberId']!.text = member.id;
+              }),
+            ),
           ),
       ],
     );
@@ -1218,8 +1237,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
               style: TextStyle(fontSize: 13, color: attentionColor(colors)),
             ),
           ),
-          field('memberId'),
-          field('rating'),
+          idAndRating(),
           if (c.event!.sections.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 12),
@@ -1339,18 +1357,33 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
                 : 'Filled in',
           ),
           const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Wrap(
-              spacing: 8,
-              children: [
-                FilledButton(onPressed: commit, child: const Text('Add')),
+          Row(
+            spacing: 8,
+            children: [
+              FilledButton(onPressed: commit, child: const Text('Add')),
+              // Beside the button just pressed, where it is seen; there is
+              // no draft to discard then.
+              if (added != null && !draft.dirty)
+                Expanded(
+                  child: Text(
+                    'Added $added',
+                    key: const ValueKey('panel-added'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    // Two lines are no taller than the button.
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.3,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
                 TextButton(
                   onPressed: draft.dirty ? discardDraft : null,
                   child: const Text('Discard draft'),
                 ),
-              ],
-            ),
+            ],
           ),
           // Under the buttons, so the first keystroke moves nothing.
           Padding(
@@ -1358,14 +1391,6 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
             child: DraftStatus(draft: draft, pending: 'Player not added yet'),
           ),
           ?problem,
-          if (added != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                'Added $added. Enter the next player, or close.',
-                style: TextStyle(color: colors.onSurfaceVariant),
-              ),
-            ),
           if (addedNote case final note? when added != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -1386,7 +1411,8 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
     final checked = checkedAt != null && p.memberId.isNotEmpty;
     final open = openRounds(e, p);
     // Posted rounds the player sat out with a bye that is theirs to set (a
-    // late entry's, or a round before they moved in): round and half points.
+    // late entry's, a round before they moved in, or one paired while they
+    // were withdrawn): round and half points.
     final missed = [
       if (s != null)
         for (final round in s.rounds)
@@ -1394,9 +1420,20 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
             for (final bye in round.byes)
               if (bye.player == p.id &&
                   !bye.allocated &&
-                  const ['Late entry', 'Missed round'].contains(bye.reason))
+                  (const ['Late entry', 'Missed round'].contains(bye.reason) ||
+                      bye.reason == 'Withdrawn' && !p.withdrawn))
                 (round.number, bye.points),
     ];
+    // The round paired and not started that has them at a board, or sitting
+    // out as the odd player: a bye in it means pairing it again.
+    final seated = switch (unstartedRound(e, p.id)) {
+      final round?
+          when !s!.rounds.last.byes.any(
+            (b) => b.player == p.id && !b.allocated,
+          ) =>
+        round,
+      _ => null,
+    };
     final avoided = [
       for (final other in e.players)
         if (other.id != p.id &&
@@ -1490,6 +1527,9 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
                   if (!attempt(() => done = applyStatus(c, action, [p.id]))) {
                     return;
                   }
+                  if (reinstates(action)) {
+                    showUndoNotice(context, c, done.message);
+                  }
                   if (action != StatusAction.remove) return;
                   if (widget.onRemoved case final removed?) {
                     removed(done.title, done.message);
@@ -1543,8 +1583,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
           ),
         const SizedBox(height: 16),
         field('name'),
-        field('memberId'),
-        field('rating'),
+        idAndRating(),
         if (widget.ratingReview case final review? when review.active)
           PlayerRatingReview(
             draft: review,
@@ -1559,8 +1598,8 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
             'Rounds missed',
             [
               Text(
-                'Paired before ${p.name} was in the section. Each counts as '
-                'a bye of the points chosen.',
+                'Paired without ${p.name}. Each counts as a bye of the '
+                'points chosen.',
                 style: muted,
               ),
               const SizedBox(height: 8),
@@ -1641,17 +1680,25 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
               summary: pointsText(cumulativeScores(e, s, p.id).lastOrNull ?? 0),
             ),
         // Withdrawn players take zero-point byes; the pill already says so.
-        if (open.isNotEmpty && !p.withdrawn)
+        if (showsByes(e, p))
           group('byes', 'Byes', [
-            ByeGrid(
-              rounds: open,
-              byes: p.byes,
-              onToggle: (r, points) => attempt(
-                () => p.byes[r] == points
-                    ? c.cancelBye(p.id, r)
-                    : c.reserveBye(p.id, r, points),
+            if (open.isNotEmpty)
+              ByeGrid(
+                rounds: open,
+                byes: p.byes,
+                onToggle: (r, points) => attempt(
+                  () => p.byes[r] == points
+                      ? c.cancelBye(p.id, r)
+                      : c.reserveBye(p.id, r, points),
+                ),
+              )
+            else if (seated == null)
+              Text(
+                'Every round is paired, so no bye can be given. A player who '
+                'does not play a started round forfeits the game.',
+                key: const ValueKey('no-byes-left'),
+                style: muted,
               ),
-            ),
             // FIDE checklist VCL.17: a full-point bye is allowed but
             // deprecated, and the arbiter is told so when it is given.
             if (s != null && s.fideRated && open.any((r) => p.byes[r] == 2))
@@ -1670,6 +1717,44 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
                 'Section rules: ${s.byeRules.describe()}.',
                 key: const ValueKey('bye-policy'),
                 style: muted,
+              ),
+            ],
+            if (seated != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Round $seated is paired and not started. A bye in it unpairs '
+                'the round, so create pairings again afterwards. One Undo '
+                'takes back both.',
+                style: muted,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final points in const [1, 0])
+                    OutlinedButton(
+                      key: ValueKey('unpair-bye-$points'),
+                      onPressed: () {
+                        final before = e;
+                        if (!attempt(() => c.unpairForBye(p.id, points))) {
+                          return;
+                        }
+                        showUndoNotice(
+                          context,
+                          c,
+                          [
+                            '${p.name} has a ${halves(points)}-point bye in '
+                                'round $seated.',
+                            ?unpairedNote(before, c.event!),
+                          ].join(' '),
+                        );
+                      },
+                      child: Text(
+                        'Unpair and give ${halves(points)}-point bye',
+                      ),
+                    ),
+                ],
               ),
             ],
             // Rule 22C4: a half-point bye the player cannot take back; 22C5:
@@ -1844,15 +1929,13 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
                               : null,
                           label: Text('${r.key} ${r.value}'),
                           tooltip: 'Review this rating for pairings',
-                          onPressed:
-                              m.alreadyApplied(p, r.key) ||
-                                  (s?.rounds.isNotEmpty ?? false)
+                          onPressed: m.alreadyApplied(p, r.key) || ratingLocked
                               ? null
                               : () => setState(() => pendingRating = r.key),
                         ),
                   ],
                 ),
-                if (s?.rounds.isNotEmpty ?? false)
+                if (ratingLocked)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(ratingLockedNote, style: muted),

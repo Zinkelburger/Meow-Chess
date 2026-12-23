@@ -705,8 +705,8 @@ CheckLine _memberships(
       CheckFinding(
         CheckLevel.note,
         '${_count(unchecked.length, 'membership has', 'memberships have')} '
-        'not been checked: ${unchecked.take(8).map(name).join(', ')}'
-        '${unchecked.length > 8 ? ', and ${unchecked.length - 8} more' : ''}. '
+        'not been checked: ${unchecked.take(8).map(name).join('; ')}'
+        '${unchecked.length > 8 ? '; and ${unchecked.length - 8} more' : ''}. '
         'Choose Refresh from US Chess on Players, or enter the expiration '
         'date on the player card.',
         players: unchecked,

@@ -734,6 +734,7 @@ class WorkspaceState extends State<Workspace> {
       onRefreshRatings: startRatingRefresh,
       onSetUp: setUp,
       onNotes: registrationNotes,
+      onSection: pickSection,
       newSectionRequested: newSectionRequested,
       onNewSectionShown: () => setState(() => newSectionRequested = false),
       onSectionsCreated: sectionsCreated,
@@ -835,6 +836,7 @@ class WorkspaceState extends State<Workspace> {
             child: Scaffold(
               // Names, IDs, scores and messages can be dragged over and copied.
               body: SelectionArea(
+                contextMenuBuilder: SelectionMenu.build,
                 child: TextFieldKeysInSelection(
                   child: SafeArea(
                     child: Column(

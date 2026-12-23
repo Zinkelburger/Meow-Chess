@@ -7,6 +7,7 @@ import '../domain/model.dart';
 import '../domain/pairing.dart';
 import '../domain/section_placement.dart' show movedOut;
 import 'membership_style.dart' show attentionColor;
+import 'notes_panel.dart' show waitingNotes;
 import 'pane_controls.dart' show textWidth;
 import 'theme.dart' show buttonTextOf, controlHeight;
 
@@ -69,8 +70,9 @@ class PageTabs extends StatelessWidget {
 /// What Create pairings would do: its [label], [why] it is held back,
 /// whether every round has been played ([complete]), and whether a section
 /// in scope still needs its rounds set ([setUp]). [caution] is said with a
-/// warning mark beside the button, never instead of it: the sections about
-/// to be paired for round 1 with too few players ([tooFewPlayers]).
+/// warning mark beside the button, never instead of it: registration notes
+/// nobody has dealt with, or the sections about to be paired for round 1 with
+/// too few players ([tooFewPlayers]).
 typedef PostState = ({
   String? label,
   String? why,
@@ -327,7 +329,9 @@ class PairingControl extends StatelessWidget {
         );
     // Combining is the usual answer to it, where there is another section.
     final combine =
-        caution == null || event.sections.where((s) => !movedOut(s)).length < 2
+        caution == null ||
+            caution.sections.isEmpty ||
+            event.sections.where((s) => !movedOut(s)).length < 2
         ? null
         : caution.sections.length == 1
         ? 'Combine ${caution.sections.single.name}…'
@@ -640,15 +644,22 @@ PostState postState(Event e, Section? section) {
     for (final s in ready)
       if (s.rounds.isEmpty && tooFewPlayers(e, s) != null) s,
   ];
-  final caution = few.isEmpty
+  // A note may ask for a bye in the round about to be paired.
+  final notes = [
+    for (final p in waitingNotes(e))
+      if (ready.any((s) => s.players.contains(p.id))) p,
+  ].length;
+  final cautions = [
+    if (notes > 0)
+      '$notes registration ${notes == 1 ? 'note' : 'notes'} not reviewed.',
+    if (few.length == 1)
+      tooFewPlayers(e, few.single)!
+    else if (few.isNotEmpty)
+      '${nameList([for (final s in few) s.name])} have too few players.',
+  ];
+  final caution = cautions.isEmpty
       ? null
-      : (
-          text: few.length == 1
-              ? tooFewPlayers(e, few.single)!
-              : '${nameList([for (final s in few) s.name])} have too few '
-                    'players.',
-          sections: few,
-        );
+      : (text: cautions.join(' '), sections: few);
   final numbers = ready.map((s) => s.rounds.length + 1).toSet();
   if (section != null) {
     return (

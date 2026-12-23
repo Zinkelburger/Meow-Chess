@@ -63,6 +63,7 @@ class PlayersView extends StatefulWidget {
     this.onRefreshRatings,
     this.onSetUp,
     this.onNotes,
+    this.onSection,
     this.newSectionRequested = false,
     this.onNewSectionShown,
     this.onSectionsCreated,
@@ -83,6 +84,10 @@ class PlayersView extends StatefulWidget {
   /// Opens Set up (format and rounds of every section) and the
   /// registration notes, both docked by the workspace.
   final VoidCallback? onSetUp, onNotes;
+
+  /// Shows another section (null for all of them) on this page; false when
+  /// an open panel would not close.
+  final bool Function(String? id)? onSection;
 
   /// The workspace's New section button was pressed: open (or close) the
   /// New section panel, then report it with [onNewSectionShown].
@@ -1171,6 +1176,7 @@ class _PlayersViewState extends State<PlayersView> {
         scroll: scroll,
         standingsOnly: widget.standingsOnly,
         searched: search.text.trim().isNotEmpty,
+        elsewhere: items.isEmpty ? foundElsewhere(e) : null,
         columns: _ColumnHeader(
           columns: columns,
           draft: refreshDraft,
@@ -1320,6 +1326,43 @@ class _PlayersViewState extends State<PlayersView> {
             if (shown.contains(g.id)) g,
         ],
     };
+  }
+
+  /// Links to the players a search finds outside the section on screen; null
+  /// when it finds nobody there either.
+  Widget? foundElsewhere(Event e) {
+    final go = widget.onSection;
+    if (go == null || widget.sectionId == null || search.text.trim().isEmpty) {
+      return null;
+    }
+    final found = [
+      for (final p in e.players)
+        if (playerMatches(p, search.text)) p,
+    ];
+    if (found.isEmpty) return null;
+    const most = 5;
+    return Column(
+      children: [
+        for (final p in found.take(most))
+          TextButton(
+            key: ValueKey('found-${p.id}'),
+            onPressed: () {
+              final to = e.sectionOf(p.id)?.id, query = search.text;
+              if (!go(to)) return;
+              // That page opens as it was left, with this search in its box.
+              final page = 'players-view-${to ?? 'all'}';
+              c.workspaceState.writeMap(page, {
+                ...c.workspaceState.readMap(page),
+                'search': query,
+              });
+            },
+            child: Text(
+              '${p.name} is in ${e.sectionOf(p.id)?.name ?? 'no section'}',
+            ),
+          ),
+        if (found.length > most) Text('and ${found.length - most} more'),
+      ],
+    );
   }
 
   /// One player's row, with what it does when clicked, ticked, keyed or

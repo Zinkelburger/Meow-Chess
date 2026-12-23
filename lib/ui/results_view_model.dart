@@ -255,8 +255,22 @@ SheetLayout layoutSheet({
     int group(Game g) =>
         heldGroups?[g.board] ??
         math.max(before?[g.white] ?? 0, before?[g.black] ?? 0);
+    // After a correction under pairings that were kept, the scores no longer
+    // run down the boards, and headings going down and up again say nothing:
+    // each name carries its own score instead. A player who always sits at one
+    // board is out of order anyway.
+    final running = [
+      for (final b in boards)
+        if ([
+          b.game.white,
+          b.game.black,
+        ].every((id) => event.player(id).fixedBoard == 0))
+          group(b.game),
+    ];
     final grouped =
-        before != null && boards.map((b) => group(b.game)).toSet().length > 1;
+        before != null &&
+        boards.map((b) => group(b.game)).toSet().length > 1 &&
+        running.indexed.every((x) => x.$1 == 0 || x.$2 <= running[x.$1 - 1]);
     int? last;
     for (final row in boards) {
       if (grouped && group(row.game) != last) {

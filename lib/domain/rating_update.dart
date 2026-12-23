@@ -1,7 +1,22 @@
+import 'fixed_schedule.dart';
 import 'member_observation.dart';
 import 'model.dart';
 import 'rating_choice.dart';
 import 'rating_system.dart';
+
+/// Whether [p]'s rating is fixed for pairing: their section is paired, and
+/// they are in it as they were rated then. Someone with no game in any posted
+/// round, as a late entry whose rating was mistyped, can still be put right:
+/// nothing was paired from it, and posting round 1 fixed the pairing numbers
+/// by place on the list (28B), so no number moves. Schedules and brackets
+/// drawn from the ratings, and FIDE's ranking, stay fixed for everyone.
+bool pairingRatingFixed(Event e, Player p) {
+  final s = e.sectionOf(p.id);
+  if (s == null || s.rounds.isEmpty) return false;
+  return s.fideRated ||
+      pairingFormat(s) != Format.swiss ||
+      e.games.any((g) => g.white == p.id || g.black == p.id);
+}
 
 /// Explains why an observed rating cannot replace the reviewed local value.
 /// Unrelated edits do not invalidate a review; identity, rating and pairings do.
@@ -33,7 +48,7 @@ String? ratingUpdateProblem({
   if (observation.supplementDate == null) {
     return 'No dated supplement. Retry later.';
   }
-  if (current.sectionOf(player.id)?.rounds.isNotEmpty ?? false) {
+  if (pairingRatingFixed(current, player)) {
     return 'Section already paired. Pairing rating kept.';
   }
   if (observation.alreadyApplied(player, category)) {

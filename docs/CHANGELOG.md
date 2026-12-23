@@ -34,6 +34,9 @@ From a review in which mock directors ran whole events and tried to break them.
   - **Undo** takes back a quad round's first result like any other.
   - A recorded result can be marked adjudicated or given a note. The choices
     about later rounds are beside **Save**.
+  - **Correct board** always shows the old and the new score. When a correction
+    leaves later pairings out of score order, each name shows its own score.
+  - Bye rows have the boards' right-click menu.
   - Drawn knockout matches say how to settle them, and **Check event** opens
     the round a finding is about.
 
@@ -58,6 +61,14 @@ From a review in which mock directors ran whole events and tried to break them.
     show everyone's earlier games, and the emptied section leaves the tabs.
   - **New section** can take ticked players out of a round that is paired but
     not started.
+  - A bye can be given in a round that is paired and not started, and a
+    withdrawn player reinstated into it, each in one step with one **Undo**.
+  - A late entry's rating can be corrected until they are paired, and Tab goes
+    from the US Chess ID straight to the rating.
+  - **Create pairings** says how many registration notes nobody has reviewed. A
+    lone number under "Bye rounds" in an import is read as a round.
+  - Searching a section names the players it finds in other sections and goes
+    there.
   - Adding someone who is already in the event says so, and in which section.
     Deleting a section says how many players it leaves in none.
   - Moving ticked players names those rated too low for the section. A reason is

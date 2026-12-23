@@ -473,7 +473,49 @@ mixin _SectionCommands on _CommandContext {
   /// has started: the section stands as it did before Create pairings. The
   /// byes players asked for stay requested. Refused once a result is in.
   void unpairRound(String sectionId) {
-    final e = event!, s = _section(sectionId);
+    final s = _section(sectionId);
+    change('Unpair round ${s.rounds.length} of ${s.name}', _latestUnpaired(s));
+  }
+
+  /// [unpairRound], and [playerId] gets a bye worth [points] in halves in
+  /// that round, as [reserveBye] gives one, in the same step: the round
+  /// paired again leaves them out.
+  void unpairForBye(String playerId, int points) {
+    final s = _sectionPlayedIn(playerId), round = s.rounds.length;
+    final e = _latestUnpaired(s);
+    final player = _withBye(s, e.player(playerId), round, points, null);
+    change(
+      'Unpair round $round of ${s.name}, ${points == 1 ? 'half-point' : 'zero-point'} bye for ${player.name}',
+      e.copy(
+        players: [for (final p in e.players) p.id == playerId ? player : p],
+      ),
+    );
+  }
+
+  /// [unpairRound], and [playerId], withdrawn when it was paired, is back in
+  /// the same step: the round paired again includes them.
+  void unpairAndReinstate(String playerId) {
+    final s = _sectionPlayedIn(playerId);
+    final e = _latestUnpaired(s);
+    change(
+      'Unpair round ${s.rounds.length} of ${s.name}, reinstate ${e.player(playerId).name}',
+      e.copy(
+        players: [
+          for (final p in e.players)
+            p.id == playerId ? p.copy(withdrawn: false) : p,
+        ],
+      ),
+    );
+  }
+
+  Section _sectionPlayedIn(String playerId) =>
+      event!.sectionOf(playerId) ??
+      (throw TournamentException(
+        '${event!.player(playerId).name} is in no section.',
+      ));
+
+  /// The event with the latest round of [s] taken back, or why it stays.
+  Event _latestUnpaired(Section s) {
     if (s.rounds.isEmpty) {
       throw TournamentException('${s.name} has no round paired.');
     }
@@ -484,10 +526,7 @@ mixin _SectionCommands on _CommandContext {
       );
     }
     _refuseBracketUnpair(s);
-    change(
-      'Unpair round $number of ${s.name}',
-      _withoutUnplayed(e, {sectionId}, most: 1).event,
-    );
+    return _withoutUnplayed(event!, {s.id}, most: 1).event;
   }
 
   /// A knockout's rounds are written into its bracket as they are paired.
