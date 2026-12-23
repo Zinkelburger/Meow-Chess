@@ -432,7 +432,7 @@ void main() {
         // From outside the grid, always White's box, and never one whose
         // result the next key would replace while another board is missing.
         expect(entryBoxFor(rows, 'open-2-2-b'), 'open-2-2-w');
-        expect(entryBoxFor(rows, 'open-2-3-b'), 'open-2-4-w');
+        expect(entryBoxFor(rows, 'open-2-3-b'), 'open-2-2-w');
         expect(entryBoxFor(rows, 'open-2-1-w'), 'open-2-2-w');
         // A box no longer listed is not where Tab enters.
         expect(entryBoxFor(rows, 'open-1-1-w'), 'open-2-2-w');

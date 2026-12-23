@@ -593,6 +593,7 @@ class _BoardToolbar extends StatelessWidget {
     required this.onEditPairings,
     required this.editing,
     required this.chooseTab,
+    required this.onChangeClosed,
     required this.repair,
     required this.onRepair,
     required this.onRepairRound,
@@ -624,6 +625,8 @@ class _BoardToolbar extends StatelessWidget {
   /// Several sections are on screen, and pairings are changed one at a time.
   final bool chooseTab;
 
+  /// The Change pairings menu has closed.
+  final VoidCallback onChangeClosed;
   final ({Section section, Round round, List<int> boards})? repair;
   final VoidCallback? onRepair;
 
@@ -712,6 +715,7 @@ class _BoardToolbar extends StatelessWidget {
                 repair: repair,
                 onRepair: onRepair,
                 chooseTab: chooseTab,
+                onClosed: onChangeClosed,
               ),
       ),
       ToolbarChips(
@@ -751,10 +755,12 @@ class _ChangePairings extends StatelessWidget {
     required this.repair,
     required this.onRepair,
     required this.chooseTab,
+    required this.onClosed,
   });
   final VoidCallback? onEditPairings, onRepairRound, onFlipColors, onRepair;
   final VoidCallback? onUnpair;
   final bool chooseTab;
+  final VoidCallback onClosed;
   final ({Section section, Round round, List<int> boards})? repair;
 
   @override
@@ -767,6 +773,7 @@ class _ChangePairings extends StatelessWidget {
         onUnpair != null ||
         repair != null;
     return MenuAnchor(
+      onClose: onClosed,
       builder: (context, menu, _) => Tooltip(
         message: chooseTab && !any
             ? 'Choose a section tab to change its pairings'
@@ -1676,6 +1683,7 @@ class _ByeRow extends StatelessWidget {
     required this.concern,
     required this.onPickSwap,
     required this.onShowPlayer,
+    required this.onMenu,
   });
   final TournamentController controller;
   final ByeAward bye;
@@ -1690,18 +1698,12 @@ class _ByeRow extends StatelessWidget {
   final bool swapping, picked, concern;
   final ValueChanged<String> onPickSwap;
   final void Function(String id, {String? focus}) onShowPlayer;
+  final void Function(String id, Offset at) onMenu;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final p = player, b = bye;
-    void menu(Offset at) => showPlayerMenu(
-      context,
-      controller,
-      p.id,
-      at,
-      onByes: (id) => onShowPlayer(id, focus: 'byes'),
-    );
     final name = Text(
       p.name,
       maxLines: 1,
@@ -1713,7 +1715,7 @@ class _ByeRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onSecondaryTapDown: swapping
           ? null
-          : (details) => menu(details.globalPosition),
+          : (details) => onMenu(p.id, details.globalPosition),
       child: Container(
         key: ValueKey(every ? 'bye-${p.id}-$round' : 'bye-${p.id}'),
         constraints: const BoxConstraints(minHeight: _row),
@@ -1881,6 +1883,7 @@ class _GameRow extends StatelessWidget {
     required this.blackBox,
     required this.onTap,
     required this.onShowPlayer,
+    required this.onMenu,
     required this.onPickSwap,
     required this.onWithdraw,
   });
@@ -1907,6 +1910,7 @@ class _GameRow extends StatelessWidget {
   final Widget whiteBox, blackBox;
   final VoidCallback onTap;
   final void Function(String id, {String? focus}) onShowPlayer;
+  final void Function(String id, Offset at) onMenu;
   final ValueChanged<String> onPickSwap;
   final ValueChanged<String> onWithdraw;
 
@@ -1962,13 +1966,7 @@ class _GameRow extends StatelessWidget {
           child: label,
         );
       }
-      void menu(Offset at) => showPlayerMenu(
-        context,
-        c,
-        p.id,
-        at,
-        onByes: (id) => onShowPlayer(id, focus: 'byes'),
-      );
+      void menu(Offset at) => onMenu(p.id, at);
       // The grid is one Tab stop, so names are not: Space on a score box
       // opens that player's details, Shift+F10 their menu.
       final playerLink = ExcludeFocusTraversal(
@@ -2133,7 +2131,7 @@ class _ScoreBox extends StatelessWidget {
     required this.onKey,
     required this.onFocusChange,
     required this.onTap,
-    required this.onShowPlayer,
+    required this.onMenu,
   });
   final TournamentController controller;
   final BoardRow row;
@@ -2145,7 +2143,7 @@ class _ScoreBox extends StatelessWidget {
   final bool entry;
   final KeyEventResult Function(KeyEvent event) onKey;
   final VoidCallback onFocusChange, onTap;
-  final void Function(String id, {String? focus}) onShowPlayer;
+  final void Function(String id, Offset at) onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -2191,13 +2189,7 @@ class _ScoreBox extends StatelessWidget {
       _ => mark,
     };
     return ContextMenuKeys(
-      onMenu: (at) => showPlayerMenu(
-        context,
-        c,
-        owner.id,
-        at,
-        onByes: (id) => onShowPlayer(id, focus: 'byes'),
-      ),
+      onMenu: (at) => onMenu(owner.id, at),
       child: Focus(
         focusNode: node,
         onKeyEvent: (_, event) => onKey(event),

@@ -159,7 +159,11 @@ class DockController extends ChangeNotifier {
     final focus = _returnFocus;
     _returnFocus = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (focus?.context != null && focus!.canRequestFocus) {
+      // A control scrolled away since would take the focus only once it is
+      // scrolled back, whatever has it then.
+      if (focus != null &&
+          (focus.context?.mounted ?? false) &&
+          focus.canRequestFocus) {
         focus.requestFocus();
       }
     });
