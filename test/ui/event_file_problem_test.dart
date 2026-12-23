@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/main.dart';
+import 'package:meow_chess/ui/workspace.dart';
 import 'package:meow_chess/ui/workspace_status.dart';
 import 'package:path/path.dart' as p;
 
@@ -63,6 +65,99 @@ void main() {
       expect(find.byKey(const ValueKey('status-warning')), findsNothing);
       expect(find.textContaining('Event saved'), findsOneWidget);
       expect(find.textContaining('carry-on.meow'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+    skip: Platform.isWindows,
+  );
+
+  final inApp = find.byType(Workspace);
+
+  /// The three ways out of an event; each says whether it was let go.
+  Future<bool> leave(WidgetTester tester, String how) async {
+    switch (how) {
+      case 'the window':
+        late ByteData? reply;
+        await binding.defaultBinaryMessenger.handlePlatformMessage(
+          SystemChannels.platform.name,
+          SystemChannels.platform.codec.encodeMethodCall(
+            const MethodCall('System.requestAppExit'),
+          ),
+          (data) => reply = data,
+        );
+        await tester.pumpAndSettle();
+        final answer =
+            SystemChannels.platform.codec.decodeEnvelope(reply!) as Map;
+        return answer['response'] == 'exit';
+      case 'Close event':
+        await tester.tap(find.byTooltip('Close event'));
+        await tester.pumpAndSettle();
+        return inApp.evaluate().isEmpty;
+      default:
+        final other = p.join(directory.path, 'other.meow');
+        const files = MethodChannel('meow_chess/file_open');
+        await binding.defaultBinaryMessenger.handlePlatformMessage(
+          files.name,
+          files.codec.encodeMethodCall(MethodCall('open', [other])),
+          (_) {},
+        );
+        await tester.pumpAndSettle();
+        return SqliteEventRepository.ownsPath(other);
+    }
+  }
+
+  for (final how in ['the window', 'Close event', 'another file']) {
+    testWidgets(
+      'with the event file gone, $how waits once, on Save a copy',
+      (tester) async {
+        fixture(path: p.join(directory.path, 'other.meow')).dispose();
+        await start(tester, open: eventPath);
+        final c = tester.widget<Workspace>(inApp).controller;
+        // Not noticed yet by the look taken every few seconds.
+        File(eventPath).deleteSync();
+        Future<void> held() async {
+          expect(await leave(tester, how), isFalse);
+          expect(find.byKey(const ValueKey('status-warning')), findsOneWidget);
+          expect(
+            Focus.of(tester.element(find.text('Save a copy…'))).hasPrimaryFocus,
+            isTrue,
+          );
+        }
+
+        await held();
+        // What is entered after that is as easily lost.
+        c.savePlayer(c.event!.player('p0').copy(rating: 1999));
+        await tester.pumpAndSettle();
+        await held();
+        // Nobody is trapped.
+        expect(await leave(tester, how), isTrue);
+        await tester.pumpWidget(const SizedBox());
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
+      skip: Platform.isWindows,
+    );
+  }
+
+  testWidgets(
+    'a half-typed card does not trap Close event once the file was written over',
+    (tester) async {
+      final other = p.join(directory.path, 'other.meow');
+      fixture(path: other, count: 4).dispose();
+      await start(tester, open: eventPath);
+      await tester.tap(find.text('Player 03').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('panel-rating')),
+        '1433',
+      );
+      await tester.pump();
+      File(eventPath).writeAsBytesSync(File(other).readAsBytesSync());
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(find.text('Open that copy'), findsOneWidget);
+      expect(await leave(tester, 'Close event'), isFalse);
+      expect(find.byKey(const ValueKey('panel-error')), findsOneWidget);
+      expect(await leave(tester, 'Close event'), isTrue);
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
