@@ -379,9 +379,16 @@ class ResultsViewState extends State<ResultsView> {
       }
       final at = boxes.focusedKey;
       if (at != null && _aim == null && !_resting && c.lastMove == seenMove) {
-        bool open(Event e) =>
-            e.games.any((g) => g.id == gameOfBox(at) && !g.outcome.resolved);
-        if (open(seen) && !open(c.pairingEvent)) answered = gameOfBox(at);
+        // A swap or a re-pairing replaces the board instead: that is no
+        // answer, and the cursor goes to the new one.
+        bool? done(Event e) => e.games
+            .where((g) => g.id == gameOfBox(at))
+            .firstOrNull
+            ?.outcome
+            .resolved;
+        if (done(seen) == false && done(c.pairingEvent) == true) {
+          answered = gameOfBox(at);
+        }
       }
       followMove();
     }
