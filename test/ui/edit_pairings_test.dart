@@ -56,12 +56,9 @@ List<Rect> boards(WidgetTester tester, TournamentController c) => [
     tester.getRect(find.byKey(ValueKey('score-${g.id}-w'))),
 ];
 
-/// A few players with round 1 played and round 2 up.
-Future<TournamentController> secondRound(
-  WidgetTester tester, {
-  int count = 4,
-}) async {
-  final c = fixture(count: count, format: Format.swiss);
+/// Four players with round 1 played and round 2 up.
+Future<TournamentController> secondRound(WidgetTester tester) async {
+  final c = fixture(count: 4, format: Format.swiss);
   addTearDown(c.dispose);
   c.post((await tester.runAsync(() => c.propose()))!);
   for (final g in last(c).games) {
@@ -194,56 +191,6 @@ void main() {
     await click(playerOn(c, b.black));
     expect(meetings(last(c)), isNot(before));
     await chord(tester, LogicalKeyboardKey.keyZ);
-    expect(meetings(last(c)), before);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('the bye pairing gave changes hands like a board does, and a '
-      'second bye is pointed out', (tester) async {
-    final c = await secondRound(tester, count: 5);
-    await mountWorkspace(tester, c, size: const Size(1366, 768));
-    await openPairings(tester, c);
-    await editPairings(tester);
-    final had = c.event!.sections.first.rounds.first.byes.single.player;
-    final bye = last(c).byes.single;
-    expect(bye.player, isNot(had));
-    final seat = last(
-      c,
-    ).games.firstWhere((g) => g.white == had || g.black == had);
-    final before = boards(tester, c);
-    await tester.tap(find.byKey(ValueKey('bye-player-${bye.player}')));
-    await tester.pumpAndSettle();
-    expect(boards(tester, c), before, reason: 'the bye picked');
-    await tester.tap(playerOn(c, had));
-    await tester.pumpAndSettle();
-    expect(boards(tester, c), before, reason: 'swapped');
-    final now = last(c).byes.single;
-    expect((now.player, now.points, now.allocated), (had, bye.points, true));
-    final board = last(c).games.firstWhere((g) => g.board == seat.board);
-    expect({board.white, board.black}, contains(bye.player));
-    expect(warning, findsOneWidget);
-    expect(find.textContaining('already had a bye in round 1'), findsOneWidget);
-    await chord(tester, LogicalKeyboardKey.keyZ);
-    expect(last(c).byes.single.player, bye.player);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('a bye a player asked for stays theirs', (tester) async {
-    final c = fixture(count: 5, format: Format.swiss);
-    addTearDown(c.dispose);
-    final asked = c.event!.sections.first.players.last;
-    c.savePlayer(c.event!.player(asked).copy(byes: {1: 1}));
-    c.post((await tester.runAsync(() => c.propose()))!);
-    expect(last(c).byes.single.allocated, isFalse);
-    await mountWorkspace(tester, c, size: const Size(1366, 768));
-    await openPairings(tester, c);
-    await editPairings(tester);
-    final before = meetings(last(c));
-    await tester.tap(find.byKey(ValueKey('bye-player-$asked')));
-    await tester.pumpAndSettle();
-    await tester.tap(playerOn(c, last(c).games.first.white));
-    await tester.pumpAndSettle();
-    expect(last(c).byes.single.player, asked);
     expect(meetings(last(c)), before);
     await tester.pumpWidget(const SizedBox());
   });

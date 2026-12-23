@@ -1650,9 +1650,7 @@ class _ByeRow extends StatelessWidget {
     required this.player,
     required this.round,
     required this.every,
-    required this.swap,
-    required this.concern,
-    required this.onTap,
+    required this.onShowPlayer,
   });
   final ByeAward bye;
   final Player player;
@@ -1660,26 +1658,12 @@ class _ByeRow extends StatelessWidget {
 
   /// Every round is on screen, so the keys name the round too.
   final bool every;
-
-  /// While swapping, whether the player with a bye that can change hands is
-  /// picked; null otherwise.
-  final bool? swap;
-  final bool concern;
-  final VoidCallback onTap;
+  final void Function(String id, {String? focus}) onShowPlayer;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final p = player, b = bye;
-    final key = ValueKey(
-      every ? 'bye-player-${p.id}-$round' : 'bye-player-${p.id}',
-    );
-    final name = Text(
-      p.name,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 14),
-    );
     return Container(
       key: ValueKey(every ? 'bye-${p.id}-$round' : 'bye-${p.id}'),
       constraints: const BoxConstraints(minHeight: _row),
@@ -1720,16 +1704,20 @@ class _ByeRow extends StatelessWidget {
                 // The grid is one Tab stop; names are not.
                 Flexible(
                   child: ExcludeFocusTraversal(
-                    child: switch (swap) {
-                      final picked? => _SwapPlace(
-                        key: key,
-                        picked: picked,
-                        concern: concern,
-                        onTap: onTap,
-                        child: name,
+                    child: InkWell(
+                      key: ValueKey(
+                        every
+                            ? 'bye-player-${p.id}-$round'
+                            : 'bye-player-${p.id}',
                       ),
-                      null => InkWell(key: key, onTap: onTap, child: name),
-                    },
+                      onTap: () => onShowPlayer(p.id),
+                      child: Text(
+                        p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                    ),
                   ),
                 ),
                 // The points are in the score column; a pairing bye needs
@@ -1746,68 +1734,6 @@ class _ByeRow extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// A player who can be picked to change places while editing pairings.
-class _SwapPlace extends StatelessWidget {
-  const _SwapPlace({
-    required this.picked,
-    required this.concern,
-    required this.onTap,
-    required this.child,
-    super.key,
-  });
-  final bool picked, concern;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final look = attentionColor(colors);
-    // The frame is drawn around the name, outside its place in the row: the
-    // row is no taller than when the boards are only read, so starting to
-    // edit moves nothing.
-    return Semantics(
-      selected: picked,
-      button: true,
-      hint: concern ? 'Pairing to check' : null,
-      child: InkWell(
-        canRequestFocus: false,
-        onTap: onTap,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(
-              left: -6,
-              right: -6,
-              top: -2,
-              bottom: -2,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: picked
-                      ? colors.primary.withValues(alpha: 0.12)
-                      : concern
-                      ? look.withValues(alpha: 0.12)
-                      : null,
-                  border: Border.all(
-                    color: picked
-                        ? colors.primary
-                        : concern
-                        ? look
-                        : colors.outlineVariant,
-                    width: picked || concern ? 2 : 1,
-                  ),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            child,
-          ],
-        ),
       ),
     );
   }
@@ -1899,12 +1825,51 @@ class _GameRow extends StatelessWidget {
         );
       }
       if (swapping) {
-        return _SwapPlace(
-          key: ValueKey('round-player-${g.id}-${p.id}'),
-          picked: swapPick == p.id,
-          concern: concerns.contains(p.id),
-          onTap: () => onPickSwap(p.id),
-          child: SizedBox(width: double.infinity, child: label),
+        final picked = swapPick == p.id;
+        final concern = concerns.contains(p.id);
+        final look = attentionColor(colors);
+        // The frame is drawn around the name, outside its place in the row:
+        // the row is no taller than when the boards are only read, so
+        // starting to edit moves nothing.
+        return Semantics(
+          selected: picked,
+          button: true,
+          hint: concern ? 'Pairing to check' : null,
+          child: InkWell(
+            key: ValueKey('round-player-${g.id}-${p.id}'),
+            canRequestFocus: false,
+            onTap: () => onPickSwap(p.id),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  left: -6,
+                  right: -6,
+                  top: -2,
+                  bottom: -2,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: picked
+                          ? colors.primary.withValues(alpha: 0.12)
+                          : concern
+                          ? look.withValues(alpha: 0.12)
+                          : null,
+                      border: Border.all(
+                        color: picked
+                            ? colors.primary
+                            : concern
+                            ? look
+                            : colors.outlineVariant,
+                        width: picked || concern ? 2 : 1,
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                SizedBox(width: double.infinity, child: label),
+              ],
+            ),
+          ),
         );
       }
       void menu(Offset at) => showPlayerMenu(

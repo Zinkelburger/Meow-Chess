@@ -164,22 +164,6 @@ List<CheckFinding> pairingConcerns(Event event, Section section, int round) {
     ])
       for (final f in check.findings)
         if (f.round == round) f,
-    // A bye given by hand to someone who has had one.
-    for (final r in section.rounds)
-      if (r.number == round)
-        for (final bye in r.byes)
-          if (bye.allocated)
-            for (final before in section.rounds)
-              if (before.number < round &&
-                  before.byes.any((b) => b.player == bye.player))
-                CheckFinding(
-                  CheckLevel.look,
-                  '${name(bye.player)} already had a bye in round '
-                  '${before.number}.',
-                  sectionId: section.id,
-                  round: round,
-                  players: [bye.player],
-                ),
   ];
 }
 

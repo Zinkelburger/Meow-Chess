@@ -191,8 +191,6 @@ class ResultsViewState extends State<ResultsView> {
   /// Editing pairings: two clicked players swap places.
   bool swapping = false;
 
-  /// The score headings as swapping found them.
-  ScoreHeadings _headings = const {};
   String? swapPick;
 
   /// Why the last swap was refused, until the next click.
@@ -200,7 +198,6 @@ class ResultsViewState extends State<ResultsView> {
 
   void startSwapping() => setState(() {
     swapping = true;
-    _headings = scoreHeadings(_sheet);
     swapPick = swapProblem = null;
   });
 
@@ -1076,7 +1073,6 @@ class ResultsViewState extends State<ResultsView> {
         r.number,
         swapInRound(r, a, id),
         'Swapped ${e.player(a).name} and ${e.player(id).name}',
-        byes: byesSwapped(r, a, id),
       );
     } on TournamentException catch (error) {
       // Said where the director is looking, and gone at the next click.
@@ -1398,7 +1394,6 @@ class ResultsViewState extends State<ResultsView> {
       everySection: everySection,
       missingOnly: missingOnly,
       query: jump.text,
-      headings: swapping ? _headings : null,
     );
     // Builders, not rows: the list makes only the rows on screen.
     final items = <WidgetBuilder>[
@@ -1436,13 +1431,7 @@ class ResultsViewState extends State<ResultsView> {
             player: e.player(bye.player),
             round: round,
             every: every,
-            swap: swapping && bye.allocated ? swapPick == bye.player : null,
-            concern: concerns.contains(bye.player),
-            // The bye pairing gave can change hands; one asked for stays, and
-            // a click shows the card it is on.
-            onTap: swapping && bye.allocated
-                ? () => pickSwap(bye.player)
-                : () => showPlayer(bye.player),
+            onShowPlayer: showPlayer,
           ),
         },
     ];

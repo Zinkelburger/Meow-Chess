@@ -43,7 +43,6 @@ From a review in which mock directors ran whole events and tried to break them.
     do that and the move in one step, so no made-up results are needed.
   - **Edit pairings** flags a swap that repeats a game or pairs team-mates,
     keeps the boards still, and takes Ctrl+Z.
-    The bye pairing gave can change hands the same way.
   - A withdrawal is pointed out under the boards, so none of them move.
   - A person entered twice can be marked a duplicate after pairing and stays
     out of the rating report.
