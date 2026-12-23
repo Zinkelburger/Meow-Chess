@@ -232,6 +232,9 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
   /// section's range.
   final allowReason = TextEditingController();
   late FormDraft draft;
+
+  /// What the draft holds beside the player's own fields, as it starts.
+  static const _aside = {'moveReason': '', 'moveTarget': '', 'allowReason': ''};
   final joinDraft = TextEditingController();
   final moveTarget = TextEditingController();
   String? error;
@@ -360,13 +363,9 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
         'join': joinDraft,
         'moveReason': reason,
         'moveTarget': moveTarget,
+        'allowReason': allowReason,
       },
-      {
-        ...stored(widget.player),
-        'join': widget.sectionId ?? '',
-        'moveReason': '',
-        'moveTarget': '',
-      },
+      {...stored(widget.player), 'join': widget.sectionId ?? '', ..._aside},
     );
     moveTo = c.event!.sections.any((s) => s.id == moveTarget.text)
         ? moveTarget.text
@@ -379,8 +378,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
     draft.reset({
       ...stored(widget.player),
       'join': widget.sectionId ?? '',
-      'moveReason': '',
-      'moveTarget': '',
+      ..._aside,
     });
     joinSection = widget.sectionId;
     moveTo = null;
@@ -682,12 +680,16 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
         text['state']!.text = saved.state;
         text['memberExpires']!.text = membershipOnFile(saved);
       }
+      // No part of this save: they stay a draft until they are used.
+      final waiting = {
+        for (final t in [reason, moveTarget, allowReason]) t: t.text,
+      };
       draft.reset({
         ...stored(adding ? null : saved),
         'join': joinSection ?? '',
-        'moveReason': reason.text,
-        'moveTarget': moveTarget.text,
+        ..._aside,
       });
+      waiting.forEach((field, typed) => field.text = typed);
     });
     // What the last one did would read as if this one were in too.
     if (!ok && adding) setState(() => added = null);
@@ -712,9 +714,9 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
     final before = c.event!;
     final s = before.sections.where((s) => s.id == joinSection).firstOrNull;
     if (s == null) {
+      c.savePlayer(p);
       return (
         into: null,
-      c.savePlayer(p);
         problem: null,
         note: before.sections.isEmpty
             ? null
@@ -742,10 +744,10 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
       ].join(' ');
       return (into: s.name, problem: null, note: note.isEmpty ? null : note);
     } catch (error) {
-      return (
-        into: null,
       // Refuses again, for the form to show, when the entry is at fault.
       c.savePlayer(p);
+      return (
+        into: null,
         note: null,
         problem:
             'Added ${p.name}, but not to ${s.name} yet. ${plainMessage(error)}',
@@ -1490,7 +1492,9 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
         if (dirty || error != null || notice != null) ...[
           DraftStatus(
             draft: draft,
-            pending: heldOpen
+            pending: !dirty
+                ? null
+                : heldOpen
                 ? 'Not saved yet'
                 : 'Not saved yet · saves when this card closes',
           ),
