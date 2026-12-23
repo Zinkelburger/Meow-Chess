@@ -7,6 +7,7 @@ import '../domain/announcement.dart';
 import '../domain/model.dart';
 import '../infrastructure/roster_import.dart';
 import '../infrastructure/web_roster.dart';
+import 'pane_controls.dart';
 import 'player_format.dart';
 import 'side_panel.dart';
 import 'theme.dart';
@@ -277,6 +278,7 @@ class _WebRosterPanelState extends State<WebRosterPanel> {
             labelText: 'Event or entry-list URL',
           ),
           onChanged: (_) => setState(() => review = null),
+          onEditingComplete: keepCursor,
           onSubmitted: (_) => fetch(),
         ),
         const SizedBox(height: 8),

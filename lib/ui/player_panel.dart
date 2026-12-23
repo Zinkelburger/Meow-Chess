@@ -1,4 +1,5 @@
 import '../application/member_lookup.dart';
+import 'pane_controls.dart';
 import 'rating_settings.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
@@ -208,7 +209,9 @@ class PlayerPanelState extends State<PlayerPanel> {
           fieldFocus[field] ?? (group == null ? null : groupFocus[group]);
       if (node == null) return;
       node.requestFocus();
-      if (node.context != null) {
+      // Opened for no field in particular, the card stays at its top, where
+      // its facts and warnings are.
+      if (widget.focusField != null && node.context != null) {
         Scrollable.ensureVisible(node.context!, alignment: 0.2);
       }
     });
@@ -370,6 +373,7 @@ class PlayerPanelState extends State<PlayerPanel> {
     swapWith = null;
     moving = false;
     setState(() => error = null);
+    if (widget.player == null) fieldFocus['name']!.requestFocus();
   }
 
   @override
@@ -622,7 +626,10 @@ class PlayerPanelState extends State<PlayerPanel> {
     })) {
       return false;
     }
-    if (!_fields.any((field) => draft.isEdited(field.$1))) return true;
+    if (!_fields.any((field) => draft.isEdited(field.$1))) {
+      if (adding) fieldFocus['name']!.requestFocus();
+      return true;
+    }
     ({String? into, String? problem, String? note}) joined = (
       into: null,
       problem: null,
@@ -801,6 +808,7 @@ class PlayerPanelState extends State<PlayerPanel> {
                 labelText: 'Reason to allow in ${s.name}',
                 isDense: true,
               ),
+              onEditingComplete: keepCursor,
               onSubmitted: (_) => allow(),
             ),
           ),
@@ -990,6 +998,7 @@ class PlayerPanelState extends State<PlayerPanel> {
                   : null,
             ),
             onChanged: (_) => setState(() {}),
+            onEditingComplete: keepCursor,
             onSubmitted: (_) => commit(),
           ),
         ),
@@ -1964,6 +1973,7 @@ class PlayerPanelState extends State<PlayerPanel> {
                   decoration: const InputDecoration(
                     labelText: 'Avoid pairing with',
                   ),
+                  onEditingComplete: keepCursor,
                   onSubmitted: (_) => submit(),
                 ),
               ),

@@ -6,6 +6,7 @@ import '../domain/announcement.dart';
 import '../domain/eligibility.dart';
 import '../domain/model.dart';
 import '../domain/us_chess.dart';
+import 'pane_controls.dart';
 import 'drafts.dart';
 import 'membership_style.dart';
 import 'panels.dart' show HeldOpenNote, SavesOnLeave, revealKey;
@@ -13,6 +14,7 @@ import 'section_panel.dart';
 import 'select.dart';
 import 'side_panel.dart';
 import 'workspace_status.dart';
+import 'theme.dart';
 
 /// The tournament in one place, for the step between importing players and
 /// pairing them. It reads top to bottom as the event does: the rules every
@@ -442,6 +444,7 @@ class _SetupPanelState extends State<SetupPanel> with SavesOnLeave {
       controller: fields['timeControl'],
       decoration: const InputDecoration(labelText: 'Time control'),
       onChanged: (_) => edited(),
+      onEditingComplete: keepCursor,
       onSubmitted: (_) => save(),
     );
     final everyRounds = TextField(
@@ -460,6 +463,7 @@ class _SetupPanelState extends State<SetupPanel> with SavesOnLeave {
         floatingLabelBehavior: FloatingLabelBehavior.always,
       ),
       onChanged: fillRounds,
+      onEditingComplete: keepCursor,
       onSubmitted: (_) => save(),
     );
     return SidePanel(
@@ -569,6 +573,7 @@ class _SetupPanelState extends State<SetupPanel> with SavesOnLeave {
                     suffixText: 'points',
                   ),
                   onChanged: (_) => edited(),
+                  onEditingComplete: keepCursor,
                   onSubmitted: (_) => save(),
                 ),
               ),
@@ -655,10 +660,7 @@ class _SetupPanelState extends State<SetupPanel> with SavesOnLeave {
                       minimumSize: const Size(0, 32),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      textStyle: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
+                      textStyle: buttonTextOf(13),
                     ),
                     onPressed: widget.onCombine,
                     child: const Text('Combine sections…'),
@@ -797,6 +799,7 @@ class _SetupPanelState extends State<SetupPanel> with SavesOnLeave {
           hintText: hasRoundsField(format) ? null : '3',
         ),
         onChanged: (_) => edited(),
+        onEditingComplete: keepCursor,
         onSubmitted: (_) => save(),
       ),
     );

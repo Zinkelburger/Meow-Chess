@@ -6,6 +6,7 @@ import '../domain/us_chess.dart';
 import '../domain/member_observation.dart';
 import '../application/member_lookup.dart' show MemberNotFound;
 import '../infrastructure/member_directory.dart';
+import 'pane_controls.dart';
 
 /// Searches and checks identity without saving drafts or changing ratings.
 class MemberIdentityLookup extends StatefulWidget {
@@ -259,6 +260,7 @@ class _MemberIdentityLookupState extends State<MemberIdentityLookup> {
                 candidates = null;
                 searchError = null;
               }),
+              onEditingComplete: keepCursor,
               onSubmitted: (_) => startSearch(),
             ),
             TextButton(

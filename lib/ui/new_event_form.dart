@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../application/event_template.dart';
 import '../domain/model.dart';
+import 'pane_controls.dart';
 import 'select.dart';
 
 /// The start screen's buttons and the form that takes their place, in room
@@ -153,6 +154,7 @@ class _NewEventFormState extends State<NewEventForm> {
                   controller: name,
                   focusNode: focus,
                   decoration: const InputDecoration(labelText: 'Event name'),
+                  onEditingComplete: keepCursor,
                   onSubmitted: (_) => save(),
                   // The folder line names the event.
                   onChanged: (_) => setState(() => problem = null),

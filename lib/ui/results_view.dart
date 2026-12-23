@@ -393,7 +393,12 @@ class ResultsViewState extends State<ResultsView> {
   /// a mounted context counts.
   static bool _built(FocusNode node) => node.context?.mounted ?? false;
 
-  void focusBox(String gameId, bool white, [int tries = 8]) {
+  void focusBox(
+    String gameId,
+    bool white, {
+    bool clicked = false,
+    int tries = 8,
+  }) {
     final node = box(gameId, white);
     if (!_built(node)) {
       if (tries > 0) {
@@ -406,7 +411,9 @@ class ResultsViewState extends State<ResultsView> {
           }
         }
         WidgetsBinding.instance.addPostFrameCallback(
-          (_) => mounted ? focusBox(gameId, white, tries - 1) : null,
+          (_) => mounted
+              ? focusBox(gameId, white, clicked: clicked, tries: tries - 1)
+              : null,
         );
         return;
       }
@@ -419,17 +426,56 @@ class ResultsViewState extends State<ResultsView> {
     node.requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = node.context;
-      if (target != null && target.mounted) {
-        Scrollable.ensureVisible(
-          target,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        );
-        Scrollable.ensureVisible(
-          target,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        );
+      if (target == null || !target.mounted) return;
+      if (!clicked) return _keepInView(gameId, target);
+      // The page never slides from under the mouse: only a box cut off by
+      // an edge is brought in, and no further.
+      for (final policy in const [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        Scrollable.ensureVisible(target, alignmentPolicy: policy);
       }
     });
+  }
+
+  /// Scrolls only when [target]'s row is near an edge, and then far enough
+  /// to stand a third of the way down: one jump now and then, with the next
+  /// boards in sight, not a nudge at every key.
+  void _keepInView(String gameId, BuildContext target) {
+    // The boards' own list, or the whole page where that is what scrolls.
+    final scroller = Scrollable.maybeOf(target, axis: Axis.vertical);
+    final row = target.findRenderObject();
+    final pane = scroller?.context.findRenderObject();
+    if (scroller == null || row is! RenderBox || pane is! RenderBox) return;
+    final position = scroller.position;
+    final top =
+        position.pixels + row.localToGlobal(Offset.zero, ancestor: pane).dy;
+    final height = row.size.height;
+    // Three boards ahead and two behind where there are that many, less where
+    // the pane is small. Rows are a little taller than their boxes.
+    final index = _sheet.itemOf[gameId] ?? 0;
+    final boards = _sheet.itemOf.values;
+    final after = math.min(3, boards.where((i) => i > index).length);
+    final before = math.min(2, boards.where((i) => i < index).length);
+    final ahead = math.min(
+      height * 1.4 * after,
+      position.viewportDimension / 3,
+    );
+    final behind = math.min(
+      height * 1.4 * before,
+      position.viewportDimension / 4,
+    );
+    if (top - behind >= position.pixels &&
+        top + height + ahead <= position.pixels + position.viewportDimension) {
+      return;
+    }
+    position.jumpTo(
+      (top - position.viewportDimension / 3).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+    );
   }
 
   /// The scroll offset that brings row [target] into view, a third of the
@@ -954,7 +1000,8 @@ class ResultsViewState extends State<ResultsView> {
     if (assumeFor != null && !all.any((r) => r.game.id == assumeFor)) {
       assumeFor = null;
     }
-    final everySection = widget.sectionId == null;
+    // The only section is the one on screen, whichever tab is chosen.
+    final everySection = widget.sectionId == null && e.sections.length != 1;
     final repair = repairableRound(shown, singleSection: !everySection);
     if (repair == null) repairing = false;
     final whole = wholeRoundRepairable(shown, singleSection: !everySection);
@@ -1216,7 +1263,7 @@ class ResultsViewState extends State<ResultsView> {
             entryBox: entryBox,
             whiteBox: _scoreBox(row, white: true),
             blackBox: _scoreBox(row, white: false),
-            onTap: () => focusBox(row.game.id, true),
+            onTap: () => focusBox(row.game.id, true, clicked: true),
             onShowPlayer: showPlayer,
             onPickSwap: pickSwap,
             onWithdraw: withdraw,
@@ -1247,7 +1294,7 @@ class ResultsViewState extends State<ResultsView> {
       entry: boxKey(g.id, white) == entryBox,
       onKey: (event) => onKey(row, white, event),
       onFocusChange: () => setState(() {}),
-      onTap: () => focusBox(g.id, white),
+      onTap: () => focusBox(g.id, white, clicked: true),
       onShowPlayer: showPlayer,
     );
   }

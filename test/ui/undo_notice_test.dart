@@ -191,6 +191,9 @@ void main() {
       expect(at.width, greaterThan(200));
       expect((Offset.zero & size).contains(at.bottomRight), isTrue);
       for (final MapEntry(:key, :value) in before.entries) {
+        // In a window this low the page scrolls to the board being entered,
+        // and its heading passes under the notice like any scrolled text.
+        if (key == 'round-line' && size.height < 600) continue;
         expect(at.overlaps(value), isFalse, reason: key);
       }
       expect(tester.takeException(), isNull);

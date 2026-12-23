@@ -63,7 +63,10 @@ String importRosterRows(TournamentController c, List<ImportRow> rows) {
   );
   final bad = rows.where((r) => r.error != null).map((r) => r.line).toList();
   return [
-    'Imported ${valid.length - skipped} players',
+    switch (valid.length - skipped) {
+      1 => 'Imported 1 player',
+      final n => 'Imported $n players',
+    },
     if (byes.isNotEmpty) 'half-point byes read for ${nameList(byes)}',
     if (inEvent.isNotEmpty) '${inEvent.length} already in the event',
     if (repeated.isNotEmpty) '${repeated.length} repeated in the file',
@@ -278,7 +281,8 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 1120,
+          // Room for the usual columns side by side on a wide screen.
+          maxWidth: 1400,
           maxHeight: size.height > 820 ? 780 : size.height,
         ),
         child: LayoutBuilder(
@@ -583,13 +587,41 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
     return null;
   }
 
-  Widget _grid(BuildContext context) {
+  Widget _grid(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _rows(context, constraints.maxWidth),
+  );
+
+  Widget _rows(BuildContext context, double available) {
     final colors = Theme.of(context).colorScheme;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final rowWidth = 56.0 * scale,
-        cellWidth = 176.0 * scale,
-        statusWidth = 260.0 * scale;
+    final rowWidth = 48.0 * scale, statusWidth = 264.0 * scale;
+    // As wide as what the column holds, so names are whole and a state does
+    // not take a name's room.
+    double fixedWidth(int column) =>
+        scale *
+        switch (fieldOf(column)) {
+          RosterField.name => 224,
+          RosterField.firstName ||
+          RosterField.lastName ||
+          RosterField.section ||
+          RosterField.team ||
+          RosterField.club => 144,
+          RosterField.memberId => 128,
+          RosterField.rating || RosterField.state => 96,
+          RosterField.byes => 120,
+          RosterField.expiration => 176,
+          RosterField.registrationNote => 224,
+          null => 144,
+        };
     final count = table.columnCount;
+    var width = rowWidth + statusWidth;
+    for (var i = 0; i < count; i++) {
+      width += fixedWidth(i);
+    }
+    // Room left over goes to the names, up to a point.
+    final spare = (available - 2 - width).clamp(0.0, 160 * scale);
+    double cellWidth(int column) =>
+        fixedWidth(column) + (fieldOf(column) == RosterField.name ? spare : 0);
     if (count == 0) {
       return Center(
         child: Text(
@@ -691,9 +723,15 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
             rowWidth,
             Text('Row', style: TextStyle(color: colors.onSurfaceVariant)),
           ),
+          // Beside the row number: what is wrong with a row must be read
+          // without scrolling to the far side of the file.
+          cell(
+            statusWidth,
+            Text('Status', style: TextStyle(color: colors.onSurfaceVariant)),
+          ),
           for (var i = 0; i < count; i++)
             Container(
-              width: cellWidth,
+              width: cellWidth(i),
               padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -730,14 +768,9 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
                 ],
               ),
             ),
-          cell(
-            statusWidth,
-            Text('Status', style: TextStyle(color: colors.onSurfaceVariant)),
-          ),
         ],
       ),
     );
-    final width = rowWidth + cellWidth * count + statusWidth;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border.fromBorderSide(border),
@@ -804,9 +837,10 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
                                             ),
                                           ),
                                         ),
+                                        cell(statusWidth, status(line)),
                                         for (var i = 0; i < count; i++)
                                           cell(
-                                            cellWidth,
+                                            cellWidth(i),
                                             Text(
                                               i < cells.length
                                                   ? '${cells[i]}'
@@ -824,7 +858,6 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
                                                 ? colors.surface
                                                 : null,
                                           ),
-                                        cell(statusWidth, status(line)),
                                       ],
                                     ),
                                   );

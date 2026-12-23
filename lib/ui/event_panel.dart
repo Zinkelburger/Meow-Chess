@@ -2,6 +2,7 @@ import '../application/member_lookup.dart';
 import '../domain/fide.dart';
 import '../domain/fixed_schedule.dart';
 import '../domain/tiebreaks.dart';
+import 'pane_controls.dart';
 import 'rating_settings.dart';
 import 'select.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, mapEquals;
@@ -405,6 +406,7 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
         errorMaxLines: 6,
       ),
       onChanged: (_) => edited(),
+      onEditingComplete: keepCursor,
       onSubmitted: (_) => commit(),
     ),
   );
@@ -491,6 +493,7 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
                   errorMaxLines: 6,
                 ),
                 onChanged: (_) => edited(),
+                onEditingComplete: keepCursor,
                 onSubmitted: (_) => commit(),
               ),
             ),

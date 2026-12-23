@@ -306,15 +306,15 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
     final count = entrants.length;
     final createLabel = holland
         ? groups == null || groups.isEmpty
-              ? 'Create Holland prelims'
-              : 'Create ${groups.length} Holland ${groups.length == 1 ? 'prelim' : 'prelims'}'
+              ? 'Create prelims'
+              : 'Create ${groups.length} ${groups.length == 1 ? 'prelim' : 'prelims'}'
         : quads
         ? groups == null || groups.isEmpty
               ? 'Create quads'
               : 'Create ${groups.length} ${groups.length == 1 ? 'section' : 'sections'}'
         : count == 0
         ? 'Create empty section'
-        : 'Create section with $count ${count == 1 ? 'player' : 'players'}';
+        : 'Create with $count ${count == 1 ? 'player' : 'players'}';
     // Problems beside a field the form shows; the rounds check is live.
     final shown = {
       ...problems,
@@ -361,53 +361,6 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
         ),
       ],
       children: [
-        Text('Who goes in', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        _ChoiceGroup(
-          children: [
-            _Choice(
-              key: const ValueKey('pool-ticked'),
-              label: 'Ticked players',
-              count: pools.ticked.length,
-              detail: widget.ticked.isEmpty
-                  ? 'Tick players in the table to choose them'
-                  : cannotMove.isEmpty
-                  ? null
-                  : cannotMove,
-              selected: pool == NewSectionPool.ticked,
-              onTap: widget.ticked.isEmpty
-                  ? null
-                  : () => setState(() => pool = NewSectionPool.ticked),
-            ),
-            _Choice(
-              key: const ValueKey('pool-unassigned'),
-              label: 'Everyone not in a section',
-              count: pools.unassigned.length,
-              selected: pool == NewSectionPool.unassigned,
-              onTap: pools.unassigned.isEmpty
-                  ? null
-                  : () => setState(() => pool = NewSectionPool.unassigned),
-            ),
-            if (pools.everyone.length > pools.unassigned.length)
-              _Choice(
-                key: const ValueKey('pool-everyone'),
-                label: 'Everyone not yet paired',
-                count: pools.everyone.length,
-                detail: 'Takes players out of their current sections',
-                selected: pool == NewSectionPool.everyone,
-                onTap: () => setState(() => pool = NewSectionPool.everyone),
-              ),
-            if (!needsPlayers)
-              _Choice(
-                key: const ValueKey('pool-none'),
-                label: 'No one yet',
-                detail: 'Starts empty; add or move players later',
-                selected: pool == NewSectionPool.none,
-                onTap: () => setState(() => pool = NewSectionPool.none),
-              ),
-          ],
-        ),
-        const SizedBox(height: 20),
         SectionFormFields(
           controller: c,
           current: null,
@@ -416,6 +369,62 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
           problems: shown,
           playerCount: count,
           nameAutofocus: true,
+          whoGoesIn: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Who goes in',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              _ChoiceGroup(
+                children: [
+                  _Choice(
+                    key: const ValueKey('pool-ticked'),
+                    label: 'Ticked players',
+                    count: pools.ticked.length,
+                    detail: widget.ticked.isEmpty
+                        ? 'Tick players in the table to choose them'
+                        : cannotMove.isEmpty
+                        ? null
+                        : cannotMove,
+                    selected: pool == NewSectionPool.ticked,
+                    onTap: widget.ticked.isEmpty
+                        ? null
+                        : () => setState(() => pool = NewSectionPool.ticked),
+                  ),
+                  _Choice(
+                    key: const ValueKey('pool-unassigned'),
+                    label: 'Everyone not in a section',
+                    count: pools.unassigned.length,
+                    selected: pool == NewSectionPool.unassigned,
+                    onTap: pools.unassigned.isEmpty
+                        ? null
+                        : () =>
+                              setState(() => pool = NewSectionPool.unassigned),
+                  ),
+                  if (pools.everyone.length > pools.unassigned.length)
+                    _Choice(
+                      key: const ValueKey('pool-everyone'),
+                      label: 'Everyone not yet paired',
+                      count: pools.everyone.length,
+                      detail: 'Takes players out of their current sections',
+                      selected: pool == NewSectionPool.everyone,
+                      onTap: () =>
+                          setState(() => pool = NewSectionPool.everyone),
+                    ),
+                  if (!needsPlayers)
+                    _Choice(
+                      key: const ValueKey('pool-none'),
+                      label: 'No one yet',
+                      detail: 'Starts empty; add or move players later',
+                      selected: pool == NewSectionPool.none,
+                      onTap: () => setState(() => pool = NewSectionPool.none),
+                    ),
+                ],
+              ),
+            ],
+          ),
           allowHolland: true,
           onChanged: () {
             // Quads and prelims need players; fall back to the likeliest group.

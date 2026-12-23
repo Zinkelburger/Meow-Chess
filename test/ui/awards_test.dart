@@ -70,6 +70,21 @@ Event scholastic({bool lastRoundDone = true, List<Json>? prizes}) {
 }
 
 void main() {
+  test('awards say why less is paid than announced, and only then', () {
+    String? note(PrizeTable Function(PrizeTable) change) {
+      final e = scholastic(prizes: [place(1, '', dollars: 300)]);
+      final s = e.sections.single;
+      return reducedPrizes(e, s.copy(prizes: change(s.prizes)));
+    }
+
+    expect(note((t) => t), isNull);
+    expect(note((t) => t.copy(basedOn: 4)), isNull);
+    expect(
+      note((t) => t.copy(basedOn: 5)),
+      'paying 80%: 4 entries of the 5 the prizes were based on',
+    );
+  });
+
   test('rule 34A: a trophy tie goes by tie-breaks, not by name, even when '
       'equal scores share a place', () {
     final e = scholastic();

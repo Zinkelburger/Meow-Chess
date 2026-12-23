@@ -421,7 +421,7 @@ class WorkspaceStatusBar extends StatelessWidget {
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 24),
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                textStyle: const TextStyle(fontSize: 12),
+                textStyle: buttonTextOf(12),
               ),
               child: Text(backup),
             ),
@@ -437,7 +437,7 @@ class WorkspaceStatusBar extends StatelessWidget {
                   style: TextButton.styleFrom(
                     minimumSize: const Size(0, 24),
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    textStyle: const TextStyle(fontSize: 12),
+                    textStyle: buttonTextOf(12),
                   ),
                   child: Text(moveBack!),
                 ),
@@ -482,7 +482,7 @@ class WorkspaceStatusBar extends StatelessWidget {
                 style: TextButton.styleFrom(
                   minimumSize: const Size(0, 24),
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  textStyle: const TextStyle(fontSize: 12),
+                  textStyle: buttonTextOf(12),
                 ),
                 child: const Text('Retry'),
               ),

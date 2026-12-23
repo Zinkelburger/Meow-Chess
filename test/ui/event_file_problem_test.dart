@@ -130,7 +130,7 @@ void main() {
     await chooseOption(
       tester,
       find.byKey(const ValueKey('new-event-template')),
-      'event',
+      'Saturday Quads',
     );
     expect(
       find.textContaining('Copies the set-up of Saturday Quads'),

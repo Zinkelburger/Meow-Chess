@@ -4,6 +4,7 @@ import '../application/failures.dart';
 import '../application/tournament_controller.dart';
 import '../domain/model.dart';
 import '../domain/rulings.dart';
+import 'pane_controls.dart';
 import 'controller_listener.dart';
 import 'history_panel.dart' show historyTime;
 import 'select.dart';
@@ -213,6 +214,7 @@ class _RulingsPanelState extends State<RulingsPanel>
             controller: field,
             focusNode: focus,
             decoration: const InputDecoration(labelText: 'Players involved'),
+            onEditingComplete: keepCursor,
             onSubmitted: (_) => submit(),
           ),
         ),

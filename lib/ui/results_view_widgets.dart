@@ -1727,15 +1727,17 @@ class _GameRow extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     visualDensity: VisualDensity.compact,
-                    textStyle: const TextStyle(fontSize: 12),
+                    textStyle: buttonTextOf(12),
                   ),
-                  // The same words as the player menu and the player card,
-                  // cut short where the name leaves no room.
+                  // One word, so the name keeps its room and its one line; the
+                  // tooltip has the player card's whole wording.
                   child: Text(
-                    statusLabel(e, StatusAction.withdraw, [p.id]),
+                    'Withdraw',
+                    semanticsLabel: statusLabel(e, StatusAction.withdraw, [
+                      p.id,
+                    ]),
                     maxLines: 1,
                     softWrap: false,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
@@ -1745,16 +1747,8 @@ class _GameRow extends StatelessWidget {
             ? MainAxisAlignment.end
             : MainAxisAlignment.start,
         children: right
-            ? [
-                Flexible(child: extra),
-                const SizedBox(width: 6),
-                Flexible(child: playerLink),
-              ]
-            : [
-                Flexible(child: playerLink),
-                const SizedBox(width: 6),
-                Flexible(child: extra),
-              ],
+            ? [extra, const SizedBox(width: 6), Flexible(child: playerLink)]
+            : [Flexible(child: playerLink), const SizedBox(width: 6), extra],
       );
     }
 

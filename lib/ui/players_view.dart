@@ -148,10 +148,16 @@ class _PlayersViewState extends State<PlayersView> {
 
   void closeSide() => showSide(restingSide);
 
+  /// The panel on screen: [side], unless Esc or another tool took its place.
+  PlayersSide? get shownSide {
+    final dock = Dock.maybeOf(context);
+    return dock == null || dock.id == panelOwner ? side : null;
+  }
+
   /// Ticking players shows what can be done with them, unless a form is open.
   void selectionChanged() {
     final next = sideAfterTicking(
-      side,
+      shownSide,
       ticked: selected.isNotEmpty,
       resting: restingSide,
     );
@@ -901,10 +907,7 @@ class _PlayersViewState extends State<PlayersView> {
       side = restingSide;
     }
     if (side == PlayersSide.ratingReview && refreshDraft == null) side = null;
-    final coordinator = Dock.maybeOf(context);
-    final visibleSide = coordinator == null || coordinator.id == panelOwner
-        ? side
-        : null;
+    final visibleSide = shownSide;
     final panelWidget = switch (visibleSide) {
       PlayersSide.player => PlayerPanel(
         key: panel,
@@ -1228,7 +1231,7 @@ class _PlayersViewState extends State<PlayersView> {
       rank: rank,
       standing: standing,
       ticked: selected.contains(p.id),
-      open: open == p.id,
+      open: open == p.id && shownSide == PlayersSide.player,
       standingsOnly: widget.standingsOnly,
       columns: columns,
       draft: refreshDraft,

@@ -960,9 +960,10 @@ class _WorkspaceState extends State<Workspace> {
                                               // docked panels, so the notes
                                               // never push the page down,
                                               // nor pull it up when dismissed.
-                                              // A panel docked there covers
-                                              // them until it closes.
-                                              if (postNotes.isNotEmpty)
+                                              // They wait while a panel is there,
+                                              // the page's own card included.
+                                              if (postNotes.isNotEmpty &&
+                                                  dock.id == null)
                                                 Positioned(
                                                   top: 16,
                                                   right: 0,
@@ -1263,7 +1264,7 @@ class _WorkspaceState extends State<Workspace> {
           ? 'Backups on'
           : 'Backup $backedUp',
       summary:
-          '${e.players.length} players · ${e.sections.length} sections · ${widget.path}',
+          '${e.players.length} ${e.players.length == 1 ? 'player' : 'players'} · ${e.sections.length} ${e.sections.length == 1 ? 'section' : 'sections'} · ${widget.path}',
       onBackups: showBackups,
       workspaceStateFailed: stateFailed.value,
       onRetryWorkspaceState: c.workspaceState.retry,

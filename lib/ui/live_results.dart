@@ -10,6 +10,7 @@ import '../application/tournament_controller.dart';
 import '../domain/model.dart';
 import '../domain/posted_results.dart';
 import '../infrastructure/web_results.dart';
+import 'pane_controls.dart';
 import 'dialogs.dart' show showFailure;
 import 'workspace_status.dart' show showUndoNotice;
 
@@ -688,6 +689,7 @@ class _LiveResultsSetupState extends State<_LiveResultsSetup> {
               controller: address,
               keyboardType: TextInputType.url,
               autocorrect: false,
+              onEditingComplete: keepCursor,
               onSubmitted: (_) => start(),
               decoration: const InputDecoration(
                 labelText: 'Results page',

@@ -38,6 +38,20 @@ import 'theme.dart';
   return (text: 'Final', done: true);
 }
 
+/// Why [section] pays less than announced, or null when it pays in full: a
+/// player holding the flyer will ask.
+String? reducedPrizes(Event event, Section section) {
+  final payout = PrizePayout.of(event, section);
+  if (!payout.reduced ||
+      !section.prizes.list.any((p) => p.cents > 0 && !p.guaranteed)) {
+    return null;
+  }
+  return 'paying ${payout.percent}%'
+      '${payout.atMinimum ? ', the least allowed' : ''}: '
+      '${payout.entries} entries of the ${payout.basedOn} the prizes were '
+      'based on';
+}
+
 /// One award as the announcer reads it: the prize, who takes it, what it
 /// is, and the score that won it.
 class AwardRow {
@@ -315,6 +329,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
     final e = c.event!;
     final rows = rowsOf(e, s);
     final progress = awardsProgress(s);
+    final cut = rows.isEmpty ? null : reducedPrizes(e, s);
     final heading = Wrap(
       spacing: 12,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -324,7 +339,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
         Text(
-          rows.isEmpty ? 'No prizes yet' : progress.text,
+          rows.isEmpty ? 'No prizes yet' : [progress.text, ?cut].join(' · '),
           key: ValueKey('awards-progress-${s.id}'),
           style: muted.copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],

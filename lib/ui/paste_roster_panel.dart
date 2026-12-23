@@ -55,67 +55,78 @@ class PasteRosterPanelState extends State<PasteRosterPanel> {
     return SidePanel(
       title: 'Paste players',
       onClose: widget.onClose,
-      children: [
+      // Always in sight, however long the pasted list is.
+      footer: [
         Text(
-          'Paste your rows, then review the columns before importing.',
-          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
-        ),
-        const SizedBox(height: 12),
-        CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.enter): review,
-            const SingleActivator(LogicalKeyboardKey.numpadEnter): review,
-          },
-          child: TextField(
-            key: const ValueKey('paste-roster'),
-            controller: text,
-            autofocus: true,
-            minLines: 10,
-            maxLines: 20,
-            decoration: const InputDecoration(
-              helperText: 'Enter to review · Shift+Enter for a new line',
-              helperMaxLines: 2,
-            ),
-            onChanged: (v) {
-              widget.controller.workspaceState.write('import-draft', v);
-              setState(() {});
-            },
+          draftError != null
+              ? 'Draft not saved to disk. $draftError'
+              : text.text.isEmpty
+              ? 'Nothing pasted yet'
+              : 'Not imported yet · kept as a draft',
+          style: TextStyle(
+            fontSize: 13,
+            color: draftError == null ? colors.onSurfaceVariant : colors.error,
           ),
         ),
-        const SizedBox(height: 12),
-        if (draftError != null || text.text.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              draftError == null
-                  ? 'Not imported yet · kept as a draft'
-                  : 'Draft not saved to disk. $draftError',
-              style: TextStyle(
-                color: draftError == null
-                    ? colors.onSurfaceVariant
-                    : colors.error,
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton(
+              onPressed: text.text.trim().isEmpty ? null : review,
+              child: const Text('Review import'),
+            ),
+            if (draftError != null)
+              TextButton(
+                onPressed: () {
+                  widget.controller.workspaceState.retry();
+                  setState(() {});
+                },
+                child: const Text('Retry draft save'),
               ),
-            ),
-          ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Wrap(
-            spacing: 8,
+          ],
+        ),
+      ],
+      scrolls: false,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FilledButton(
-                onPressed: text.text.trim().isEmpty ? null : review,
-                child: const Text('Review import'),
+              Text(
+                'Paste your rows, then review the columns before importing.',
+                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
               ),
-              if (widget.controller.workspaceState.failures.containsKey(
-                'import-draft',
-              ))
-                TextButton(
-                  onPressed: () {
-                    widget.controller.workspaceState.retry();
-                    setState(() {});
+              const SizedBox(height: 12),
+              Expanded(
+                child: CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(LogicalKeyboardKey.enter): review,
+                    const SingleActivator(LogicalKeyboardKey.numpadEnter):
+                        review,
                   },
-                  child: const Text('Retry draft save'),
+                  child: TextField(
+                    key: const ValueKey('paste-roster'),
+                    controller: text,
+                    autofocus: true,
+                    expands: true,
+                    minLines: null,
+                    maxLines: null,
+                    textAlignVertical: TextAlignVertical.top,
+                    decoration: const InputDecoration(
+                      helperText:
+                          'Enter to review · Shift+Enter for a new line',
+                      helperMaxLines: 2,
+                    ),
+                    onChanged: (v) {
+                      widget.controller.workspaceState.write('import-draft', v);
+                      setState(() {});
+                    },
+                  ),
                 ),
+              ),
             ],
           ),
         ),

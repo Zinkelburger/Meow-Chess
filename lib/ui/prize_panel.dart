@@ -7,6 +7,7 @@ import '../application/tournament_controller.dart';
 import '../domain/model.dart';
 import '../domain/prizes.dart';
 import '../infrastructure/reports.dart' show ReportKind;
+import 'pane_controls.dart';
 import 'panels.dart' show showPrint;
 import 'controller_listener.dart';
 import 'select.dart';
@@ -618,6 +619,7 @@ class _CommitFieldState extends State<_CommitField> {
       hintText: widget.hint,
       isDense: true,
     ),
+    onEditingComplete: keepCursor,
     onSubmitted: (_) => commit(),
   );
 }

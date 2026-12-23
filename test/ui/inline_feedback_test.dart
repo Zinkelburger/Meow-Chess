@@ -63,10 +63,10 @@ void main() {
       expect(withdraw, findsOneWidget);
       c.recordResult(game.id, Outcome.doubleForfeit);
       await tester.pumpAndSettle();
-      expect(find.text('Withdraw after round 1'), findsNWidgets(2));
+      expect(find.text('Withdraw'), findsNWidgets(2));
       c.recordResult(game.id, Outcome.draw);
       await tester.pumpAndSettle();
-      expect(find.text('Withdraw after round 1'), findsNothing);
+      expect(find.text('Withdraw'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

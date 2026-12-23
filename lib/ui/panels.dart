@@ -23,6 +23,7 @@ import '../infrastructure/pgn_export.dart';
 import '../infrastructure/reports.dart';
 import '../infrastructure/remembered_printing.dart';
 import '../infrastructure/swisssys_export.dart';
+import 'pane_controls.dart';
 import 'dialogs.dart' show FieldSpec, showFailure;
 import 'drafts.dart';
 import 'player_format.dart' show halves;
@@ -283,7 +284,8 @@ class HeldOpenNote extends StatelessWidget {
   );
 }
 
-/// Brings the control with [key] into view once the frame is laid out.
+/// Brings the control with [key] into view once the frame is laid out, with
+/// the cursor in it when it takes text: the next key goes to the mistake.
 void revealKey(Key key) {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     BuildContext? found;
@@ -299,6 +301,15 @@ void revealKey(Key key) {
     WidgetsBinding.instance.rootElement?.visitChildren(visit);
     if (found case final target?) {
       Scrollable.ensureVisible(target, alignment: 0.3);
+      void focus(Element e) {
+        if (e.widget case EditableText(:final focusNode)) {
+          focusNode.requestFocus();
+        } else {
+          e.visitChildren(focus);
+        }
+      }
+
+      focus(target as Element);
     }
   });
 }
@@ -516,6 +527,7 @@ class _FieldsPanelState extends State<FieldsPanel> with SavesOnLeave {
                         onChanged: f.note == null
                             ? null
                             : (_) => setState(() {}),
+                        onEditingComplete: keepCursor,
                         onSubmitted: (_) => save(),
                       ),
                       if (f.note?.call(text[f.key]!.text) case final note?)
@@ -932,6 +944,7 @@ class _CombinePanelState extends State<CombinePanel> {
             controller: reason,
             autofocus: true,
             decoration: const InputDecoration(labelText: 'Reason'),
+            onEditingComplete: keepCursor,
             onSubmitted: (_) => combine(),
           ),
         ],

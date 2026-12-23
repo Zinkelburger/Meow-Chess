@@ -15,6 +15,7 @@ import '../infrastructure/browser_download.dart';
 import '../infrastructure/dbf_export.dart';
 import '../infrastructure/event_folder.dart';
 import '../infrastructure/fide_export.dart';
+import 'pane_controls.dart';
 import 'dialogs.dart';
 import 'awards_view.dart';
 import 'panels.dart';
@@ -1325,6 +1326,7 @@ class ReportDetailsState extends State<ReportDetails> with SavesOnLeave {
                                   : TextCapitalization.words,
                               decoration: InputDecoration(labelText: label),
                               onChanged: (_) => setState(() {}),
+                              onEditingComplete: keepCursor,
                               onSubmitted: (_) => commit(),
                             ),
                           ),

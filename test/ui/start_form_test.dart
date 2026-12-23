@@ -58,7 +58,7 @@ void main() {
     'title': tester.getRect(find.text('Meow Chess')),
     'theme': tester.getRect(find.byTooltip('Dark mode')),
     'heading': tester.getRect(find.text('Recent events')),
-    'first event': tester.getRect(find.widgetWithText(ListTile, 'Saturday 0')),
+    'first event': tester.getRect(find.byType(ListTile).first),
   };
 
   final name = find.byKey(const ValueKey('new-event-name'));

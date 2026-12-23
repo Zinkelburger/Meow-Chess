@@ -236,7 +236,8 @@ void main() {
       'section on screen', (tester) async {
     final c = await firstRound(tester);
     final section = c.event!.sections.single;
-    // All sections: no single round to pair again.
+    // Several sections at once: no single round to pair again.
+    c.addSection('Reserve', Format.swiss, 4);
     await mount(tester, c);
     expect(
       tester
@@ -244,6 +245,11 @@ void main() {
           .onPressed,
       isNull,
     );
+    c.undo();
+    // The only section is the one on screen, whichever tab is chosen.
+    await mount(tester, c);
+    await openChange(tester);
+    expect(tester.widget<MenuItemButton>(again).onPressed, isNotNull);
     await mount(tester, c, sectionId: section.id);
     await openChange(tester);
     expect(tester.widget<MenuItemButton>(again).onPressed, isNotNull);

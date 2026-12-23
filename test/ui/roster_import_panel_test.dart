@@ -72,7 +72,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(importButton);
     await tester.pumpAndSettle();
-    expect(result.single, 'Imported 1 players');
+    expect(result.single, 'Imported 1 player');
     expect(c.event!.players.last.name, 'Ada');
     expect(c.event!.players.last.memberId, '00123456');
     expect(tester.takeException(), isNull);
@@ -108,7 +108,7 @@ void main() {
     expect(c.event!.revision, before);
     await tester.tap(importButton);
     await tester.pumpAndSettle();
-    expect(result.single, 'Imported 1 players');
+    expect(result.single, 'Imported 1 player');
     expect(find.byType(Dialog), findsNothing);
     expect(c.event!.players.last.name, 'Lee; Morgan');
     expect(c.event!.players.last.rating, 1600);

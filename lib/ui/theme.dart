@@ -18,6 +18,15 @@ WidgetStateProperty<BorderSide?> focusSide(ColorScheme c, {BorderSide? rest}) =>
           : rest,
     );
 
+/// The words on a button at [size]. A button style's text replaces the theme's
+/// whole, so a smaller button built without this loses Inter.
+TextStyle buttonTextOf(double size) => TextStyle(
+  fontFamily: 'Inter',
+  fontSize: size,
+  fontWeight: FontWeight.w500,
+  letterSpacing: 0,
+);
+
 ThemeData meowTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final colors = ColorScheme.fromSeed(
@@ -45,11 +54,7 @@ ThemeData meowTheme(Brightness brightness) {
   const shape = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(4)),
   );
-  const buttonText = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 14,
-    fontWeight: FontWeight.w500,
-  );
+  final buttonText = buttonTextOf(14);
   const buttonPadding = EdgeInsets.symmetric(horizontal: 12);
   const minimum = Size(0, controlHeight);
   // Buttons change colour instantly on hover/press instead of fading.
@@ -65,11 +70,19 @@ ThemeData meowTheme(Brightness brightness) {
     splashFactory: NoSplash.splashFactory,
     scaffoldBackgroundColor: colors.surface,
     focusColor: colors.primary.withValues(alpha: 0.16),
+    // Material spaces its letters for Roboto; Inter is drawn to need none.
     textTheme: const TextTheme(
-      bodyLarge: TextStyle(fontSize: 14),
-      bodyMedium: TextStyle(fontSize: 14),
-      bodySmall: TextStyle(fontSize: 13),
-      titleMedium: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      bodyLarge: TextStyle(fontSize: 14, letterSpacing: 0),
+      bodyMedium: TextStyle(fontSize: 14, letterSpacing: 0),
+      bodySmall: TextStyle(fontSize: 13, letterSpacing: 0),
+      titleMedium: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0,
+      ),
+      labelLarge: TextStyle(letterSpacing: 0),
+      labelMedium: TextStyle(letterSpacing: 0),
+      labelSmall: TextStyle(fontSize: 12, letterSpacing: 0),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: colors.surface,
@@ -94,6 +107,21 @@ ThemeData meowTheme(Brightness brightness) {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(6),
         borderSide: BorderSide(color: colors.primary, width: focusRingWidth),
+      ),
+      // Always above the field: a label that slides up as the cursor arrives is
+      // movement, and it hid the hint and the units. Drawn at three quarters
+      // of this size, so 12.
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+        (states) => TextStyle(
+          fontSize: 16,
+          letterSpacing: 0,
+          color: states.contains(WidgetState.error)
+              ? colors.error
+              : states.contains(WidgetState.focused)
+              ? colors.primary
+              : colors.onSurfaceVariant,
+        ),
       ),
       isDense: true,
       filled: true,

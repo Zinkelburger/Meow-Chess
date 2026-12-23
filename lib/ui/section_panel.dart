@@ -12,6 +12,7 @@ import '../domain/section_rules.dart';
 import '../domain/team_standings.dart';
 import '../domain/tiebreaks.dart';
 import '../domain/us_chess.dart';
+import 'pane_controls.dart';
 import 'dialogs.dart' show FieldSpec, showFailure;
 import 'drafts.dart';
 import 'event_panel.dart' show eventPanelFocusKey;
@@ -490,6 +491,7 @@ class SectionFormFields extends StatefulWidget {
     required this.onSubmit,
     this.playerCount = 0,
     this.nameAutofocus = false,
+    this.whoGoesIn,
     this.allowHolland = false,
     super.key,
   });
@@ -515,6 +517,9 @@ class SectionFormFields extends StatefulWidget {
   final int playerCount;
   final bool nameAutofocus;
 
+  /// Who a new section takes, asked once it has a name and rounds.
+  final Widget? whoGoesIn;
+
   @override
   State<SectionFormFields> createState() => _SectionFormFieldsState();
 }
@@ -527,6 +532,8 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
   /// of the name field, and the panel scrolls to it.
   late final bool returning;
   final tiebreakLink = FocusNode(debugLabel: 'event-tiebreaks');
+  final quadNames = TextEditingController(text: 'Quad 1, Quad 2…');
+  final prelimNames = TextEditingController(text: 'Prelim 1, Prelim 2…');
 
   @override
   void initState() {
@@ -545,6 +552,8 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
   @override
   void dispose() {
     tiebreakLink.dispose();
+    quadNames.dispose();
+    prelimNames.dispose();
     super.dispose();
   }
 
@@ -694,6 +703,7 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
   /// [problemBelow] is for a field too narrow to hold its problem: the
   /// field only turns red, and the caller writes the sentence under it with
   /// [problemLine].
+  /// A field of the form; with [instead], one that only shows its text.
   Widget textField(
     String key,
     String label, {
@@ -701,12 +711,14 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
     bool autofocus = false,
     int helperLines = 2,
     bool problemBelow = false,
+    TextEditingController? instead,
   }) {
     final problem = widget.problems[key];
     return TextField(
       key: k(key),
-      controller: text[key],
+      controller: instead ?? text[key],
       autofocus: autofocus,
+      enabled: instead == null,
       decoration: InputDecoration(
         labelText: label,
         helperText: helper,
@@ -716,6 +728,7 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
         errorMaxLines: 6,
       ),
       onChanged: (_) => widget.onChanged(),
+      onEditingComplete: keepCursor,
       onSubmitted: (_) => widget.onSubmit(),
     );
   }
@@ -1618,7 +1631,7 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 6),
             visualDensity: VisualDensity.compact,
-            textStyle: const TextStyle(fontSize: 13),
+            textStyle: buttonTextOf(13),
           ),
           onPressed: () {
             c.workspaceState.write(eventPanelFocusKey, 'tiebreaks');
@@ -1753,7 +1766,21 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
       children: [
         formatRow(muted),
         const SizedBox(height: 16),
-        if ((format != Format.quad || widget.current != null) && !holland) ...[
+        if (widget.current == null) ...[
+          // Quads and prelims name themselves; the field keeps its place and
+          // says so, and what was typed is there again for another format.
+          textField(
+            'name',
+            'Section name',
+            autofocus: widget.nameAutofocus && !returning,
+            instead: holland
+                ? prelimNames
+                : format == Format.quad
+                ? quadNames
+                : null,
+          ),
+          const SizedBox(height: 12),
+        ] else if (!holland) ...[
           textField(
             'name',
             'Section name',
@@ -1765,6 +1792,10 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
         if (offersFide(format) && !holland) ...[
           const SizedBox(height: 16),
           ratingRow(muted),
+        ],
+        if (widget.whoGoesIn case final who?) ...[
+          const SizedBox(height: 20),
+          who,
         ],
         const SizedBox(height: 16),
         group('byes', 'Byes', byesFields(), summary: byesSummary),

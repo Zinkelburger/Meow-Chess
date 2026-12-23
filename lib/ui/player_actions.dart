@@ -6,6 +6,7 @@ import '../application/tournament_controller.dart';
 import '../domain/eligibility.dart';
 import '../domain/model.dart';
 import '../domain/section_placement.dart';
+import 'pane_controls.dart';
 import 'dialogs.dart';
 import 'membership_style.dart' show attentionColor;
 import 'panels.dart';
@@ -605,6 +606,7 @@ class MoveFields extends StatelessWidget {
             key: const ValueKey('move-reason'),
             controller: reason,
             decoration: const InputDecoration(labelText: 'Reason'),
+            onEditingComplete: keepCursor,
             onSubmitted: (_) => ready ? onSubmit() : null,
           ),
         ],

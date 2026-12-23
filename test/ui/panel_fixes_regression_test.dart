@@ -240,7 +240,7 @@ void main() {
       await tester.enterText(field('name'), 'Open');
       await tester.enterText(field('rounds'), '4');
       await tester.pumpAndSettle();
-      expect(find.text('Create section with 8 players'), findsOneWidget);
+      expect(find.text('Create with 8 players'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('create-section')));
       await tester.pumpAndSettle();
       final section = c.event!.sections.single;

@@ -389,7 +389,11 @@ class _MeowAppState extends State<MeowApp> {
   final _swissSys = <TournamentController, _SwissSysKeeper>{};
 
   void _readRecentStamps() {
-    recentEvents = [for (final filename in recent) RecentEvent.read(filename)];
+    final known = {for (final entry in recentEvents) entry.path: entry};
+    recentEvents = [
+      for (final filename in recent)
+        RecentEvent.read(filename, known[filename]),
+    ];
   }
 
   void open(String filename) {
@@ -797,11 +801,8 @@ class _MeowAppState extends State<MeowApp> {
                                       opened: open.opened,
                                       source: open.source,
                                       events: [
-                                        for (final path in recent)
-                                          (
-                                            path,
-                                            p.basenameWithoutExtension(path),
-                                          ),
+                                        for (final entry in recentEvents)
+                                          (entry.path, entry.title),
                                       ],
                                       read: templateSource,
                                       saveLabel: 'Save',
@@ -935,9 +936,7 @@ class _MeowAppState extends State<MeowApp> {
                                   leading: const Icon(
                                     Icons.description_outlined,
                                   ),
-                                  title: Text(
-                                    p.basenameWithoutExtension(entry.path),
-                                  ),
+                                  title: Text(entry.title),
                                   subtitle: Text(
                                     '${entry.describe(DateTime.now())} · ${entry.path}',
                                     maxLines: 1,
@@ -1010,26 +1009,49 @@ bool _samePath(String a, String b) {
   return p.equals(a, b) || p.equals(canonical(a), canonical(b));
 }
 
-/// One event on the recent list, with its file's modification time read when
-/// the list was last refreshed, so building the welcome screen never touches
+/// One event on the recent list, with its name and its file's modification
+/// time read when the list was last refreshed, so building the welcome screen never touches
 /// the disk.
 @immutable
 class RecentEvent {
-  const RecentEvent(this.path, {this.modified, this.missing = false});
+  const RecentEvent(
+    this.path, {
+    this.name,
+    this.modified,
+    this.missing = false,
+  });
 
-  /// Reads [path]'s modification time now. A missing file and an unreadable
-  /// one are told apart, as the recent list shows them differently.
-  factory RecentEvent.read(String path) {
+  /// Reads [path]'s modification time now, and the event's name when the file
+  /// changed since it was [known]. A missing file and an unreadable one are
+  /// told apart, as the recent list shows them differently.
+  factory RecentEvent.read(String path, [RecentEvent? known]) {
     try {
       final file = File(path);
       if (!file.existsSync()) return RecentEvent(path, missing: true);
-      return RecentEvent(path, modified: file.lastModifiedSync());
+      final modified = file.lastModifiedSync();
+      if (known != null && known.modified == modified) return known;
+      return RecentEvent(path, name: _nameIn(path), modified: modified);
     } catch (_) {
       return RecentEvent(path);
     }
   }
 
+  /// The name in the event file, or null when it cannot be read now: opening
+  /// the event is what says why.
+  static String? _nameIn(String path) {
+    try {
+      final name = SqliteEventRepository.summary(path)?.name.trim();
+      return name == null || name.isEmpty ? null : name;
+    } catch (_) {
+      return null;
+    }
+  }
+
   final String path;
+  final String? name;
+
+  /// What the TD called the event; its file's name when that is unknown.
+  String get title => name ?? p.basenameWithoutExtension(path);
 
   /// When the file last changed; null when it is missing or unreadable.
   final DateTime? modified;

@@ -61,11 +61,11 @@ void main() {
     expect(c.event!.players.any((p) => p.name == 'Pasted Person'), true);
     expect(find.byType(SnackBar), findsNothing);
     await tester.pump(const Duration(seconds: 20));
-    expect(find.text('Imported 1 players'), findsOneWidget);
+    expect(find.text('Imported 1 player'), findsOneWidget);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(c.event!.players.any((p) => p.name == 'Pasted Person'), false);
-    expect(find.text('Imported 1 players'), findsNothing);
+    expect(find.text('Imported 1 player'), findsNothing);
     expect(find.byType(Dialog), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 500));

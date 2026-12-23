@@ -115,7 +115,7 @@ class SidePanel extends StatelessWidget {
                           style: TextButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             visualDensity: VisualDensity.compact,
-                            textStyle: const TextStyle(fontSize: 13),
+                            textStyle: buttonTextOf(13),
                           ),
                           icon: const Icon(Icons.arrow_back, size: 16),
                           label: Text(

@@ -381,7 +381,8 @@ class SectionTabs extends StatelessWidget {
             color: colors.onSurfaceVariant,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            visualDensity: VisualDensity.compact,
+            // Compact would make it 24 wide, and the chosen tab narrower.
+            visualDensity: VisualDensity.standard,
           ),
         ),
       );

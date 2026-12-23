@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../application/failures.dart';
 import '../infrastructure/member_directory.dart';
+import 'pane_controls.dart';
 import 'select.dart';
 
 /// An inline field for the US Chess API key. The key is kept in the system
@@ -81,6 +82,7 @@ class _ApiKeyFieldState extends State<ApiKeyField> {
               controller: text,
               obscureText: true,
               decoration: const InputDecoration(labelText: 'US Chess API key'),
+              onEditingComplete: keepCursor,
               onSubmitted: (_) => save(),
             ),
           ),

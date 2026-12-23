@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
+/// For a form's fields: Enter submits and leaves the cursor where it is.
+/// Without it a one-line field gives the cursor up, and what is typed after
+/// a refused form goes nowhere.
+void keepCursor() {}
+
 /// The compact search box above a table. Its height is locked to the control
 /// height and the clear button's slot is always reserved, so typing never
 /// changes the box's size or nudges the controls beside it.

@@ -97,6 +97,29 @@ From a review in which mock directors ran whole events and tried to break them.
   - **New tournament** opens its form where the buttons were, with the cursor
     in **Event name**. Nothing below it moves, and Esc brings the buttons back.
 
+  - Recent events are listed by the event's name instead of its file's.
+
+- **The cursor and the page stay put.**
+  - **Enter** in a form keeps the cursor in the field. If something is
+    missing, the cursor goes to it, so the next key is never lost.
+  - Typing results keeps the next three boards in sight. The page moves in one
+    jump now and then, and a click never moves it.
+  - Marking a no-show no longer makes its row taller, and choosing a section
+    no longer shifts the tabs after it.
+  - A player's card and **New section** open at the top. **New section** asks
+    for format, name and rounds first, then who goes in.
+  - After pairing, the notes wait until an open player card is closed instead
+    of covering it.
+  - After Esc closes a panel, ticking players offers their actions again.
+
+- **Easier to read.**
+  - Field labels are bigger and always above the field, and every button uses
+    the same lettering.
+  - The import table shows each row's **Status** first, with room for whole
+    names. **Review import** stays in sight under a long pasted list.
+  - **Awards** says when prizes are reduced, and from how many entries.
+  - With one section, **Change pairings** works from **All sections** too.
+
 - **FIDE features are off until you turn them on**, in **Help** under
   **FIDE-rated sections**. Off, there is no **Import FIDE report** on the
   start screen and **Rated by** offers only US Chess and Not rated. Sections

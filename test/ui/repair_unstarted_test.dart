@@ -237,7 +237,12 @@ void main() {
     await tester.pumpAndSettle();
     await openChange(tester);
     expect(tester.widget<MenuItemButton>(toolbar).onPressed, isNull);
-    // Every section at once: not offered.
+    // The only section is the one on screen, whichever tab is chosen.
+    await mount(tester, c);
+    await openChange(tester);
+    expect(toolbar, findsOneWidget);
+    // Several sections at once: not offered.
+    c.addSection('Reserve', Format.swiss, 4);
     await mount(tester, c);
     expect(
       tester
@@ -263,7 +268,7 @@ void main() {
     expect(
       find.descendant(
         of: withdraw,
-        matching: find.text('Withdraw after round 1'),
+        matching: find.bySemanticsLabel('Withdraw after round 1'),
       ),
       findsOneWidget,
     );
