@@ -285,7 +285,12 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
   /// The last player added, confirmed under the add form, and what about
   /// it needs a second look: no section, a rating outside the range, a quad
   /// no longer of four.
-  String? added, addedNote;
+  String? added, addedNote, _addedId;
+
+  /// Whether what is said of the last player added still holds: Undo may
+  /// have taken them back.
+  bool get addedStands =>
+      added != null && c.event!.players.any((p) => p.id == _addedId);
 
   /// The section a new player joins; null leaves them unsectioned.
   late String? joinSection = widget.sectionId;
@@ -665,9 +670,13 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
     );
     final ok = attempt(() {
       final saved = editedPlayer(v, adding ? null : fresh);
-      c.savePlayer(saved);
+      if (adding) {
+        joined = addNew(saved);
+        _addedId = saved.id;
+      } else {
+        c.savePlayer(saved);
+      }
       notice = c.playerNotice;
-      if (adding) joined = joinNew(saved);
       // Show the saved capitals rather than leaving the panel looking unsaved.
       if (!adding) {
         text['state']!.text = saved.state;
@@ -697,14 +706,15 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
     return ok;
   }
 
-  /// Puts a walk-up straight into [joinSection]. Returns where they went,
-  /// or, when that cannot happen yet, why; the player stays added either way.
-  ({String? into, String? problem, String? note}) joinNew(Player p) {
+  /// Adds a walk-up straight into [joinSection]. Returns where they went,
+  /// or, when that cannot happen yet, why; the player is added either way.
+  ({String? into, String? problem, String? note}) addNew(Player p) {
     final before = c.event!;
     final s = before.sections.where((s) => s.id == joinSection).firstOrNull;
     if (s == null) {
       return (
         into: null,
+      c.savePlayer(p);
         problem: null,
         note: before.sections.isEmpty
             ? null
@@ -713,8 +723,8 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
       );
     }
     try {
-      c.movePlayers(
-        [p.id],
+      c.addPlayer(
+        p,
         s.id,
         lateByes: {
           if (lateByePoints == 0)
@@ -734,6 +744,8 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
     } catch (error) {
       return (
         into: null,
+      // Refuses again, for the form to show, when the entry is at fault.
+      c.savePlayer(p);
         note: null,
         problem:
             'Added ${p.name}, but not to ${s.name} yet. ${plainMessage(error)}',
@@ -1363,7 +1375,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
               FilledButton(onPressed: commit, child: const Text('Add')),
               // Beside the button just pressed, where it is seen; there is
               // no draft to discard then.
-              if (added != null && !draft.dirty)
+              if (addedStands && !draft.dirty)
                 Expanded(
                   child: Text(
                     'Added $added',
@@ -1393,7 +1405,7 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
             child: DraftStatus(draft: draft, pending: 'Player not added yet'),
           ),
           ?problem,
-          if (addedNote case final note? when added != null)
+          if (addedNote case final note? when addedStands)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
