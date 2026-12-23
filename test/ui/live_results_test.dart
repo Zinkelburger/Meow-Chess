@@ -747,6 +747,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('live-results')), findsNothing);
   });
+
+  test('website results go into a quad a latecomer completed', () async {
+    final c = fixture(count: 7);
+    addTearDown(c.dispose);
+    c.importPlayers([Player(id: 'late', name: 'Late Comer', rating: 2100)]);
+    c.movePlayers(['late'], c.event!.sections.last.id);
+    c.createSections([
+      for (final p in c.event!.players) p.id,
+    ], format: Format.quad);
+    expect(c.event!.sections.first.players, contains('late'));
+    var page = pageOf(c, results: {1: ('1', '0'), 2: ('½', '½')});
+    final live = LiveResults(
+      c,
+      loader: (_) async => page,
+      interval: const Duration(hours: 1),
+    );
+    addTearDown(live.dispose);
+    live.start(url);
+    await live.check();
+    expect(live.reading.differences, isEmpty);
+    List<Outcome> firstRound() => [
+      for (final g in c.event!.sections.first.rounds.first.games) g.outcome,
+    ];
+    expect(firstRound(), [Outcome.whiteWin, Outcome.draw]);
+    // And a correction on the website is followed.
+    page = pageOf(c, results: {1: ('0', '1'), 2: ('½', '½')});
+    await live.check();
+    expect(firstRound(), [Outcome.blackWin, Outcome.draw]);
+  });
 }
 
 /// Pairs on this isolate, and only once [gate] opens, so a test can act
