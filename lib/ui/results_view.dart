@@ -1231,8 +1231,15 @@ class ResultsViewState extends State<ResultsView> {
           : null,
       onPartners: (s) => showBughousePartners(context, c, sectionId: s.id),
       roundNumbers: roundNumbers,
-      // Quads list their whole schedule beside a Swiss section's round.
-      selectedRound: sections.any(selection.allRoundsOf)
+      // Quads list their whole schedule beside a Swiss section's round, and
+      // Swiss sections can be a round apart: no one round is on screen then.
+      selectedRound:
+          sections.any(selection.allRoundsOf) ||
+              {
+                    for (final (s, r) in shown)
+                      if (!hasFixedQuadSchedule(s)) r.number,
+                  }.length >
+                  1
           ? null
           : selection.selectedRound ?? roundNumbers.lastOrNull,
       showAllRounds: selection.showAllRounds,

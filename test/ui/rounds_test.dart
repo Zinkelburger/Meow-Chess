@@ -224,4 +224,34 @@ void main() {
     expect(find.text('assumed'), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('with sections in different rounds on screen, no one round is '
+      'lit', (tester) async {
+    final c = fixture(format: Format.swiss);
+    addTearDown(c.dispose);
+    c.post((await tester.runAsync(() => c.propose()))!);
+    final ahead = c.event!.sections.first.id;
+    finish(c, ahead);
+    c.post((await tester.runAsync(() => c.propose(sectionId: ahead)))!);
+    await mount(tester, c);
+    expect(roundLine(tester), contains('Rounds 1'));
+    List<String> lit() => [
+      for (final chip in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)))
+        if (chip.selected) (chip.label as Text).data!,
+    ];
+    expect(lit(), isEmpty);
+    await tester.tap(find.widgetWithText(ChoiceChip, '1'));
+    await tester.pumpAndSettle();
+    expect(lit(), ['1']);
+    // Both in round 2: that one is on screen, and lit.
+    finish(c, c.event!.sections.last.id);
+    c.post(
+      (await tester.runAsync(
+        () => c.propose(sectionId: c.event!.sections.last.id),
+      ))!,
+    );
+    await tester.pumpAndSettle();
+    expect(lit(), ['2']);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
