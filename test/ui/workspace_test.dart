@@ -228,7 +228,7 @@ void main() {
     // And what comes after, by the names of the buttons that do it.
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('welcome-next'))).data,
-      allOf(contains('Set up'), contains('Create pairings')),
+      allOf(contains('section'), contains('Create pairings')),
     );
     // Nothing here is the one next step, so nothing is filled.
     expect(find.byType(FilledButton), findsNothing);

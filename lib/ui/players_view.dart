@@ -144,8 +144,8 @@ class _PlayersViewState extends State<PlayersView> {
   }
 
   /// A file or pasted list is in. Sections it started wait for their
-  /// rounds, so Set up opens for them; otherwise the import is confirmed
-  /// at the right.
+  /// rounds, so Set up opens for them, and with no section at all New section
+  /// opens; otherwise the import is confirmed at the right.
   void imported(String summary) {
     final setUp = widget.onSetUp;
     if (setUp != null && c.event!.sections.any((s) => s.roundsUnset)) {
@@ -153,6 +153,12 @@ class _PlayersViewState extends State<PlayersView> {
       // The paste form is done with; Set up closes onto the players.
       if (side == PlayersSide.paste) showSide(restingSide);
       setUp();
+      return;
+    }
+    // With no section yet, making one is next, as after Add from URL.
+    if (!widget.standingsOnly && c.event!.sections.isEmpty) {
+      showUndoNotice(context, c, summary);
+      showSide(PlayersSide.newSection);
       return;
     }
     showDone('Import saved', summary);

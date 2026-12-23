@@ -616,7 +616,7 @@ void main() {
           everySection: true,
           showAllRounds: true,
         ),
-        'Earlier rounds are read-only',
+        'Earlier: read-only',
       );
     });
 

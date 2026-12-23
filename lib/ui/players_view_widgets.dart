@@ -98,7 +98,7 @@ class _Welcome extends StatelessWidget {
               const Divider(height: 1),
               const SizedBox(height: 16),
               Text(
-                'Next: Set up for the format and rounds, then Create pairings.',
+                'Next: make a section, then Create pairings.',
                 key: const ValueKey('welcome-next'),
                 style: _muted(context),
               ),
@@ -833,7 +833,7 @@ class _CrosstableToolbar extends StatelessWidget {
               liveRegion: true,
               child: Text(
                 key: const ValueKey('standing-key-hint'),
-                'Not a result key. $resultKeyHint · $moreResultKeys',
+                wrongKeyHint,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,

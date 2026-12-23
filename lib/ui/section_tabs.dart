@@ -349,7 +349,9 @@ class SectionTabs extends StatelessWidget {
         .expand((r) => r.games)
         .where((g) => !g.outcome.resolved)
         .length;
-    return missing == 0 ? 'All results in' : '$missing missing';
+    return missing == 0
+        ? 'All results in'
+        : '$missing ${missing == 1 ? 'result' : 'results'} missing';
   }
 
   /// A section tab's second line: players, then the latest round's state,
@@ -615,7 +617,7 @@ class SectionTabs extends StatelessWidget {
           child: Text(
             section.rounds.isEmpty
                 ? 'Delete section'
-                : 'Delete unavailable after pairings',
+                : 'Paired, so it can\'t be deleted',
           ),
         ),
       ],

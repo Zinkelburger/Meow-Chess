@@ -1107,10 +1107,10 @@ class _Legend extends StatelessWidget {
             height(longestLine, lineStyle),
           );
           final keys = [
-            height('$drawKeyHint · $resultKeyHint', bold),
-            height('Not a result key. $resultKeyHint · $moreResultKeys', bold),
-            height('${longestForfeitKeyHint()} · $gridKeyHint', style),
-            height('$resultKeyHint · $gridKeyHint', style),
+            height(drawKeyHint, bold),
+            height(wrongKeyHint, bold),
+            height(longestForfeitKeyHint(), style),
+            height(resultKeyHint, style),
           ].fold(0.0, math.max);
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -1141,12 +1141,10 @@ class _Legend extends StatelessWidget {
                   liveRegion: invalidKey,
                   child: Text(
                     invalidKey && drawHint
-                        ? '$drawKeyHint · $resultKeyHint'
+                        ? drawKeyHint
                         : invalidKey
-                        ? 'Not a result key. $resultKeyHint · $moreResultKeys'
-                        : forfeitHint != null
-                        ? '$forfeitHint · $gridKeyHint'
-                        : '$resultKeyHint · $gridKeyHint',
+                        ? wrongKeyHint
+                        : forfeitHint ?? resultKeyHint,
                     key: const ValueKey('result-key-legend'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

@@ -1429,8 +1429,15 @@ PrizeAllocation allocatePrizes(Event event, Section section) {
       });
   final trophyWinner = <String, String>{}, trophyNotes = <String, String>{};
   for (final (i, e) in entrants.indexed) {
+    // A trophy for a later place is not for someone who finished above it,
+    // though the places before it carry only cash.
+    bool reached(Prize p) =>
+        entrants.take(i).where((o) => eligible(o, p)).length >= p.place - 1;
     final prize = trophies
-        .where((p) => !trophyWinner.containsKey(p.id) && eligible(e, p))
+        .where(
+          (p) =>
+              !trophyWinner.containsKey(p.id) && eligible(e, p) && reached(p),
+        )
         .firstOrNull;
     if (prize == null) continue;
     trophyWinner[prize.id] = e.id;
