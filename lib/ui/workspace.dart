@@ -680,6 +680,7 @@ class _WorkspaceState extends State<Workspace> {
         key: const ValueKey('reports'),
         controller: c,
         onResults: (id) => pickSection(id, next: TaskView.results),
+        onPlayers: (id) => pickSection(id, next: TaskView.players),
         onBackups: showBackups,
       ),
     ),

@@ -99,7 +99,7 @@ String? _textProblem(String value, int width) {
 String _day(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-enum ReportDestination { event, report, player, section, results }
+enum ReportDestination { event, report, player, players, section, results }
 
 class ReportRepair {
   const ReportRepair(this.label, this.destination, {this.id, this.field});
@@ -571,7 +571,12 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
   final reported = built.sections;
   final sections = [for (final r in reported) r.section];
   if (e.practice) add('Practice copies cannot produce rating reports.');
-  if (sections.isEmpty) add('Create sections and add players first.');
+  if (sections.isEmpty) {
+    add(
+      'Create sections and add players first.',
+      repairs: [const ReportRepair('Go to Players', ReportDestination.players)],
+    );
+  }
   for (final s in e.sections.where((s) => s.unrated && s.players.isNotEmpty)) {
     add(
       '${s.name}: ${s.format == Format.bughouse
@@ -753,7 +758,16 @@ List<ReportIssue> _issues(Event e, _Report built, DateTime? today) {
       ),
     );
     if (r.rows.length < 2) {
-      add('Section ${s.name} needs at least two players to be rated.');
+      add(
+        'Section ${s.name} needs at least two players to be rated.',
+        repairs: [
+          ReportRepair(
+            'Go to ${s.name} players',
+            ReportDestination.players,
+            id: s.id,
+          ),
+        ],
+      );
     }
     if (r.columns > 32 || r.rows.length > 9999) {
       add(

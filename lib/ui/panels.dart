@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -1451,7 +1452,11 @@ class _PrintPanelState extends State<PrintPanel> {
       return number == 0 ? 'Before round 1' : 'Round $number';
     }
 
-    final labels = scopedSections.map(scopeLabel).toSet();
+    // Which sections are at which round: one line per round when they differ.
+    final byRound = <String, List<String>>{};
+    for (final s in scopedSections) {
+      byRound.putIfAbsent(scopeLabel(s), () => []).add(s.name);
+    }
     // A round printed for every section leaves out those that have not got
     // to it; the director is told which.
     final leftOut = [
@@ -1461,6 +1466,8 @@ class _PrintPanelState extends State<PrintPanel> {
             s.name,
     ];
     final canPrint = preview.canPrint(currentRevision);
+    final colors = Theme.of(context).colorScheme;
+    final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
     return SidePanel(
       key: const ValueKey('print-panel'),
       title: '$what · ${section?.name ?? 'all sections'}',
@@ -1469,319 +1476,542 @@ class _PrintPanelState extends State<PrintPanel> {
       onClose: widget.onClose,
       children: [
         LayoutBuilder(
-          builder: (context, layout) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: layout.maxHeight * 0.5),
-                child: SingleChildScrollView(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (ranking) ...[
-                          // Each sheet is a whole word on its own chip, and
-                          // the chips wrap: equal segments in one row broke
-                          // "Crosstable" across two lines in this column.
-                          Wrap(
-                            key: const ValueKey('print-ranking-kind'),
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final (kind, label) in const [
-                                (ReportKind.standings, 'Standings'),
-                                (ReportKind.crosstable, 'Crosstable'),
-                                (ReportKind.wallChart, 'Wall chart'),
-                                (ReportKind.prizes, 'Prizes'),
-                              ])
-                                ChoiceChip(
-                                  key: ValueKey('print-kind-${kind.name}'),
-                                  chipAnimationStyle: noChipAnimation,
-                                  label: Text(label, softWrap: false),
-                                  selected: widget.kind == kind,
-                                  onSelected: (_) {
-                                    if (kind == widget.kind) return;
-                                    showPrint(
-                                      context,
-                                      widget.controller?.event ?? snapshot,
-                                      sectionId: widget.sectionId,
-                                      ceiling: widget.ceiling,
-                                      forPrizes: widget.forPrizes,
-                                      kind: kind,
-                                    );
-                                  },
-                                ),
+          builder: (context, layout) {
+            // In a low window with large text the whole panel scrolls,
+            // rather than squeeze its parts into each other.
+            final height = math.max(
+              layout.maxHeight,
+              MediaQuery.textScalerOf(context).scale(320),
+            );
+            return SingleChildScrollView(
+              child: SizedBox(
+                height: height,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // What goes on the paper. Only this part scrolls, when text is
+                    // large or many sections differ, so Print is never cut off.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: height * 0.4),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (ranking) ...[
+                              _kinds(context),
+                              const SizedBox(height: 8),
                             ],
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        // What is on the paper, per section when rounds differ.
-                        Text(
-                          labels.length == 1
-                              ? labels.single
-                              : [
-                                  for (final s in scopedSections)
-                                    '${s.name}: ${scopeLabel(s)}',
-                                ].join('\n'),
-                          key: const ValueKey('print-scope'),
-                        ),
-                        if (leftOut.isNotEmpty)
-                          Text(
-                            'Not on these sheets, with no round '
-                            '${widget.roundNumber}: ${leftOut.join(', ')}',
-                            key: const ValueKey('print-left-out'),
-                          ),
-                        if (stale) ...[
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Out of date — the event has changed.',
-                            key: ValueKey('print-stale'),
-                          ),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              OutlinedButton(
-                                onPressed: refresh,
-                                child: const Text('Refresh preview'),
+                            // Side by side while they fit, one above the other
+                            // when large text or many sections need the width.
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              spacing: 12,
+                              children: [
+                                Text(
+                                  byRound.length == 1
+                                      ? byRound.keys.single
+                                      : [
+                                          for (final MapEntry(:key, :value)
+                                              in byRound.entries)
+                                            '$key: ${value.join(', ')}',
+                                        ].join('\n'),
+                                  key: const ValueKey('print-scope'),
+                                  style: muted,
+                                ),
+                                Text(
+                                  service.a4 ? 'A4 paper' : 'Letter paper',
+                                  key: const ValueKey('print-paper-size'),
+                                  style: muted,
+                                ),
+                              ],
+                            ),
+                            if (leftOut.isNotEmpty)
+                              Text(
+                                'Not on these sheets, with no round '
+                                '${widget.roundNumber}: ${leftOut.join(', ')}',
+                                key: const ValueKey('print-left-out'),
+                                style: muted,
                               ),
-                              if (!canPrint)
-                                TextButton(
-                                  onPressed: () => setState(
-                                    () => preview = preview.approve(
-                                      currentRevision,
+                            if (widget.ceiling > 0)
+                              Text(
+                                'Prize class: Under ${widget.ceiling}',
+                                style: muted,
+                              ),
+                            if (widget.forPrizes)
+                              Text(
+                                'Excluding early round-robin withdrawals',
+                                style: muted,
+                              ),
+                            if (pairingSheet)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: PlainCheckRow(
+                                  key: const ValueKey('print-alphabetical'),
+                                  title: Text(
+                                    scopedSections.length > 1
+                                        ? 'Also list every player by name'
+                                        : 'Also list each round by name',
+                                  ),
+                                  value: alphabetical,
+                                  onChanged: printing
+                                      ? null
+                                      : (v) {
+                                          alphabetical = v;
+                                          refresh();
+                                        },
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      child: _PrintActions(
+                        onClose: widget.onClose,
+                        items: (first) => _moreItems(
+                          first,
+                          canPrint: canPrint,
+                          ranking: ranking,
+                          pairingSheet: pairingSheet,
+                        ),
+                        children: [
+                          FilledButton.icon(
+                            key: const ValueKey('print-preview'),
+                            onPressed: canPrint && !printing
+                                ? printPreview
+                                : null,
+                            // The label stays while printing and an hourglass takes
+                            // the icon's place, so the buttons beside it do not
+                            // move.
+                            icon: printing
+                                ? const Icon(
+                                    Icons.hourglass_top,
+                                    semanticLabel: 'Printing',
+                                  )
+                                : const Icon(Icons.print_outlined),
+                            label: const Text('Print'),
+                          ),
+                          OutlinedButton(
+                            key: const ValueKey('save-pdf'),
+                            onPressed: canPrint ? savePdf : null,
+                            child: const Text('Save PDF'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Stack(
+                        key: const ValueKey('print-sheet'),
+                        children: [
+                          Positioned.fill(child: _preview(context)),
+                          // A question or a warning lies over the top of the
+                          // preview, under the buttons it is about, so neither
+                          // they nor the page move.
+                          if (stale || printers != null)
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: height * 0.4,
+                                ),
+                                child: Container(
+                                  key: const ValueKey('print-notice'),
+                                  decoration: BoxDecoration(
+                                    color: colors.surfaceContainerHigh,
+                                    border: Border.symmetric(
+                                      horizontal: BorderSide(
+                                        color: colors.outlineVariant,
+                                      ),
                                     ),
                                   ),
-                                  child: const Text('Print older version'),
-                                ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                        if (printers case final available?) ...[
-                          // The first print, or Choose printer…, asks here.
-                          PlainSelect<Printer?>(
-                            key: const ValueKey('print-printer'),
-                            label: 'Printer',
-                            value: printer,
-                            options: [
-                              for (final p in available)
-                                SelectOption(p, p.name),
-                            ],
-                            onChanged: (p) => setState(() => printer = p),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              FilledButton.icon(
-                                key: const ValueKey('print-to-printer'),
-                                onPressed: printer == null
-                                    ? null
-                                    : () => finishChoice(printer),
-                                icon: const Icon(Icons.print_outlined),
-                                label: const Text('Print'),
-                              ),
-                              TextButton(
-                                key: const ValueKey('print-cancel-printer'),
-                                onPressed: () => finishChoice(null),
-                                child: const Text('Cancel'),
-                              ),
-                              TextButton(
-                                key: const ValueKey('print-refresh-printers'),
-                                onPressed: refreshPrinters,
-                                child: const Text('Refresh list'),
-                              ),
-                            ],
-                          ),
-                        ] else
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              FilledButton.icon(
-                                key: const ValueKey('print-preview'),
-                                onPressed: canPrint && !printing
-                                    ? printPreview
-                                    : null,
-                                // The label stays while printing and an
-                                // hourglass takes the icon's place, so the
-                                // buttons beside it do not move.
-                                icon: printing
-                                    ? const Icon(
-                                        Icons.hourglass_top,
-                                        semanticLabel: 'Printing',
-                                      )
-                                    : const Icon(Icons.print_outlined),
-                                label: const Text('Print'),
-                              ),
-                              TextButton(
-                                onPressed: canPrint && !printing
-                                    ? () => printPreview(changePrinter: true)
-                                    : null,
-                                child: const Text('Choose printer…'),
-                              ),
-                              // A browser's Print already opens its own window.
-                              if (!kIsWeb)
-                                TextButton(
-                                  key: const ValueKey('print-system-dialog'),
-                                  onPressed: canPrint && !printing
-                                      ? printWithDialog
-                                      : null,
-                                  child: const Text('Copies and options…'),
-                                ),
-                              TextButton(
-                                key: const ValueKey('save-pdf'),
-                                onPressed: canPrint ? savePdf : null,
-                                child: const Text('Save PDF'),
-                              ),
-                            ],
-                          ),
-                        if (ranking) ...[
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (widget.kind != ReportKind.prizes)
-                                TextButton(
-                                  key: const ValueKey('save-standings-csv'),
-                                  onPressed: () => saveFile(csv: true),
-                                  child: const Text('Save CSV'),
-                                ),
-                              TextButton(
-                                key: const ValueKey('save-crosstable-text'),
-                                onPressed: () => saveFile(csv: false),
-                                child: Text(
-                                  widget.kind == ReportKind.prizes
-                                      ? 'Save text prize report'
-                                      : 'Save text crosstable',
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      12,
+                                      16,
+                                      12,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (stale) _staleNotice(canPrint),
+                                        if (stale && printers != null)
+                                          const SizedBox(height: 16),
+                                        if (printers case final available?)
+                                          _printerChoice(available),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
                         ],
-                        if (pairingSheet &&
-                            scopedSections.any(swissSysExportable)) ...[
-                          const SizedBox(height: 8),
-                          TextButton(
-                            key: const ValueKey('save-swisssys'),
-                            onPressed: canPrint ? saveSwissSys : null,
-                            child: const Text('Save SwissSys files'),
-                          ),
-                        ],
-                        if (pairingSheet &&
-                            scopedSections.any(
-                              (s) => pgnExportable(s) && s.rounds.isNotEmpty,
-                            )) ...[
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              key: const ValueKey('save-pgn'),
-                              onPressed: canPrint ? savePgn : null,
-                              child: const Text('Save PGN headers'),
-                            ),
-                          ),
-                        ],
-                        if (savedPath != null)
-                          SelectableText(
-                            'Saved to $savedPath',
-                            key: const ValueKey('print-saved'),
-                          ),
-                        if (paperNote case final note?)
-                          Text(note, key: const ValueKey('print-paper-note')),
-                        if (pairingSheet)
-                          PlainCheckRow(
-                            key: const ValueKey('print-alphabetical'),
-                            title: Text(
-                              scopedSections.length > 1
-                                  ? 'Also list every player by name'
-                                  : 'Also list each round by name',
-                            ),
-                            value: alphabetical,
-                            onChanged: printing
-                                ? null
-                                : (v) {
-                                    alphabetical = v;
-                                    refresh();
-                                  },
-                          ),
-                        const SizedBox(height: 8),
-                        PlainSelect<bool>(
-                          key: const ValueKey('print-paper'),
-                          label: 'Paper',
-                          value: service.a4,
-                          options: const [
-                            SelectOption(false, 'Letter'),
-                            SelectOption(true, 'A4'),
-                          ],
-                          onChanged: printing
-                              ? null
-                              : (value) {
-                                  if (value != service.a4) changePaper(value);
-                                },
-                        ),
-                        if (widget.ceiling > 0)
-                          Text('Prize class: Under ${widget.ceiling}'),
-                        if (widget.forPrizes)
-                          const Text('Excluding early round-robin withdrawals'),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: FutureBuilder<Uint8List>(
-                  future: preview.pdf,
-                  builder: (context, result) {
-                    if (result.connectionState != ConnectionState.done) {
-                      return const Center(child: Text('Preparing…'));
-                    }
-                    if (result.hasError) {
-                      return SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          children: [
-                            Text(
-                              'Could not make the PDF. ${plainMessage(result.error!)}',
-                            ),
-                            TextButton(
-                              onPressed: () => setState(() {
-                                preview = createPreview(snapshot);
-                              }),
-                              child: const Text('Retry'),
-                            ),
-                          ],
-                        ),
-                      );
-                    }
-                    if (!result.hasData) {
-                      return const Center(child: Text('Preparing…'));
-                    }
-                    return PdfPreview(
-                      build: (_) => result.data!,
-                      canChangePageFormat: false,
-                      canChangeOrientation: false,
-                      canDebug: false,
-                      allowSharing: false,
-                      allowPrinting: false,
-                      useActions: false,
-                      scrollViewDecoration: BoxDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerLow,
                       ),
-                      pdfFileName: 'meow-r${snapshot.revision}.pdf',
-                    );
-                  },
+                    ),
+                    // Under the preview, which gives up the room: the page above
+                    // it stays where it is.
+                    if (savedPath != null || paperNote != null)
+                      Container(
+                        constraints: BoxConstraints(maxHeight: height * 0.25),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: colors.outlineVariant),
+                          ),
+                        ),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (savedPath != null)
+                                  SelectableText(
+                                    'Saved to $savedPath',
+                                    key: const ValueKey('print-saved'),
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                if (paperNote case final note?)
+                                  Text(
+                                    note,
+                                    key: const ValueKey('print-paper-note'),
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            );
+          },
         ),
       ],
     );
   }
+
+  /// Which sheet of the same standings: each a whole word on its own chip,
+  /// close enough to share one line at the usual text size and wrapping
+  /// whole at a larger one.
+  Widget _kinds(BuildContext context) => Wrap(
+    key: const ValueKey('print-ranking-kind'),
+    spacing: 4,
+    runSpacing: 4,
+    children: [
+      for (final (kind, label) in const [
+        (ReportKind.standings, 'Standings'),
+        (ReportKind.crosstable, 'Crosstable'),
+        (ReportKind.wallChart, 'Wall chart'),
+        (ReportKind.prizes, 'Prizes'),
+      ])
+        ChoiceChip(
+          key: ValueKey('print-kind-${kind.name}'),
+          chipAnimationStyle: noChipAnimation,
+          label: Text(
+            label,
+            softWrap: false,
+            style: const TextStyle(fontSize: 13),
+          ),
+          labelPadding: EdgeInsets.zero,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          selected: widget.kind == kind,
+          onSelected: (_) {
+            if (kind == widget.kind) return;
+            showPrint(
+              context,
+              widget.controller?.event ?? snapshot,
+              sectionId: widget.sectionId,
+              ceiling: widget.ceiling,
+              forPrizes: widget.forPrizes,
+              kind: kind,
+            );
+          },
+        ),
+    ],
+  );
+
+  /// Everything done now and then rather than at every print, in one list.
+  /// The first choice that can be made now takes [first], where the keyboard
+  /// starts.
+  List<Widget> _moreItems(
+    FocusNode first, {
+    required bool canPrint,
+    required bool ranking,
+    required bool pairingSheet,
+  }) {
+    var given = false;
+    FocusNode? start(bool enabled) {
+      if (given || !enabled) return null;
+      given = true;
+      return first;
+    }
+
+    Widget paper(bool a4, String label) => MergeSemantics(
+      child: Semantics(
+        checked: service.a4 == a4,
+        inMutuallyExclusiveGroup: true,
+        child: MenuItemButton(
+          key: ValueKey(a4 ? 'print-paper-a4' : 'print-paper-letter'),
+          focusNode: start(!printing),
+          leadingIcon: SizedBox(
+            width: 18,
+            child: service.a4 == a4 ? const Icon(Icons.check, size: 18) : null,
+          ),
+          onPressed: printing
+              ? null
+              : () {
+                  if (service.a4 != a4) changePaper(a4);
+                },
+          child: Text(label),
+        ),
+      ),
+    );
+    // Lined up with the paper sizes, whose check needs the room.
+    Widget item(String key, String label, VoidCallback? onPressed) =>
+        MenuItemButton(
+          key: ValueKey(key),
+          focusNode: start(onPressed != null),
+          leadingIcon: const SizedBox(width: 18),
+          onPressed: onPressed,
+          child: Text(label),
+        );
+    // Made in the order listed, so the first to be ready takes [first].
+    final everyPrint = [
+      item(
+        'print-choose-printer',
+        'Choose printer…',
+        canPrint && !printing ? () => printPreview(changePrinter: true) : null,
+      ),
+      // A browser's Print already opens its own window.
+      if (!kIsWeb)
+        item(
+          'print-system-dialog',
+          'Copies and options…',
+          canPrint && !printing ? printWithDialog : null,
+        ),
+      const Divider(),
+      paper(false, 'Letter paper'),
+      paper(true, 'A4 paper'),
+    ];
+    final files = [
+      if (ranking && widget.kind != ReportKind.prizes)
+        item('save-standings-csv', 'Save CSV', () => saveFile(csv: true)),
+      if (ranking)
+        item(
+          'save-crosstable-text',
+          widget.kind == ReportKind.prizes
+              ? 'Save text prize report'
+              : 'Save text crosstable',
+          () => saveFile(csv: false),
+        ),
+      if (pairingSheet && scopedSections.any(swissSysExportable))
+        item(
+          'save-swisssys',
+          'Save SwissSys files',
+          canPrint ? saveSwissSys : null,
+        ),
+      if (pairingSheet &&
+          scopedSections.any((s) => pgnExportable(s) && s.rounds.isNotEmpty))
+        item('save-pgn', 'Save PGN headers', canPrint ? savePgn : null),
+    ];
+    return [...everyPrint, if (files.isNotEmpty) const Divider(), ...files];
+  }
+
+  Widget _staleNotice(bool canPrint) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text(
+        'Out of date — the event has changed.',
+        key: ValueKey('print-stale'),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        children: [
+          OutlinedButton(
+            onPressed: refresh,
+            child: const Text('Refresh preview'),
+          ),
+          if (!canPrint)
+            TextButton(
+              onPressed: () =>
+                  setState(() => preview = preview.approve(currentRevision)),
+              child: const Text('Print older version'),
+            ),
+        ],
+      ),
+    ],
+  );
+
+  /// The first print, or Choose printer…, asks here; the Print above waits.
+  Widget _printerChoice(List<Printer> available) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PlainSelect<Printer?>(
+        key: const ValueKey('print-printer'),
+        label: 'Printer',
+        value: printer,
+        options: [for (final p in available) SelectOption(p, p.name)],
+        onChanged: (p) => setState(() => printer = p),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        children: [
+          FilledButton.icon(
+            key: const ValueKey('print-to-printer'),
+            onPressed: printer == null ? null : () => finishChoice(printer),
+            icon: const Icon(Icons.print_outlined),
+            label: const Text('Print'),
+          ),
+          TextButton(
+            key: const ValueKey('print-cancel-printer'),
+            onPressed: () => finishChoice(null),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const ValueKey('print-refresh-printers'),
+            onPressed: refreshPrinters,
+            child: const Text('Refresh list'),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _preview(BuildContext context) => FutureBuilder<Uint8List>(
+    future: preview.pdf,
+    builder: (context, result) {
+      if (result.connectionState != ConnectionState.done) {
+        return const Center(child: Text('Preparing…'));
+      }
+      if (result.hasError) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              Text('Could not make the PDF. ${plainMessage(result.error!)}'),
+              TextButton(
+                onPressed: () => setState(() {
+                  preview = createPreview(snapshot);
+                }),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        );
+      }
+      if (!result.hasData) {
+        return const Center(child: Text('Preparing…'));
+      }
+      return PdfPreview(
+        build: (_) => result.data!,
+        canChangePageFormat: false,
+        canChangeOrientation: false,
+        canDebug: false,
+        allowSharing: false,
+        allowPrinting: false,
+        useActions: false,
+        scrollViewDecoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+        ),
+        pdfFileName: 'meow-r${snapshot.revision}.pdf',
+      );
+    },
+  );
+}
+
+/// The Print panel's buttons, ending in More: the list of what is done now
+/// and then. The list opens at once under the whole row, as wide as it, so
+/// it stays inside the panel; the keyboard starts on its first choice, and
+/// Esc closes the list and not the panel behind it.
+class _PrintActions extends StatefulWidget {
+  const _PrintActions({
+    required this.children,
+    required this.items,
+    required this.onClose,
+  });
+
+  /// Closes the panel.
+  final VoidCallback onClose;
+  final List<Widget> children;
+
+  /// The list's choices, given the focus node its first one takes.
+  final List<Widget> Function(FocusNode first) items;
+  @override
+  State<_PrintActions> createState() => _PrintActionsState();
+}
+
+class _PrintActionsState extends State<_PrintActions> {
+  final menu = MenuController();
+  final button = FocusNode(debugLabel: 'print more'),
+      first = FocusNode(debugLabel: 'print more, first choice');
+
+  @override
+  void dispose() {
+    button.dispose();
+    first.dispose();
+    super.dispose();
+  }
+
+  void toggle() {
+    if (menu.isOpen) return menu.close();
+    button.requestFocus();
+    menu.open();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && menu.isOpen && first.context != null) first.requestFocus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => MenuAnchor(
+      controller: menu,
+      childFocusNode: button,
+      consumeOutsideTap: true,
+      crossAxisUnconstrained: false,
+      style: MenuStyle(
+        minimumSize: WidgetStatePropertyAll(Size(box.maxWidth, 0)),
+      ),
+      menuChildren: widget.items(first),
+      // A menu's own Esc goes to the page's text selection when the list is
+      // closed, and stops there; so these buttons answer it themselves.
+      builder: (context, _, _) => CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              menu.isOpen ? menu.close() : widget.onClose(),
+        },
+        child: SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ...widget.children,
+              OutlinedButton.icon(
+                key: const ValueKey('print-more'),
+                focusNode: button,
+                icon: const Icon(Icons.expand_more, size: 18),
+                iconAlignment: IconAlignment.end,
+                label: const Text('More'),
+                onPressed: toggle,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 void showPrint(

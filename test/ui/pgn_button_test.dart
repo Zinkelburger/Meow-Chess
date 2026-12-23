@@ -9,6 +9,7 @@ import 'package:meow_chess/infrastructure/reports.dart';
 import 'package:meow_chess/ui/panels.dart';
 
 import '../support.dart';
+import 'dock_host.dart';
 
 void main() {
   final saved = <(String, String)>[];
@@ -44,7 +45,7 @@ void main() {
 
     // Nothing is paired yet: there is nothing to save.
     await tester.pumpWidget(panel(c, ReportKind.packet));
-    await tester.pump();
+    await openPrintMore(tester);
     expect(find.byKey(const ValueKey('save-pgn')), findsNothing);
     await tester.pumpWidget(const SizedBox());
 
@@ -52,7 +53,7 @@ void main() {
     c.post(batch!);
     await tester.pumpWidget(panel(c, ReportKind.packet));
     await tester.pump();
-    await tester.ensureVisible(find.byKey(const ValueKey('save-pgn')));
+    await openPrintMore(tester);
     await tester.tap(find.byKey(const ValueKey('save-pgn')));
     // The preview keeps animating, so settle by hand.
     await tester.pump();
@@ -66,7 +67,7 @@ void main() {
 
     // A player list has no games to save.
     await tester.pumpWidget(panel(c, ReportKind.sections));
-    await tester.pump();
+    await openPrintMore(tester);
     expect(find.byKey(const ValueKey('save-pgn')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
