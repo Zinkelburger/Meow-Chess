@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../application/tournament_controller.dart';
 import '../domain/model.dart';
 import '../domain/prizes.dart';
+import '../domain/standings.dart';
 import '../domain/team_standings.dart';
 import '../domain/upsets.dart';
 import '../infrastructure/reports.dart' show ReportKind, reportName;
@@ -85,6 +86,30 @@ class AwardRow {
   /// The same prize before anything is played: nobody holds it.
   AwardRow get undecided =>
       AwardRow(key: key, prize: prize, award: award, winner: '');
+}
+
+/// Why [section]'s prizes can go to somebody its crosstable does not show
+/// first, or null when nothing was set aside: games against a player who left
+/// a quad or round robin before playing half their games do not count.
+String? leftEarly(Event event, Section section) {
+  if (!section.players.any((id) => event.player(id).withdrawn)) return null;
+  final counted = {
+    for (final row in standings(event, section, forPrizes: true)) row.player.id,
+  };
+  final names = [
+    for (final id in section.players)
+      if (!counted.contains(id) &&
+          section.rounds
+              .expand((r) => r.games)
+              .any(
+                (g) => g.outcome.resolved && (g.white == id || g.black == id),
+              ))
+        reportName(event.player(id).name),
+  ];
+  return names.isEmpty
+      ? null
+      : '${nameList(names)} left before playing half their games, so games '
+            'against them do not count for prizes.';
 }
 
 /// How many players sharing a prize are named while play goes on.
@@ -267,8 +292,8 @@ String _award(Prize p, int paidCents) => [
 ].join(' + ');
 
 /// The end of the day on one page: every section's awards in announced
-/// order, who takes each one, and a tick as each is handed out. Lives at
-/// the top of Reports once play has started.
+/// order, who takes each one, and a tick as each is handed out. Lives on
+/// Export, below the rating report.
 class AwardsBoard extends StatefulWidget {
   const AwardsBoard({
     required this.controller,
@@ -337,13 +362,19 @@ class _AwardsBoardState extends State<AwardsBoard> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             JobHeading('Awards', focusNode: widget.heading),
-            if (prized.isNotEmpty)
-              OutlinedButton.icon(
+            // Its room is kept, so the first prize moves nothing below it.
+            Visibility(
+              visible: prized.isNotEmpty,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: OutlinedButton.icon(
                 key: const ValueKey('print-prizes'),
                 onPressed: () => showPrint(context, e, kind: ReportKind.prizes),
                 icon: const Icon(Icons.print_outlined, size: 18),
                 label: const Text('Print awards sheet'),
               ),
+            ),
           ],
         ),
         const SizedBox(height: 4),
@@ -417,6 +448,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
             );
     }
     final ticks = handed;
+    final early = leftEarly(e, s);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -443,6 +475,15 @@ class _AwardsBoardState extends State<AwardsBoard> {
             ],
           ),
         ),
+        if (early != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: SelectableText(
+              early,
+              key: ValueKey('awards-left-${s.id}'),
+              style: muted,
+            ),
+          ),
         ?upset,
       ],
     );
@@ -531,7 +572,11 @@ class _AwardsBoardState extends State<AwardsBoard> {
                 fontFeatures: tabular,
               ),
             ),
-            TextSpan(text: ' pts', style: muted.copyWith(fontSize: 12)),
+            TextSpan(
+              // Half-points: 2 is one point.
+              text: r.points == 2 ? ' pt' : ' pts',
+              style: muted.copyWith(fontSize: 12),
+            ),
           ],
         ],
       ),

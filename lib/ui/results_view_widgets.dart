@@ -340,6 +340,8 @@ class _RoundLine extends StatelessWidget {
   final Section? partners;
   final ValueChanged<Section> onPartners;
   final List<int> roundNumbers;
+
+  /// The one round on screen; null while several are.
   final int? selectedRound;
   final bool showAllRounds;
   final ValueChanged<int> onPickRound;
@@ -378,9 +380,7 @@ class _RoundLine extends StatelessWidget {
                       chipAnimationStyle: noChipAnimation,
                       label: Text('$n'),
                       showCheckmark: false,
-                      selected:
-                          !showAllRounds &&
-                          (selectedRound ?? roundNumbers.last) == n,
+                      selected: selectedRound == n,
                       onSelected: (_) => onPickRound(n),
                     ),
                   ChoiceChip(

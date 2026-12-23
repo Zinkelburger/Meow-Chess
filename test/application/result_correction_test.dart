@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/history.dart';
 import 'package:meow_chess/domain/model.dart';
+import 'package:meow_chess/domain/pairing.dart';
 import 'package:meow_chess/domain/result_correction.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import '../support.dart';
@@ -411,5 +412,124 @@ void main() {
     );
     expect(review.changes(Outcome.draw, reason: 'Fifty moves'), isTrue);
     expect(review.changes(Outcome.whiteWin), isTrue);
+  });
+
+  // Eleven players make Quad 1 and a Bottom Swiss of seven. A latecomer added
+  // to the Swiss leaves a move record; nothing below leaves one but combining.
+  for (final (route, regroup)
+      in <(String, void Function(TournamentController))>[
+        (
+          'new quads for everyone',
+          (c) => c.createSections([
+            for (final p in c.event!.players) p.id,
+          ], format: Format.quad),
+        ),
+        (
+          'quads from the Bottom Swiss, which goes',
+          (c) => c.createSections(
+            c.event!.sections.last.players,
+            format: Format.quad,
+          ),
+        ),
+        (
+          'a new Swiss from ticked players, the old sections staying',
+          (c) => c.createSections(
+            ['late', c.event!.sections.first.players.first],
+            format: Format.swiss,
+            name: 'Extra',
+          ),
+        ),
+        (
+          'a swap with a player of Quad 1',
+          (c) => c.swapPlayers(
+            'late',
+            c.event!.sections.first.players.first,
+            c.event!.revision,
+          ),
+        ),
+        (
+          'the quads made over',
+          (c) => c.applyQuads(c.quadPreview(), c.event!.revision),
+        ),
+        (
+          'Holland prelims',
+          (c) => c.makeHolland(
+            groups: 2,
+            qualifiers: 1,
+            players: [for (final p in c.event!.players) p.id],
+          ),
+        ),
+        (
+          'the Bottom Swiss deleted and a section made of who is left',
+          (c) => c
+            ..removeSection(c.event!.sections.last.id)
+            ..addSection('Extra', Format.swiss, 3),
+        ),
+        (
+          'the sections combined',
+          (c) => c.combineSections([
+            c.event!.sections.last.id,
+          ], c.event!.sections.first.id),
+        ),
+        (
+          'combined, then quads again',
+          (c) {
+            c.combineSections([
+              c.event!.sections.last.id,
+            ], c.event!.sections.first.id);
+            c.createSections([
+              for (final p in c.event!.players) p.id,
+            ], format: Format.quad);
+          },
+        ),
+      ]) {
+    test('a latecomer regrouped before play ties no result: $route', () async {
+      final c = fixture(count: 11);
+      addTearDown(c.dispose);
+      final bottom = c.event!.sections.last;
+      expect((bottom.format, bottom.players.length), (Format.swiss, 7));
+      c.importPlayers([Player(id: 'late', name: 'Late Comer', rating: 1500)]);
+      c.movePlayers(['late'], bottom.id);
+      regroup(c);
+      validateEvent(c.event!);
+      final posted = [
+        for (final s in c.event!.sections)
+          if (!hasFixedQuadSchedule(s) && s.players.length > 1) s.id,
+      ];
+      for (final id in posted) {
+        c.post(await c.propose(sectionId: id));
+      }
+      final games = c.pairingEvent.games.toList();
+      expect(games.any((g) => [g.white, g.black].contains('late')), isTrue);
+      for (final g in games) {
+        expect(c.correctionHasDependencies(g.id), isFalse, reason: g.id);
+        c.recordResult(g.id, Outcome.whiteWin);
+      }
+    });
+  }
+
+  test('a player who left the regrouped quad after playing still carried their '
+      'results along', () async {
+    final c = fixture(count: 7);
+    addTearDown(c.dispose);
+    c.importPlayers([Player(id: 'late', name: 'Late Comer', rating: 1500)]);
+    c.movePlayers(['late'], c.event!.sections.last.id);
+    c.createSections([
+      for (final p in c.event!.players) p.id,
+    ], format: Format.quad);
+    final [a, b] = c.pairingEvent.sections;
+    for (final s in [a, b]) {
+      for (final g in s.rounds.first.games) {
+        c.recordResult(g.id, Outcome.whiteWin);
+      }
+    }
+    final from = [a, b].firstWhere((s) => s.players.contains('late'));
+    final to = from == a ? b : a;
+    c.movePlayers(from.players, to.id, reason: 'Combined after round 1');
+    for (final g in from.rounds.first.games) {
+      final review = c.reviewResult(g.id);
+      expect(review.hasTransfers, isTrue);
+      expect(review.connectedSections, {a.id, b.id});
+    }
   });
 }

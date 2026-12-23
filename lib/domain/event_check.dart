@@ -1,9 +1,11 @@
+import 'dart:math' show max, min;
+
 import 'eligibility.dart';
 import 'fixed_schedule.dart';
 import 'membership.dart';
 import 'model.dart';
 import 'name_match.dart' show nearlySameName;
-import 'pairing.dart' show pairingRestricted;
+import 'pairing.dart' show hasFixedQuadSchedule, pairingRestricted, projectQuad;
 import 'prizes.dart';
 import 'section_placement.dart' show unplacedNote, unplacedPlayers;
 import 'us_chess.dart' show isMemberId, nameKey;
@@ -129,7 +131,7 @@ EventCheck checkEvent(Event event, {String? sectionId}) {
   }
   String name(String id) => event.player(id).name;
   final checks = <CheckLine>[
-    _unfinishedRounds(sections),
+    _unfinishedRounds(event, sections),
     _unpaired(event, sections, name),
     _withdrawnOnBoards(event, sections, name),
     _rematches(sections, name),
@@ -168,10 +170,37 @@ List<CheckFinding> pairingConcerns(Event event, Section section, int round) {
   ];
 }
 
-CheckLine _unfinishedRounds(List<Section> sections) {
+CheckLine _unfinishedRounds(Event event, List<Section> sections) {
   final findings = <CheckFinding>[];
   var rounds = 0;
+  // Quads play side by side, so the furthest round any of them has a result
+  // in is the round they are all on; one with nothing typed is behind too.
+  final reached = [
+    for (final s in event.sections.where(hasFixedQuadSchedule))
+      for (final r in s.rounds)
+        if (r.hasPlay) r.number,
+  ].fold(0, max);
   for (final s in sections) {
+    if (hasFixedQuadSchedule(s)) {
+      final schedule = projectQuad(event, s).rounds;
+      rounds += min(schedule.length, max(s.rounds.length, reached));
+      for (final r in schedule.where((r) => r.number < reached)) {
+        final missing = r.games.where((g) => !g.outcome.resolved).length;
+        if (missing == 0) continue;
+        final own = s.rounds.any((x) => x.number > r.number && x.hasPlay);
+        findings.add(
+          CheckFinding(
+            CheckLevel.look,
+            '${s.name}: round ${r.number} is missing '
+            '${_count(missing, 'result')} and '
+            '${own ? 'round ${s.rounds.length} is already up' : 'other quads have results in round $reached'}.',
+            sectionId: s.id,
+            round: r.number,
+          ),
+        );
+      }
+      continue;
+    }
     rounds += s.rounds.length;
     for (final r in s.rounds) {
       final missing = r.games.where((g) => !g.outcome.resolved).length;

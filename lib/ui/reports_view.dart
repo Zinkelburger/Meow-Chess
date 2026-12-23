@@ -345,9 +345,6 @@ class _ReportsViewState extends State<ReportsView> {
     final e = controller.event!, all = ratingIssues(e);
     final fide = hasFideSection(e);
     final usChess = !fide || reportedSections(e).isNotEmpty;
-    final awardsFirst = e.sections.any(
-      (s) => s.rounds.isNotEmpty && s.prizes.list.isNotEmpty,
-    );
     final issues = [
           for (final i in all)
             if (i.blocking) i,
@@ -356,14 +353,9 @@ class _ReportsViewState extends State<ReportsView> {
           for (final i in all)
             if (!i.blocking) i,
         ];
-    final awards = _Job(
-      const ValueKey('jump-awards'),
-      'Awards',
-      awardsSummary(controller),
-      awardsHeading,
-    );
+    // One order, here and down the page, whatever the event has: nothing
+    // changes places when the first prize is added.
     final jobs = [
-      if (awardsFirst) awards,
       if (usChess)
         _Job(
           const ValueKey('jump-us-chess'),
@@ -383,7 +375,12 @@ class _ReportsViewState extends State<ReportsView> {
             problems: open > 0,
           );
         }(),
-      if (!awardsFirst) awards,
+      _Job(
+        const ValueKey('jump-awards'),
+        'Awards',
+        awardsSummary(controller),
+        awardsHeading,
+      ),
     ];
     final page = SingleChildScrollView(
       controller: scroll,
@@ -395,9 +392,6 @@ class _ReportsViewState extends State<ReportsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Once play starts, who wins what is the end of the day's
-              // first question; before then it is prize setup.
-              if (awardsFirst) ...[_awards(), const SizedBox(height: 48)],
               // A FIDE-only event has no US Chess report to make.
               if (usChess) ...[
                 _header(context, e, issues),
@@ -430,7 +424,13 @@ class _ReportsViewState extends State<ReportsView> {
                 const SizedBox(height: 48),
                 _fideReport(context, e),
               ],
-              if (!awardsFirst) ...[const SizedBox(height: 32), _awards()],
+              const SizedBox(height: 32),
+              AwardsBoard(
+                controller: controller,
+                heading: awardsHeading,
+                // The overview counts what is left to hand out.
+                onHanded: () => setState(() {}),
+              ),
               const SizedBox(height: 32),
               _afterUpload(context, e),
             ],
@@ -446,13 +446,6 @@ class _ReportsViewState extends State<ReportsView> {
       ],
     );
   }
-
-  Widget _awards() => AwardsBoard(
-    controller: controller,
-    heading: awardsHeading,
-    // The overview counts what is left to hand out.
-    onHanded: () => setState(() {}),
-  );
 
   /// Where a report stands: its problems, or whether its files are made and
   /// still say what the event says.

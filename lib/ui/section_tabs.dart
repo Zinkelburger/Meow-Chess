@@ -244,7 +244,7 @@ class SectionTabs extends StatelessWidget {
           key: ValueKey('sections-menu-${s.id}'),
           onPressed: () => onPick(s.id),
           trailingIcon: Text(
-            progress(s),
+            progress(event, s),
             style: TextStyle(
               fontSize: 12,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -320,7 +320,12 @@ class SectionTabs extends StatelessWidget {
                     child: Row(
                       children: [
                         for (final s in event.sections)
-                          _sectionLink(colors, s.name, s.id, progress(s)),
+                          _sectionLink(
+                            colors,
+                            s.name,
+                            s.id,
+                            progress(event, s),
+                          ),
                       ],
                     ),
                   ),
@@ -338,6 +343,12 @@ class SectionTabs extends StatelessWidget {
   /// The All sections tab's second line: players, then what is still to come
   /// in from the rounds being played.
   static String _wholeEvent(Event e) {
+    if (e.sections.any((s) => hasFixedQuadSchedule(s) && s.rounds.isNotEmpty)) {
+      return _resultsIn([
+        for (final s in e.sections)
+          if (!s.sideGames) ..._games(e, s),
+      ]);
+    }
     final latest = [
       for (final s in e.sections)
         if (!s.sideGames && s.rounds.isNotEmpty) s.rounds.last,
@@ -356,14 +367,33 @@ class SectionTabs extends StatelessWidget {
 
   /// A section tab's second line: players, then the latest round's state,
   /// marked FIDE when FIDE rates the section.
-  static String progress(Section s) =>
-      s.fideRated ? 'FIDE · ${_progress(s)}' : _progress(s);
+  static String progress(Event e, Section s) =>
+      s.fideRated ? 'FIDE · ${_progress(e, s)}' : _progress(e, s);
 
-  static String _progress(Section s) => s.sideGames
+  /// A quad is typed in any order, so it counts its whole schedule.
+  static String _progress(Event e, Section s) =>
+      hasFixedQuadSchedule(s) && s.rounds.isNotEmpty
+      ? _resultsIn(_games(e, s))
+      : s.sideGames
       ? '${s.players.length} players · Side games'
       : s.rounds.isEmpty
       ? '${s.players.length} players'
       : 'Round ${s.rounds.length} · ${s.rounds.last.complete ? 'Complete' : '${s.rounds.last.games.where((g) => !g.outcome.resolved).length} missing'}';
+
+  /// The games of [s], a quad's rounds not saved yet among them, as the
+  /// boards on Pairings list them. Worked out once per saved event.
+  static List<Game> _games(Event e, Section s) =>
+      (_scheduled[e] ??= {})[s.id] ??= [
+        for (final r in projectQuad(e, s).rounds) ...r.games,
+      ];
+  static final _scheduled = Expando<Map<String, List<Game>>>('section games');
+
+  static String _resultsIn(List<Game> games) {
+    final done = games.where((g) => g.outcome.resolved).length;
+    return done == games.length
+        ? 'All results in'
+        : '$done of ${games.length} in';
+  }
 
   static const _widestName = 320.0;
 
@@ -400,6 +430,8 @@ class SectionTabs extends StatelessWidget {
         'All results in',
         '${event.players.length ~/ 2} results missing',
       ]);
+      // Quads count their whole schedule, up to hundreds of games.
+      if (event.sections.any(hasFixedQuadSchedule)) lines.add('888 of 888 in');
     }
     if (section != null && !section.sideGames) {
       final last = math.max(section.plannedRounds, section.rounds.length);

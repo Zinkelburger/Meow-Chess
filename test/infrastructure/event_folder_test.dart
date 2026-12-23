@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/event_folder.dart';
 import 'package:path/path.dart' as p;
@@ -248,5 +249,73 @@ void main() {
     SwissSysFolderFiles.remember(c.repository, dir.path, ['Quad 1.S1A']);
     SwissSysFolderFiles(c.repository).update(c.event!);
     expect(File(p.join(dir.path, 'Quad 1.S1A')).readAsBytesSync(), isNot([0]));
+  });
+
+  group('a section that is gone takes its files along', () {
+    late TournamentController c;
+    late SwissSysFolderFiles files;
+    List<String> swissSys() =>
+        listed(dir.path).where((n) => n.contains('.S')).toList();
+    setUp(() {
+      c = fixture(
+        count: 8,
+        format: Format.swiss,
+        path: p.join(dir.path, 'event.meow'),
+      );
+      markEventFolder(c.repository, dir.path);
+      files = SwissSysFolderFiles(c.repository)..update(c.event!);
+      expect(swissSys(), ['Quad 1.S0C', 'Quad 2.S0C']);
+    });
+    tearDown(() => c.dispose());
+
+    test('deleted, and back with Undo', () {
+      final other = File(p.join(dir.path, 'Quad 2.S3C'))..writeAsBytesSync([1]);
+      c.removeSection(c.event!.sections.last.id);
+      files.update(c.event!);
+      // The file this event did not write stays.
+      expect(swissSys(), ['Quad 1.S0C', 'Quad 2.S3C']);
+      expect(other.readAsBytesSync(), [1]);
+      expect(SwissSysFolderFiles.owned(c.repository, dir.path), {'Quad 1.S0C'});
+      c.undo();
+      files.update(c.event!);
+      expect(swissSys(), ['Quad 1.S0C', 'Quad 2.S0C', 'Quad 2.S3C']);
+    });
+
+    test('combined away with its unplayed pairings', () async {
+      c.post(await c.propose());
+      files.update(c.event!);
+      expect(swissSys(), contains('Quad 2.S1A'));
+      final [first, second] = c.event!.sections;
+      c.combineSections([second.id], first.id);
+      files.update(c.event!);
+      expect(swissSys(), ['Quad 1.S0C']);
+    });
+
+    test(
+      'but a renamed one keeps them, and so does one not seen here',
+      () async {
+        c.post(await c.propose());
+        for (final g in c.event!.games.toList()) {
+          c.recordResult(g.id, Outcome.whiteWin);
+        }
+        files.update(c.event!);
+        final [first, second] = c.event!.sections;
+        c.change(
+          'Rename',
+          c.event!.copy(
+            sections: [
+              first,
+              second.copy(name: 'Reserve'),
+            ],
+          ),
+        );
+        files.update(c.event!);
+        expect(swissSys(), containsAll(['Quad 2.S0C', 'Quad 2.S1C']));
+        expect(swissSys(), contains('Reserve.S1C'));
+        // A fresh start, as after reopening, does not know whose they were.
+        SwissSysFolderFiles(c.repository).update(c.event!);
+        expect(swissSys(), containsAll(['Quad 2.S0C', 'Quad 2.S1C']));
+      },
+    );
   });
 }

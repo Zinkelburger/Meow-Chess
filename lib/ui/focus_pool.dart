@@ -1,13 +1,15 @@
 import 'package:flutter/widgets.dart';
 
-/// Whether focus is on nothing in particular: on no control at all, or on
-/// something around [context], as when the workspace holds it for its
+/// Whether focus is on nothing in particular: on no control at all, on one
+/// that is gone, as when a closed panel gives it back to the menu it was
+/// opened from, or on something around [context], as when the workspace holds it for its
 /// shortcuts. A view may then take it without taking it from a field, a
 /// button or a panel.
 bool focusIsIdle(BuildContext context) {
   final primary = FocusManager.instance.primaryFocus;
   final around = Focus.maybeOf(context, scopeOk: true, createDependency: false);
   return primary == null ||
+      primary.context?.mounted == false ||
       primary == around ||
       (around?.ancestors.contains(primary) ?? false);
 }

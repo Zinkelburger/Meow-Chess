@@ -39,8 +39,15 @@ class ResultCorrection {
   /// after this round too, however few rounds the target had then, unless
   /// they only came here afterwards: a walk-up put in one section and moved
   /// to this one before round 1 carried nothing out of it.
+  ///
+  /// Players only move between sections that have played the same number of
+  /// rounds, so a move that took effect in round 1 was made before any play
+  /// and carries no result, wherever its players have been put since: a new
+  /// section, a swap or a regroup leaves no record of its own.
   bool _carriesThisRound(Json t) {
-    if ((t['effectiveRound'] as int) > round.number) return true;
+    final effective = t['effectiveRound'] as int;
+    if (effective <= 1) return false;
+    if (effective > round.number) return true;
     if (t['target'] == section.id) return false;
     final moved = (t['players'] as List).cast<String>().toSet();
     // The first round each of them could play here after coming back.

@@ -38,6 +38,8 @@ From a review in which mock directors ran whole events and tried to break them.
     the round a finding is about.
 
 - **Changing things during the event.**
+  - Results go straight in after a latecomer is regrouped into a new quad or
+    section before round 1. They used to open **Correct board**.
   - **Unpair round**, under **Change pairings**, takes back a round nobody has
     started. Moving a player whose section is paired but not started offers to
     do that and the move in one step, so no made-up results are needed.
@@ -140,7 +142,7 @@ From a review in which mock directors ran whole events and tried to break them.
   - **Create pairings**, or what it waits for, and **Finish & export** stay in
     one place beside the section tabs. On Pairings, **Set up** and **New
     section** are under **Sections** when room is short, with a list of every
-    section and how far it has got.
+    section and how far it has got. A quad's tab counts all its games.
   - **Rulings**, **Check event**, **Scoreboard** and **Close event** show their
     names when there is room.
 
@@ -153,6 +155,11 @@ From a review in which mock directors ran whole events and tried to break them.
   - Opening Pairings or changing tab no longer scrolls the page.
 
 - **Export and printing.**
+  - The rating report waits for every quad's games, and **Check event** names
+    quads that are behind.
+  - The awards sheet prints only sections with prizes, and Awards says why games
+    against someone who left early do not count.
+  - A deleted section's SwissSys files leave the event folder.
   - **Export** opens with where the awards and the rating report stand, and
     goes to either in one press.
   - What stops the rating report is listed by where it is fixed, and each link
