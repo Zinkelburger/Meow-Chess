@@ -77,7 +77,7 @@ void main() {
     await mountWorkspace(tester, c);
     await tester.tap(find.text('Pairings').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('new-section')).first);
+    await tester.tap(find.text('New section').first);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('new-section-name')),

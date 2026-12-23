@@ -395,7 +395,11 @@ class SectionTabs extends StatelessWidget {
     );
     final lines = [subtitle];
     if (section == null) {
-      lines.addAll(['${event.players.length} players', 'All results in']);
+      lines.addAll([
+        '${event.players.length} players',
+        'All results in',
+        '${event.players.length ~/ 2} results missing',
+      ]);
     }
     if (section != null && !section.sideGames) {
       final last = math.max(section.plannedRounds, section.rounds.length);
