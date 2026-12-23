@@ -59,6 +59,12 @@ From a review in which mock directors ran whole events and tried to break them.
     about a small section opens it with that section ticked.
   - After sections are combined between rounds, the crosstable and wall chart
     show everyone's earlier games, and the emptied section leaves the tabs.
+  - **Create pairings** is on Players too while round 1 is still to be paired,
+    where the section tabs leave it room. **New section** asks who goes in right
+    after rounds and time control.
+  - Adding a player to a section is one step, and one **Undo** takes back the
+    player, the section and any byes. When **Undo** has to ask, it names the
+    change it takes back.
   - **New section** can take ticked players out of a round that is paired but
     not started.
   - A bye can be given in a round that is paired and not started, and a
@@ -101,7 +107,8 @@ From a review in which mock directors ran whole events and tried to break them.
   details or a team by Esc or any other way saves what was typed, with
   **Undo**. A field that is wrong keeps the panel open and is brought into
   view. Closing the window or opening another event does the same, and a player
-  card and a half-typed ruling are kept too.
+  card, a prize and a half-typed ruling are kept too. If the event's file has
+  been moved or deleted, closing waits once, with the cursor on **Save a copy**.
 
 - **The event file.**
   - Files saved by this version are refused by 1.6 and earlier with a message
@@ -181,14 +188,25 @@ From a review in which mock directors ran whole events and tried to break them.
     arrows to the rest.
   - Boards still missing a result stand out, and entered ones step back.
   - In narrower windows the column heads and result keys stay in sight.
+  - A crosstable short of room keeps the # column, so "W6" can be looked up, and
+    drops Rank.
+  - Under the boards there is one line: the result keys, then **All results
+    entered**, which no longer looks like a button.
   - Opening Pairings or changing tab no longer scrolls the page.
 
 - **Export and printing.**
   - The rating report waits for every quad's games, and **Check event** names
     quads that are behind.
   - Each winner has a line and a **Handed out** tick of their own. If a
-    correction changes who won or how much, the tick comes off and the section
-    says what was handed out until it is settled.
+    correction changes an award already handed out, one line says what the
+    player had, what is due and the difference, and one tick settles it.
+  - Correcting a result, and **Check event**, say when awards handed out have
+    changed or saved rating files are out of date. The files count as changed
+    only when they would be different.
+  - Awards finish with Pairings when a quad's last games are decided by players
+    leaving, and a prize nobody can win because everyone left early says so.
+  - With no prizes yet, the Prizes panel opens on the fund and **Add prize**.
+  - The printed awards sheet names trophies in the table by player.
   - A cut prize fund reads "paying 8/12" instead of a rounded percentage.
   - Expired or unchecked memberships are listed under **Before you upload**,
     each with a link to the expiration date. City, state and ZIP are entered in
@@ -201,8 +219,9 @@ From a review in which mock directors ran whole events and tried to break them.
   - A deleted section's SwissSys files leave the event folder.
   - **Export** opens with where the awards and the rating report stand, and
     goes to either in one press.
-  - What stops the rating report is listed by where it is fixed, and each link
-    names the field it opens.
+  - What stops the rating report is listed once, by where it is fixed, and each
+    link names the field it opens.
+  - The import window shows a detected separator on one line.
   - The **Print** panel gives most of its room to the sheet, always shows the
     paper size, and keeps less-used actions under **More**.
   - Typing on Export no longer moves the page.
