@@ -979,6 +979,10 @@ class _PlayersViewState extends State<PlayersView> {
       side = restingSide;
     }
     if (side == PlayersSide.ratingReview && refreshDraft == null) side = null;
+    // Undone, the change it confirms is gone.
+    if (side == PlayersSide.done && !c.graph.past.contains(doneHead)) {
+      side = restingSide;
+    }
     final visibleSide = shownSide;
     final panelWidget = switch (visibleSide) {
       PlayersSide.player => PlayerPanel(
