@@ -8,7 +8,7 @@ import '../domain/model.dart';
 import '../domain/prizes.dart';
 import '../infrastructure/reports.dart' show ReportKind;
 import 'pane_controls.dart';
-import 'panels.dart' show showPrint;
+import 'panels.dart' show SavesOnLeave, showPrint;
 import 'controller_listener.dart';
 import 'drafts.dart';
 import 'select.dart';
@@ -38,7 +38,7 @@ class PrizeTablePanel extends StatefulWidget {
 }
 
 class _PrizeTablePanelState extends State<PrizeTablePanel>
-    with ListensToController<PrizeTablePanel> {
+    with ListensToController<PrizeTablePanel>, SavesOnLeave<PrizeTablePanel> {
   String? error;
 
   /// The prize just added, whose cash field takes the cursor as it appears.
@@ -57,26 +57,42 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
   @override
   Listenable controllerOf(PrizeTablePanel widget) => widget.controller;
 
+  /// The field with the cursor, and one whose value could not be saved.
+  _CommitFieldState? typing, wrong;
+
+  /// Whether leaving was already refused for [wrong]: it is once, to say why,
+  /// and the next try goes.
+  bool told = false;
+
+  @override
+  bool get unsaved => (typing?.edited ?? false) || (wrong != null && !told);
+
+  @override
+  bool saveEdit() {
+    typing?.commit();
+    final field = wrong;
+    if (field == null || told) return true;
+    told = true;
+    // Another field saved since would have cleared the message.
+    field.widget.onCommit(field.controller.text);
+    field.takeCursor();
+    return false;
+  }
+
   /// Done, the close button and Esc. The field being typed in saves first;
   /// if it cannot, the panel stays once to say why.
   void close() {
-    final before = error, typing = FocusManager.instance.primaryFocus;
-    typing?.unfocus();
-    FocusManager.instance.applyFocusChangesIfNeeded();
-    if (error != null && error != before) {
-      typing?.requestFocus();
-      return;
-    }
-    widget.onClose();
+    if (saveBeforeLeaving()) widget.onClose();
   }
 
   Section? get section => widget.controller.event?.sections
       .where((s) => s.id == widget.sectionId)
       .firstOrNull;
 
-  void apply(PrizeTable Function(PrizeTable) edit) {
+  /// Whether [edit] could be saved; if not, the panel says why.
+  bool apply(PrizeTable Function(PrizeTable) edit) {
     final c = widget.controller, s = section;
-    if (s == null) return;
+    if (s == null) return true;
     try {
       final next = edit(s.prizes);
       c.change(
@@ -89,12 +105,14 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
         ),
       );
       if (error != null && mounted) setState(() => error = null);
+      return true;
     } catch (e) {
       if (mounted) setState(() => error = plainMessage(e));
+      return false;
     }
   }
 
-  void editPrize(String id, Prize Function(Prize) edit) => apply(
+  bool editPrize(String id, Prize Function(Prize) edit) => apply(
     (t) => t.copy(
       list: [
         for (final p in t.list)
@@ -882,7 +900,9 @@ class _CommitField extends StatefulWidget {
   final bool takesCursor;
   final String label, value;
   final String? hint;
-  final ValueChanged<String> onCommit;
+
+  /// Saves the text; false when it could not, and the panel says why.
+  final bool Function(String text) onCommit;
   @override
   State<_CommitField> createState() => _CommitFieldState();
 }
@@ -892,12 +912,22 @@ class _CommitFieldState extends State<_CommitField> {
   final focus = FocusNode();
   String committed = '';
 
+  /// The panel, which asks the field to save before it is left.
+  late final _PrizeTablePanelState panel;
+  bool get edited => controller.text != committed;
+
   @override
   void initState() {
     super.initState();
+    panel = context.findAncestorStateOfType<_PrizeTablePanelState>()!;
     committed = widget.value;
     focus.addListener(() {
-      if (!focus.hasFocus) commit();
+      if (focus.hasFocus) {
+        panel.typing = this;
+      } else {
+        commit();
+        if (panel.typing == this) panel.typing = null;
+      }
     });
     if (!widget.takesCursor) return;
     // Asked for once laid out: the page takes the focus on any click.
@@ -918,13 +948,21 @@ class _CommitFieldState extends State<_CommitField> {
     if (old.value != widget.value && !focus.hasFocus) {
       controller.text = widget.value;
       committed = widget.value;
+      if (panel.wrong == this) panel.wrong = null;
     }
   }
+
+  /// Once laid out: a click that left the field takes the focus after it.
+  void takeCursor() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) focus.requestFocus();
+  });
 
   @override
   void dispose() {
     // Closing the panel mid-edit keeps what was typed. The save runs after
     // the tree is unlocked, since it notifies the whole workspace.
+    if (panel.typing == this) panel.typing = null;
+    if (panel.wrong == this) panel.wrong = null;
     final pending = controller.text, onCommit = widget.onCommit;
     if (pending != committed) {
       committed = pending;
@@ -936,9 +974,15 @@ class _CommitFieldState extends State<_CommitField> {
   }
 
   void commit() {
-    if (controller.text == committed) return;
+    if (!edited) return;
     committed = controller.text;
-    widget.onCommit(controller.text);
+    if (!widget.onCommit(committed)) {
+      panel
+        ..wrong = this
+        ..told = false;
+    } else if (panel.wrong == this) {
+      panel.wrong = null;
+    }
   }
 
   @override
