@@ -79,9 +79,11 @@ mixin _SectionCommands on _CommandContext {
   /// [format] section called [name], or for [Format.quad] groups of four by
   /// rating with any leftovers in a small Swiss. Players leave the unpaired
   /// sections they were in, and a section left empty by this is removed.
-  /// An empty [players] makes an empty section. [configure] sets the rest of
-  /// each new section, given the event with all of them in it; what it
-  /// refuses, by throwing, leaves the event as it was. Returns the new ids.
+  /// With [unpair], pairings nobody has started in the sections they leave go
+  /// in the same step. An empty [players] makes an empty section. [configure]
+  /// sets the rest of each new section, given the event with all of them in
+  /// it; what it refuses, by throwing, leaves the event as it was. Returns
+  /// the new ids.
   List<String> createSections(
     List<String> players, {
     required Format format,
@@ -91,10 +93,20 @@ mixin _SectionCommands on _CommandContext {
     bool sideGames = false,
     int? boardStart,
     String timeControl = '',
+    bool unpair = false,
     Section Function(Event event, Section section)? configure,
   }) {
-    final e = event!, pool = players.toSet();
-    checkNewSectionPlayers(pool.toList());
+    final pool = players.toSet();
+    checkNewSectionPlayers(pool.toList(), unpair: unpair);
+    var e = event!;
+    if (unpair) {
+      final paired = [
+        for (final s in e.sections)
+          if (s.rounds.isNotEmpty && s.players.any(pool.contains)) s,
+      ];
+      paired.forEach(_refuseBracketUnpair);
+      e = _withoutUnplayed(e, {for (final s in paired) s.id}).event;
+    }
     final emptied = sectionsEmptiedBy(e, pool);
     final kept = [
       for (final s in e.sections)
@@ -161,8 +173,9 @@ mixin _SectionCommands on _CommandContext {
 
   /// Refuses [players] for a new section as the section panel does: each
   /// listed once, none withdrawn, and none in a section that has been
-  /// paired. Automation's create_section shares these checks.
-  void checkNewSectionPlayers(List<String> players) {
+  /// paired, or with [unpair] in one that has started. Automation's
+  /// create_section shares these checks.
+  void checkNewSectionPlayers(List<String> players, {bool unpair = false}) {
     final e = event!;
     if (players.toSet().length != players.length) {
       throw const TournamentException('A player is listed twice.');
@@ -174,9 +187,11 @@ mixin _SectionCommands on _CommandContext {
           '${p.name} has withdrawn. Reinstate them first.',
         );
       }
-      if (from != null && from.rounds.isNotEmpty) {
+      if (from != null &&
+          from.rounds.isNotEmpty &&
+          !(unpair && notStarted(from))) {
         throw TournamentException(
-          '${from.name} has been paired. Move ${p.name} from there instead.',
+          '${from.name} has ${unpair ? 'started' : 'been paired'}. Move ${p.name} from there instead.',
         );
       }
     }

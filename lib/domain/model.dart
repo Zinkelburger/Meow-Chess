@@ -1859,6 +1859,9 @@ void validateEvent(Event e) {
   }
 }
 
+/// "1 player", "2 players".
+String counted(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
+
 /// [names] as they are said in a sentence: "Open", "Open and U1800",
 /// "Open, U1800 and U1400".
 String nameList(List<String> names) => names.length < 2

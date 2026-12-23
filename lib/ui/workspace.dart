@@ -477,10 +477,19 @@ class _WorkspaceState extends State<Workspace> {
 
   void removeSection(String id) {
     try {
-      final name = c.event!.sections.where((s) => s.id == id).firstOrNull?.name;
+      final gone = c.event!.sections.where((s) => s.id == id).firstOrNull;
       c.removeSection(id);
       if (sectionId == id) pickSection(null);
-      if (name != null) showUndoNotice(context, c, 'Deleted $name.');
+      if (gone == null) return;
+      final loose = gone.players
+          .where((id) => !c.event!.player(id).withdrawn)
+          .length;
+      showUndoNotice(
+        context,
+        c,
+        'Deleted ${gone.name}.'
+        '${loose == 0 ? '' : ' ${counted(loose, 'player')} ${loose == 1 ? 'is' : 'are'} in no section.'}',
+      );
     } catch (e) {
       showFailure(context, e);
     }

@@ -648,6 +648,10 @@ void main() {
         showAllRounds: false,
       );
       expect(first.facts, ['All 4 results in']);
+      final one = roundHeading([(s, s.rounds.first)], [s], [
+        boardRows([s], RoundSelection()..pick(1, 2)).first,
+      ], showAllRounds: false);
+      expect(one.facts, ['1 result in']);
       final some = roundHeading(
         [for (final r in s.rounds) (s, r)],
         [s],

@@ -314,6 +314,36 @@ void main() {
     });
   }
 
+  testWidgets('four sections are whole beside the next step on a laptop', (
+    tester,
+  ) async {
+    final c = swiss(['Open', 'U1800', 'U1500', 'U1200']);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await page(tester, 'page-results');
+    final chip = at(tester, 'section-chip-s3');
+    expect(chip.right, lessThan(at(tester, 'page-action').left));
+    // The menu button of the chosen tab stands in the room it has, beside the
+    // name and above the words under it.
+    await pickTab(tester, 's3');
+    expect(at(tester, 'section-chip-s3'), chip);
+    final menu = at(tester, 'section-menu-s3');
+    Rect words(String text) => tester.getRect(
+      find.descendant(of: k('section-chip-s3'), matching: find.text(text)),
+    );
+    expect(menu.overlaps(words('U1200')), isFalse);
+    expect(menu.center.dy, closeTo(words('U1200').center.dy, 1));
+    expect(chip.expandToInclude(menu), chip);
+    c.post((await tester.runAsync(() => c.propose()))!);
+    await tester.pumpAndSettle();
+    expect(at(tester, 'section-chip-s3'), chip);
+    expect(
+      words('Round 1 · 3 missing').right,
+      lessThan(at(tester, 'page-action').left),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('quads keep a place for Finish & export from the start', (
     tester,
   ) async {

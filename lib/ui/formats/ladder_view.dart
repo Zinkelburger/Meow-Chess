@@ -111,7 +111,7 @@ class _LadderViewState extends State<LadderView> {
         TextSpan(
           children: [
             TextSpan(
-              text: 'Ladder · ${section.players.length} players',
+              text: 'Ladder · ${counted(section.players.length, 'player')}',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             TextSpan(

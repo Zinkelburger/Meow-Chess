@@ -656,6 +656,8 @@ class PlayerPanelState extends State<PlayerPanel> {
         'moveTarget': moveTarget.text,
       });
     });
+    // What the last one did would read as if this one were in too.
+    if (!ok && adding) setState(() => added = null);
     // The add form clears for the next player.
     if (ok && adding) {
       setState(() {
@@ -724,6 +726,24 @@ class PlayerPanelState extends State<PlayerPanel> {
       moveRevision = c.event!.revision;
       swapWith = null;
     });
+  }
+
+  /// The entry the walk-up being typed looks to be already, by US Chess ID or
+  /// by name, and where it is. Two people can share a name, so it only says
+  /// so; with an ID on both, the IDs decide.
+  String? walkUpTwin() {
+    final name = text['name']!.text, id = text['memberId']!.text.trim();
+    final e = c.event!;
+    bool idsDecide(Player p) => isMemberId(id) && isMemberId(p.memberId);
+    final twin =
+        e.players.where((p) => idsDecide(p) && p.memberId == id).firstOrNull ??
+        e.players
+            .where((p) => !idsDecide(p) && nearlySameName(p.name, name))
+            .firstOrNull;
+    if (twin == null) return null;
+    final s = e.sectionOf(twin.id);
+    return 'Already in ${s?.name ?? 'this event'}: ${twin.name}, '
+        '${ratingText(twin.rating)}${twin.withdrawn ? ', withdrawn' : ''}';
   }
 
   /// Why the walk-up being typed would be outside [s]'s rating range, or
@@ -1164,6 +1184,17 @@ class PlayerPanelState extends State<PlayerPanel> {
         onClose: close,
         children: [
           field('name'),
+          // Its line is kept, so saying it moves nothing.
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              walkUpTwin() ?? ' ',
+              key: const ValueKey('panel-already-in'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, color: attentionColor(colors)),
+            ),
+          ),
           field('memberId'),
           field('rating'),
           if (c.event!.sections.isNotEmpty) ...[
@@ -1285,7 +1316,6 @@ class PlayerPanelState extends State<PlayerPanel> {
                 : 'Filled in',
           ),
           const SizedBox(height: 12),
-          ?problem,
           Align(
             alignment: Alignment.centerLeft,
             child: Wrap(
@@ -1304,6 +1334,7 @@ class PlayerPanelState extends State<PlayerPanel> {
             padding: const EdgeInsets.only(top: 8),
             child: DraftStatus(draft: draft, pending: 'Player not added yet'),
           ),
+          ?problem,
           if (added != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),

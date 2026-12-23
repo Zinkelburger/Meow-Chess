@@ -245,14 +245,30 @@ class _SelectionPanel extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
-            TextField(
-              key: const ValueKey('move-reason'),
-              controller: moveReason,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Reason'),
-              onSubmitted: (_) => onConfirmMove(),
-            ),
-            const SizedBox(height: 8),
+            if (outsideRatingNote(
+                  e,
+                  ids,
+                  e.sections.firstWhere((s) => s.id == moveTo),
+                )
+                case final note?) ...[
+              Text(
+                note,
+                key: const ValueKey('move-range'),
+                style: TextStyle(fontSize: 13, color: attentionColor(colors)),
+              ),
+              const SizedBox(height: 8),
+            ],
+            // Rounds have been played, so the move goes on record.
+            if (check.needsReason) ...[
+              TextField(
+                key: const ValueKey('move-reason'),
+                controller: moveReason,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Reason'),
+                onSubmitted: (_) => onConfirmMove(),
+              ),
+              const SizedBox(height: 8),
+            ],
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -1159,7 +1175,7 @@ class _GroupHeader extends StatelessWidget {
                   if (!standingsOnly)
                     TextSpan(
                       text:
-                          '   ${['${s?.players.length ?? players.length} players', if (standingsOnly && s != null) pairingFormat(s) == s.format ? formatName(s.format) : 'Quad · will pair as a small Swiss', if (standingsOnly && s != null) boardRange(s), if (standingsOnly && s != null && s.rounds.isNotEmpty) 'round ${s.rounds.length} of ${s.plannedRounds}'].join(' · ')}',
+                          '   ${[counted(s?.players.length ?? players.length, 'player'), if (standingsOnly && s != null) pairingFormat(s) == s.format ? formatName(s.format) : 'Quad · will pair as a small Swiss', if (standingsOnly && s != null) boardRange(s), if (standingsOnly && s != null && s.rounds.isNotEmpty) 'round ${s.rounds.length} of ${s.plannedRounds}'].join(' · ')}',
                       style: TextStyle(
                         color: colors.onSurfaceVariant,
                         fontSize: 13,
