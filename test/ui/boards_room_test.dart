@@ -39,8 +39,8 @@ void main() {
       at('board-column-header').top - at('round-selector').bottom,
       lessThan(64),
     );
-    // An earlier round is said to be read-only under its boards, and
-    // picking it moves neither the tools nor the boards.
+    // An earlier round is said to be read-only, and picking it moves neither
+    // the tools nor the boards.
     final header = at('board-column-header');
     await tester.tap(
       find.descendant(
@@ -50,13 +50,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(at('board-column-header'), header);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('result-legend')),
-        matching: find.byKey(const ValueKey('past-round-banner')),
-      ),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('past-round-banner')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

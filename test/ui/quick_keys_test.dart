@@ -187,6 +187,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('change-pairings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('repair-round')));
+    // The engine runs in its own isolate.
+    for (var i = 0; i < 100 && games(c).length < 6; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
     expect(games(c), hasLength(6));
     expect(focused(), box(games(c).first));

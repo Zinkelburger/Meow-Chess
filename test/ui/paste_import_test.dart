@@ -91,7 +91,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.event!.sections.single.players, hasLength(4));
     expect(c.repository.readPreference('view'), endsWith('|results'));
-    expect(find.text('Create pairings'), findsWidgets);
+    expect(find.byKey(const ValueKey('pair-next-round')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

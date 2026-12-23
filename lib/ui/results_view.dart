@@ -157,14 +157,19 @@ class ResultsViewState extends State<ResultsView> {
   bool allEntered = false;
   late final doneNode = FocusNode(
     debugLabel: 'all results entered',
-    onKeyEvent: (_, event) {
-      if (jump.text.isEmpty || commandKey(event) != LogicalKeyboardKey.escape) {
-        return KeyEventResult.ignored;
-      }
-      if (event is KeyDownEvent) endSearch();
-      return KeyEventResult.handled;
-    },
+    onKeyEvent: (_, event) =>
+        escapesSearch(event) ? KeyEventResult.handled : KeyEventResult.ignored,
   );
+
+  /// Ends a search of the boards when [event] is Esc, wherever the cursor is
+  /// among them.
+  bool escapesSearch(KeyEvent event) {
+    if (jump.text.isEmpty || commandKey(event) != LogicalKeyboardKey.escape) {
+      return false;
+    }
+    if (event is KeyDownEvent) endSearch();
+    return true;
+  }
 
   /// Esc after looking a board up: every board again, and the cursor on the
   /// first still to enter.
@@ -918,7 +923,7 @@ class ResultsViewState extends State<ResultsView> {
   /// key typed ahead of the screen never changes the board being left. The
   /// board is looked up as it is now, not as it was last drawn.
   KeyEventResult keyAt(String gameId, bool white, KeyEvent event) {
-    if (_resting) return KeyEventResult.handled;
+    if (_resting || escapesSearch(event)) return KeyEventResult.handled;
     if (_aim case final to?) {
       gameId = to.game;
       white = to.white;
