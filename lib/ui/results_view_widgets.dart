@@ -2115,6 +2115,7 @@ class _ScoreBox extends StatelessWidget {
     final colors = Theme.of(context).colorScheme, g = row.game;
     final lock = locked;
     node.skipTraversal = !entry;
+    final focused = node.hasFocus;
     final owner = c.event!.player(white ? g.white : g.black);
     final assumed = !g.outcome.resolved && g.pairingAssumption != null;
     // Unfinished, disputed and assumed results each look different from an
@@ -2162,7 +2163,10 @@ class _ScoreBox extends StatelessWidget {
       child: Focus(
         focusNode: node,
         onKeyEvent: (_, event) => onKey(event),
-        onFocusChange: (has) => onFocusChange(),
+        // Also called when only the traversal order changed.
+        onFocusChange: (has) {
+          if (has != focused) onFocusChange();
+        },
         child: KeepWhileFocused(
           node: node,
           child: Semantics(
@@ -2197,7 +2201,7 @@ class _ScoreBox extends StatelessWidget {
                         decoration: scoreBoxLook(
                           colors,
                           waiting: !g.outcome.resolved,
-                          focused: node.hasFocus,
+                          focused: focused,
                           locked: lock,
                         ),
                         child: Column(

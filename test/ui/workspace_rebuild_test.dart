@@ -137,8 +137,6 @@ void main() {
       };
       try {
         await act();
-        // The app moves the cursor before it draws again.
-        await tester.idle();
         await tester.pumpAndSettle();
       } finally {
         debugOnRebuildDirtyWidget = null;

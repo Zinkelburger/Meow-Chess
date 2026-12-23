@@ -1747,7 +1747,10 @@ class _CellBox extends StatelessWidget {
     return Focus(
       focusNode: node,
       onKeyEvent: (_, event) => onKey(event),
-      onFocusChange: onFocusChange,
+      // Also called when only the traversal order changed.
+      onFocusChange: (has) {
+        if (has != focused) onFocusChange(has);
+      },
       child: KeepWhileFocused(
         node: node,
         child: Semantics(
