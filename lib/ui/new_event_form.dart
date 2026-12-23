@@ -5,6 +5,7 @@ import '../application/event_template.dart';
 import '../domain/model.dart';
 import 'pane_controls.dart';
 import 'select.dart';
+import 'start_page.dart';
 
 /// Names a new event, or a duplicate of one of [events]. It keeps what is
 /// typed to itself, so a key press redraws the form and not the app.
@@ -46,10 +47,6 @@ class NewEventForm extends StatefulWidget {
 }
 
 class _NewEventFormState extends State<NewEventForm> {
-  /// The narrowest form, at normal text size, with its fields and buttons
-  /// side by side.
-  static const _oneRow = 400.0;
-
   final name = TextEditingController();
   final focus = FocusNode();
 
@@ -144,7 +141,7 @@ class _NewEventFormState extends State<NewEventForm> {
         builder: (context, constraints) {
           final wide =
               constraints.maxWidth >=
-              MediaQuery.textScalerOf(context).scale(_oneRow);
+              MediaQuery.textScalerOf(context).scale(StartActions.oneRow);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -165,7 +162,7 @@ class _NewEventFormState extends State<NewEventForm> {
                   padding: const EdgeInsets.only(top: 12),
                   child: Wrap(spacing: 12, runSpacing: 12, children: buttons),
                 ),
-              ?widget.folder?.call(name.text),
+              widget.folder?.call(name.text) ?? const SizedBox(height: 8),
               // One line for both, so a mistake moves nothing either.
               if (problem != null)
                 Text(

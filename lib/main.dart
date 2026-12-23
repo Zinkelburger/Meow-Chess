@@ -800,10 +800,14 @@ class _MeowAppState extends State<MeowApp> {
                   openForm: (context, open) => NewEventForm(
                     opened: open.opened,
                     source: open.source,
-                    events: [
-                      for (final entry in recentEvents)
-                        (entry.path, entry.title),
-                    ],
+                    events: eventChoices([
+                      for (final (i, entry) in recentEvents.indexed)
+                        (
+                          path: entry.path,
+                          name: entry.title,
+                          about: folders[i],
+                        ),
+                    ]),
                     read: templateSource,
                     onSave: (name, source) => create(context, name, source),
                     onCancel: () => form.value = null,

@@ -86,53 +86,88 @@ class StartActions extends StatelessWidget {
   /// got out of its file: beside them, it leaves the room to the message.
   final Widget? recover;
 
-  /// The form with its folder and set-up lines, at normal text size.
-  static const height = 160.0;
+  /// The form with its folder and set-up lines, at normal text size, and with
+  /// its fields one under the other.
+  static const height = 160.0, tallHeight = 210.0;
 
   /// As wide as the wordmark with its theme button, at normal text size.
   static const width = 620.0;
 
+  /// The narrowest room, at normal text size, for the form with its fields
+  /// and buttons side by side.
+  static const oneRow = 400.0;
+
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: scaler.scale(height)),
-      child: Align(
-        alignment: Alignment.topLeft,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: scaler.scale(width)),
-          child: ValueListenableBuilder(
-            valueListenable: form,
-            builder: (context, open, _) => open != null
-                ? openForm(context, open)
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [...buttons, ?recover],
-                      ),
-                      if (error case final error?)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Text(
-                            error,
-                            key: const ValueKey('start-error'),
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Theme.of(context).colorScheme.error,
+    return LayoutBuilder(
+      builder: (context, constraints) => ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: scaler.scale(
+            constraints.maxWidth < scaler.scale(oneRow) ? tallHeight : height,
+          ),
+        ),
+        child: Align(
+          alignment: Alignment.topLeft,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: scaler.scale(width)),
+            child: ValueListenableBuilder(
+              valueListenable: form,
+              builder: (context, open, _) => open != null
+                  ? openForm(context, open)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [...buttons, ?recover],
+                        ),
+                        if (error case final error?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(
+                              error,
+                              key: const ValueKey('start-error'),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Theme.of(context).colorScheme.error,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The events the duplicate form offers, as path and name. Events of the same
+/// name also say what the list says to tell them apart.
+List<(String, String)> eventChoices(
+  Iterable<({String path, String name, String? about})> events,
+) {
+  final seen = <String>{}, shared = <String>{};
+  for (final e in events) {
+    final name = e.name.toLowerCase();
+    if (!seen.add(name)) shared.add(name);
+  }
+  return [
+    for (final (:path, :name, :about) in events)
+      (
+        path,
+        about == null || !shared.contains(name.toLowerCase())
+            ? name
+            // "Quads 2" says all that "Quads · Quads 2" would.
+            : about.startsWith(name)
+            ? about
+            : '$name · $about',
+      ),
+  ];
 }
 
 /// The events on the start screen as one ruled sheet of [EventRow]s.

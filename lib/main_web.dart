@@ -15,6 +15,7 @@ import 'application/diagnostics.dart';
 import 'application/event_repository.dart' show EventFileDamaged;
 import 'application/event_template.dart';
 import 'application/failures.dart';
+import 'application/last_changed.dart';
 import 'application/tournament_controller.dart';
 import 'application/tournament_controller_core.dart' show backupFileStem;
 import 'domain/fide.dart' show fideModeDefault;
@@ -650,7 +651,18 @@ class _MeowWebAppState extends State<MeowWebApp> {
         openForm: (context, open) => NewEventForm(
           opened: open.opened,
           source: open.source,
-          events: [for (final e in events) (e.path, e.name)],
+          events: eventChoices([
+            for (final e in events)
+              (
+                path: e.path,
+                name: e.name,
+                about: [
+                  if (e.summary case final s?) 'revision ${s.revision}',
+                  if (e.changed case final t?)
+                    lastChanged(t.toLocal(), DateTime.now()),
+                ].join(', '),
+              ),
+          ]),
           read: templateSource,
           onSave: (name, source) => create(context, name, source),
           onCancel: () => form.value = null,

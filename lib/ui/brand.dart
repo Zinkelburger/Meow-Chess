@@ -36,8 +36,8 @@ class WelcomeBrandHeader extends StatelessWidget {
   final VoidCallback onTheme;
   final Widget actions;
 
-  /// The narrowest corner, at normal text size, that still holds the buttons
-  /// and the form; with less, they go under the logo.
+  /// The narrowest corner, at normal text size, that [actions] go in; with
+  /// less, they go under the logo.
   static const _narrowest = 400.0;
 
   @override

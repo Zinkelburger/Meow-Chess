@@ -95,6 +95,8 @@ void main() {
     // Under the logo, for want of room beside it.
     (const Size(800, 1000), 1.0),
     (const Size(1366, 1200), 1.5),
+    // A phone, or a sliver of a window: one field under the other.
+    (const Size(390, 1000), 1.0),
   ]) {
     for (final (label, button) in [
       ('New event', find.text('New event')),
@@ -262,6 +264,23 @@ void main() {
         ),
       ).existsSync(),
       isTrue,
+    );
+  });
+
+  test('the duplicate form tells events of the same name apart', () {
+    expect(
+      eventChoices([
+        (path: 'a', name: 'Quads', about: 'Quads'),
+        (path: 'b', name: 'Quads', about: 'Quads 2'),
+        (path: 'c', name: 'Quads', about: '~/Downloads'),
+        (path: 'd', name: 'Friday Blitz', about: '/…/USB'),
+      ]),
+      [
+        ('a', 'Quads'),
+        ('b', 'Quads 2'),
+        ('c', 'Quads · ~/Downloads'),
+        ('d', 'Friday Blitz'),
+      ],
     );
   });
 
