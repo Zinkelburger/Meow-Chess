@@ -297,6 +297,25 @@ const helpArticles = [
     ],
   ),
   HelpArticle(
+    'side-games',
+    'Pair a side game',
+    'An extra game between two players, outside the rounds.',
+    [
+      (
+        'Pair it',
+        'On Players or Pairings, open the menu beside All sections and choose Pair a side game…; where the section buttons are folded into one Sections menu, it is there too. Pick White and Black, then Pair side game. The first one makes a section called Side Games, and later ones go into it.',
+      ),
+      (
+        'Who can play',
+        'Any two registered players, from any section. A player still on a board has to finish first: enter the result or the forfeit of that game, then pair the side game.',
+      ),
+      (
+        'What it counts for',
+        'Side games never touch the standings, pairings or prizes of the main sections. They have their own section in the US Chess rating report. For games that should not be rated, first choose New section, tick Side games under Players and set Rated by to Not rated; games paired after that go into it.',
+      ),
+    ],
+  ),
+  HelpArticle(
     'scoreboard',
     'Show pairings and standings on a second screen',
     'A scoreboard page for a projector, a TV or phones.',

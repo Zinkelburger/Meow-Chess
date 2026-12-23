@@ -460,7 +460,9 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  void pairSideGame(String id) => dock.show(
+  /// Without [id] the game goes into the event's side games, which start
+  /// with their first game.
+  void pairSideGame([String? id]) => dock.show(
     'side-game',
     SideGamePanel(
       controller: c,
@@ -852,6 +854,7 @@ class _WorkspaceState extends State<Workspace> {
                               onNewSection: newSection,
                               onEditQuadPairings: editQuadPairings,
                               onSetUp: setUp,
+                              onPairSideGame: pairSideGame,
                               action: view != TaskView.results
                                   ? null
                                   : PairingControl(
@@ -1128,7 +1131,7 @@ class _WorkspaceState extends State<Workspace> {
       case SectionMenuAction.settings:
         if (pickSection(id)) sectionSettings();
       case SectionMenuAction.sideGame:
-        if (pickSection(id)) pairSideGame(id!);
+        if (pickSection(id)) pairSideGame(id);
       case SectionMenuAction.combine:
         if (pickSection(id)) combine();
       case SectionMenuAction.help:

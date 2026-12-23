@@ -113,6 +113,39 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the first side game is paired from All sections, or from the '
+      'Sections menu on Pairings', (tester) async {
+    final c = fixture(count: 4, format: Format.swiss);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await tabMenu(tester, 'all', 'Pair a side game…');
+    Future<void> choose(String color, String name) =>
+        chooseOption(tester, find.byKey(ValueKey('side-game-$color')), name);
+    await choose('white', 'Player 00');
+    await choose('black', 'Player 03');
+    await tester.tap(find.byKey(const ValueKey('post-side-game')));
+    await tester.pumpAndSettle();
+    final side = c.event!.sections.last;
+    expect((side.name, side.sideGames), ('Side Games', true));
+    expect(side.rounds.single.games, hasLength(1));
+
+    // A narrower window folds the section buttons into one menu.
+    tester.view.physicalSize = const Size(1000, 700);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sections-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sections-side-game')));
+    await tester.pumpAndSettle();
+    // The next one goes into the section the first one made.
+    await choose('white', 'Player 01');
+    await choose('black', 'Player 02');
+    await tester.tap(find.byKey(const ValueKey('post-side-game')));
+    await tester.pumpAndSettle();
+    expect(c.event!.sections.where((s) => s.sideGames), hasLength(1));
+    expect(c.event!.sections.last.rounds.expand((r) => r.games), hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final (size, scale) in [
     (const Size(1024, 640), 1.0),
     (const Size(1024, 640), 2.0),

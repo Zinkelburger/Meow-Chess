@@ -25,7 +25,12 @@ class SideGamePanel extends StatefulWidget {
 
 class _SideGamePanelState extends State<SideGamePanel> {
   String? white, black, error;
-  late String? section = widget.sectionId;
+  late String? section =
+      widget.sectionId ??
+      widget.controller.event!.sections
+          .where((s) => s.sideGames)
+          .firstOrNull
+          ?.id;
 
   void pair() {
     try {
