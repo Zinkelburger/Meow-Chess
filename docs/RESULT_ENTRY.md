@@ -38,12 +38,12 @@ where needed and a persistent context line: “Round 2 · Board 10 · Morgan vs 
 entering White's result.” Do not force a pop-up or mouse interaction for ordinary
 win/loss/draw entry. A compact visible keyboard legend makes the interaction discoverable.
 
-Built: a status bar under the boards carries both. While a score box has focus
-it reads “Round 2 · Board 10 · Morgan vs Sam · entering White's result” (the
-event-wide grid adds the section name first; an earlier round says read-only
-instead of entering), and below it the legend. The context line always has two
-lines' height: a long one wraps instead of being cut off, and the boards and
-the crosstable never move when the cursor enters or leaves the grid.
+Built: one line under the boards carries the legend while results can be typed;
+a read-only earlier round has none. The active cell's border shows whose result
+is being entered, and screen readers hear it in words with the legend: “Round 2 ·
+Board 10 · Morgan vs Sam · entering White's result” (the event-wide grid adds the
+section name first). The line keeps its height whatever it says, so the boards
+and the crosstable never move when the cursor enters or leaves the grid.
 
 ## Input and commitment
 
@@ -80,8 +80,8 @@ Show a persistent compact legend: **1 / W win · 0 / L loss · D draw · F no-sh
 After a key that is not a result it adds **P playing · ? disputed · Delete or
 Backspace clears**.
 While a forfeit board has focus the legend says what the keys do there, from that
-player's side: on the absent player "F takes it back · F on the other player
-makes it a double forfeit", on the winner "F here makes it a double forfeit", on
+player's side: on the absent player "F takes it back · F on both: double
+forfeit", on the winner "F here makes it a double forfeit", on
 a double forfeit "F takes this player's no-show back", each followed by "1, 0 or
 D enters a played game".
 
@@ -158,9 +158,9 @@ Built: advance follows the board order captured before the save to the next boar
 still missing a result (in the event-wide grid that is the next board in the room,
 whichever section it belongs to). Past the last board it wraps to the first earlier
 board still missing one, such as a board skipped with Enter. When none remain,
-focus moves to an announced **All results entered** status in the status line
+focus moves to an announced **All results entered** status in the line
 under the boards (**All matching boards entered** while a search narrows the
-boards), so the next key changes nothing. The status takes the context line's
+boards), so the next key changes nothing. The status takes the legend's
 place, and the toolbar keeps its controls, so nothing on the page moves as the
 last result goes in. With Missing only on, the emptied sheet's message is that
 status.

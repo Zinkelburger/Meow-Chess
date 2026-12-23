@@ -867,18 +867,35 @@ class _CrosstableToolbar extends StatelessWidget {
               // The weight of the buttons beside it.
               DefaultTextStyle.merge(
                 style: const TextStyle(fontWeight: FontWeight.w500),
-                child: PlainSelect<CrosstableOrder>(
-                  key: const ValueKey('crosstable-order'),
-                  // Wide enough for the longest choice, so picking one never
-                  // moves the controls beside it.
-                  width: MediaQuery.textScalerOf(context).scale(204),
-                  semanticLabel: 'Crosstable order',
-                  value: order,
-                  options: [
-                    for (final o in CrosstableOrder.values)
-                      SelectOption(o, o.label),
-                  ],
-                  onChanged: onOrder,
+                child: Theme(
+                  data: Theme.of(context).copyWith(
+                    // At large text its padding gives way, as the buttons' does.
+                    inputDecorationTheme: Theme.of(context).inputDecorationTheme
+                        .copyWith(
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical:
+                                (toolbarHeight(context) -
+                                    MediaQuery.textScalerOf(
+                                      context,
+                                    ).scale(20)) /
+                                2,
+                          ),
+                        ),
+                  ),
+                  child: PlainSelect<CrosstableOrder>(
+                    key: const ValueKey('crosstable-order'),
+                    // Wide enough for the longest choice, so picking one never
+                    // moves the controls beside it.
+                    width: MediaQuery.textScalerOf(context).scale(204),
+                    semanticLabel: 'Crosstable order',
+                    value: order,
+                    options: [
+                      for (final o in CrosstableOrder.values)
+                        SelectOption(o, o.label),
+                    ],
+                    onChanged: onOrder,
+                  ),
                 ),
               ),
             if (onPrint != null)
@@ -987,8 +1004,16 @@ class _RosterTable extends StatelessWidget {
           return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: SizedBox(
-              // Match the boards in Pairings; keep the roster compact.
-              width: standingsOnly && available > minimum ? available : minimum,
+              // Match the boards in Pairings; keep the roster compact, its
+              // names giving way before a column is cut off at the edge.
+              width: standingsOnly
+                  ? math.max(available, minimum)
+                  : constraints.maxWidth.clamp(
+                      minimum -
+                          (RosterColumns.name - RosterColumns.leastName) *
+                              scale,
+                      minimum,
+                    ),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: colors.surfaceContainerLowest,
@@ -1079,8 +1104,9 @@ class _ColumnHeader extends StatelessWidget {
               ),
             // Once play starts Rank is the place, whatever order the rows
             // are listed in; # stays the pairing number.
-            if (columns.scores) cell(RosterColumns.rank, 'Rank'),
-            if (columns.number) cell(RosterColumns.number, '#'),
+            if (columns.scores && columns.rank)
+              cell(RosterColumns.rank, 'Rank'),
+            cell(RosterColumns.number, '#'),
             const Expanded(child: Text('Name')),
             if (columns.ids) cell(RosterColumns.id, 'US Chess ID'),
             if (columns.rating)
@@ -1551,16 +1577,15 @@ class _PlayerRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                    if (columns.scores)
+                    if (columns.scores && columns.rank)
                       KeyedSubtree(
                         key: ValueKey('rank-${p.id}'),
                         child: _RankCell(p.id),
                       ),
-                    if (columns.number)
-                      KeyedSubtree(
-                        key: ValueKey('number-${p.id}'),
-                        child: cell(RosterColumns.number, number, muted),
-                      ),
+                    KeyedSubtree(
+                      key: ValueKey('number-${p.id}'),
+                      child: cell(RosterColumns.number, number, muted),
+                    ),
                     Expanded(
                       child: Text.rich(
                         TextSpan(

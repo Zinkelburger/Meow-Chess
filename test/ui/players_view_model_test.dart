@@ -734,7 +734,7 @@ void main() {
     group('a crosstable short of room', () {
       ShownColumns cross(int rounds) =>
           columns(standingsOnly: true, started: true, rounds: rounds);
-      const fixed = 44 + 150 + 40 + 28.0;
+      const fixed = 28 + 150 + 40 + 28.0;
 
       test('is unchanged while everything fits', () {
         final all = cross(3);
@@ -742,9 +742,11 @@ void main() {
         expect(all.windowText, isNull);
       });
 
-      test('first gives up the pairing number and wide rounds', () {
+      test('first gives up the rank and wide rounds, never the number the '
+          'cells name opponents by', () {
         final shown = cross(3).fitted(fixed + 3 * 32 + 112, current: 3);
-        expect(shown.number, isFalse);
+        expect(shown.rank, isFalse);
+        expect(shown.width, fixed + 3 * 32 + 112);
         expect(shown.shownRounds, [1, 2, 3]);
         expect(shown.shownTiebreaks, hasLength(2));
         expect(shown.windowText, isNull);

@@ -163,7 +163,10 @@ void main() {
       await tester.tap(find.byKey(ValueKey('score-${row.game.id}-b')));
       await tester.pump();
       expect(
-        tester.widget<Text>(find.byKey(const ValueKey('entry-context'))).data,
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('entry-context')))
+            .properties
+            .label,
         '${row.section.name} · Round 1 · Board ${row.game.board} · '
         '${e.player(row.game.white).name} vs ${e.player(row.game.black).name}'
         " · entering Black's result",

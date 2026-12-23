@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -25,8 +27,13 @@ double textWidth(BuildContext context, String text, TextStyle style) {
   return width;
 }
 
-/// The compact search box above a table. Its height is locked to the control
-/// height and the clear button's slot is always reserved, so typing never
+/// How tall a box is among a table's buttons: as tall as they are, and
+/// taller only where its text needs it.
+double toolbarHeight(BuildContext context) =>
+    math.max(controlHeight, MediaQuery.textScalerOf(context).scale(20));
+
+/// The compact search box above a table. Its height is locked to the
+/// [toolbarHeight] and the clear button's slot is always reserved, so typing never
 /// changes the box's size or nudges the controls beside it.
 class SearchField extends StatelessWidget {
   const SearchField({
@@ -53,7 +60,7 @@ class SearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final scaler = MediaQuery.textScalerOf(context);
-    final height = scaler.scale(controlHeight);
+    final height = toolbarHeight(context);
     final empty = controller.text.isEmpty;
     return CallbackShortcuts(
       bindings: {

@@ -483,6 +483,10 @@ abstract final class RosterColumns {
   /// A crosstable short of room: the least a name gets, and a round's column
   /// (one game to a round).
   static const shortName = 150.0, shortRound = 32.0;
+
+  /// The least a name gets on the Players page, where the last columns would
+  /// otherwise be off the edge.
+  static const leastName = 170.0;
 }
 
 /// Which of a row of columns, by their [widths], show in [room]: the first
@@ -541,7 +545,7 @@ final class ShownColumns {
     required this.note,
     required this.rounds,
     required this.tiebreaks,
-    this.number = true,
+    this.rank = true,
     this.roundWidth = RosterColumns.round,
     this.window,
   });
@@ -597,8 +601,12 @@ final class ShownColumns {
   /// The tick box, before everything else.
   final bool checkbox;
 
-  /// Rank before the number, then points and [tiebreaks] after the rounds.
+  /// [rank] before the number, then points and [tiebreaks] after the rounds.
   final bool scores;
+
+  /// Left out of a crosstable short of room, whose cells name opponents by
+  /// their numbers.
+  final bool rank;
 
   /// The Players page gives names more room than the crosstable.
   final bool wideName;
@@ -620,9 +628,6 @@ final class ShownColumns {
   /// Round columns; none on the Players page.
   final int rounds;
   final List<TiebreakMethod> tiebreaks;
-
-  /// The pairing number, left out of a crosstable short of room.
-  final bool number;
 
   /// The width of a round's column.
   final double roundWidth;
@@ -668,7 +673,7 @@ final class ShownColumns {
   }
 
   /// These columns in a crosstable [room] wide, before text scaling. When
-  /// they do not all fit, the pairing number goes and the rounds narrow; when
+  /// they do not all fit, the rank goes and the rounds narrow; when
   /// that is not enough only the latest rounds show, up to [current], the one
   /// being played. The points always do. [round] is one the director asked to
   /// see; [from] the column they paged to. With [doubleGames] a round's cell
@@ -698,7 +703,7 @@ final class ShownColumns {
       note: note,
       rounds: rounds,
       tiebreaks: tiebreaks,
-      number: false,
+      rank: false,
       roundWidth: roundWidth,
       window: window,
     );
@@ -751,11 +756,11 @@ final class ShownColumns {
   /// The table's width before text scaling.
   double get width =>
       (checkbox ? RosterColumns.check : 0) +
-      (scores ? RosterColumns.rank : 0) +
-      (number ? RosterColumns.number : 0) +
+      (scores && rank ? RosterColumns.rank : 0) +
+      RosterColumns.number +
       (wideName
           ? RosterColumns.name
-          : number
+          : rank
           ? 160
           : RosterColumns.shortName) +
       (ids ? RosterColumns.id : 0) +

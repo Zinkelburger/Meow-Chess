@@ -192,7 +192,7 @@ Warm, low-chroma paper greys with a single deep ink-blue for action, defined as 
 - **Ledger Blue** (light `primary`, dark `primary-dark`): filled buttons ("Create pairings", Save), text button labels, link text in the status bar, checked checkboxes, and the 2px focused border on text fields and score boxes. It is the seed of the whole scheme. On it, `on-primary` / `on-primary-dark`.
 
 ### Secondary
-- **Seed Secondary Container** (Material `secondaryContainer`, seed-derived, no override): the "good" StatusPill and the pairing-swap banner. Used for positive or in-progress-editing states, always with a text label.
+- **Seed Secondary Container** (Material `secondaryContainer`, seed-derived, no override): the "good" StatusPill, the withdrawn-player notice and results from the website. Always with a text label.
 
 ### Tertiary
 - **Practice Amber** (`practice-amber` on `practice-amber-ink`; dark `practice-amber-dark` on `practice-amber-ink-dark`): only the full-width "Practice copy" banner under the toolbar. It means "this is not a real event" and is used nowhere else.
@@ -201,7 +201,7 @@ Warm, low-chroma paper greys with a single deep ink-blue for action, defined as 
 - **Warm Paper** (`paper` / `paper-dark`): the page and scaffold, unselected chips and segments, editable score boxes.
 - **White Sheet** (`sheet` / `sheet-dark`): tables, cards, side and dock panels, input fills, outlined-button fills. The surface things are written on.
 - **Shelf** (`shelf` / `shelf-dark`): toolbar, sticky table column header, locked (read-only) score boxes.
-- **Step** (`step` / `step-dark`): selection (section rail item, selected chip and segment), read-only banner, post notes, neutral StatusPill.
+- **Step** (`step` / `step-dark`): selection (section rail item, selected chip and segment, the open tool in the top bar), the strip that explains Edit pairings, post notes, neutral StatusPill.
 - **Ruling Grey** (`rule` / `rule-dark`): outlines of fields, outlined buttons, chips, segments, checkboxes, score boxes. Chosen for at least 3:1 against every surface.
 - **Hairline** (`hairline` / `hairline-dark`): decorative dividers, card and panel borders, board-row rules (at 50%), toolbar and status-bar edges. Never the only edge of an interactive control.
 - **Ink Inverse** (`ink-inverse` / `ink-inverse-dark`): inverse surfaces.
@@ -274,7 +274,7 @@ Plain and immediate.
 - **Hover / Focus:** colour changes instantly (zero animation, no ripple). Keyboard focus draws a 2px ring in `onSurface` (dark on light paper, light on dark), so it shows on filled buttons too.
 
 ### View tabs
-Player lookup opens anywhere with Ctrl+L; Players has only its search box, so the two are not confused. Shortcut reference lives behind the keyboard icon; Rounds does not show a permanent hotkey legend. Undo and Redo use straight arrows with action names in accessible tooltips.
+Player lookup opens anywhere with Ctrl+L; Players has only its search box, so the two are not confused. Shortcut reference lives behind the keyboard icon. Pairings shows only the result keys, in the one line under the boards. Undo and Redo use straight arrows with action names in accessible tooltips.
 The toolbar's Players / Rounds / Reports switch. The selected tab inverts: `onSurface` fill with `surface` text. Unselected tabs are plain text.
 
 ### Chips and Segmented buttons
@@ -288,7 +288,7 @@ Every choice list is a **PlainSelect**: a labelled field (36px, the same outline
 Importing a file or pasted rows is the one task that opens a window over the workspace, because it needs the full width and nothing else should change while it is open. It opens instantly over a 32% black scrim: a white sheet, Ruling Grey border, 4px corners, no shadow, up to 1120 by 780. A Shelf band holds one line when the separator was detected: First row is column names, then "Separated by tab · Change". Change opens the text-import options under that line (Separated by: Comma, Tab, Semicolon, Space, Other with any characters; Text in quotes: Double / Single / None; Merge repeated separators), with the detected separator noted. With none detected they are open from the start. Below, every row of the file sits in a grid: a compact select above each column chooses the field it fills (choosing a field already used moves it; Name and First/Last name replace each other), unused columns sit on Paper in muted text, and a Status column says New player, Already in the event, or the problem in `error` with an icon. A filter shows only rows that need attention. The footer states the counts, the explicit "Leave out those rows" checkbox, Cancel and Import N players. Esc or Close cancels without changing anything. In a short window everything above the footer scrolls together.
 
 ### Inputs / Fields
-- Empty fields have labels and no example placeholders. Saved values and drafts are restored. Searches use one shared field labelled **Search**: 200px wide (220px on the roster), locked to the 36px control height, with the clear button's slot always reserved so typing never resizes the box or nudges its neighbours.
+- Empty fields have labels and no example placeholders. Saved values and drafts are restored. Searches use one shared field labelled **Search**: 200px wide (220px on the roster), as tall as the buttons beside it (36px, more only where larger text needs it), with the clear button's slot always reserved so typing never resizes the box or nudges its neighbours.
 - **Style:** white sheet fill, Ruling Grey border, 6px corners, 8px by 12px padding, dense.
 - **Focus:** 2px Ledger Blue border.
 - **Error:** the problem stays beside the field in the panel, never in a dialog.
@@ -302,7 +302,9 @@ The heart of the Rounds wall sheet: a 64px by 44px box at each end of a board ro
 A waiting box is Paper with a Ruling Grey edge and its board number in SemiBold ink; an entered box has no fill and a hairline edge, with the number muted, so what is missing stands out. That hairline is the one exception to the Three-to-One Edge Rule, because the mark itself identifies the box.
 
 ### Board row and table
-52px ruled rows (hairline at 50%), 19px tabular board number, white on the left and black on the right, row menu at the end. The column header is sticky, on Shelf, 12px. Standings mark shared ranks "T-2".
+52px ruled rows (hairline at 50%), 19px tabular board number, white on the left and black on the right, row menu at the end. The column header is sticky, on Shelf, 12px. Standings mark shared ranks "T-2". A crosstable short of room keeps # and drops Rank, because its cells name opponents by number.
+
+Under the last board is one line on Shelf: the result keys while results can be typed, **All results entered** in their place once every result is in, and nothing in a read-only round or before pairing. It keeps one height, so typing moves nothing. The cursor rests on that status after the last result and, as the one exception to the focus ring, draws none: there is nothing to press. Which box is being entered is shown by its ring and said in words to screen readers only. Where the boards and the crosstable share one scrolling page, the line stays in sight at the foot of the page while there are boards below it and leaves with them, so it never lies over the crosstable.
 
 ### Attention marks
 Something in a table row worth a second look is one 16px circled-exclamation icon in the attention colour, in a 20px box directly after what it flags: the end of the name cell for a player outside the section's rating range, after the change for a rating that moved more than 50 points or is a first rating. No words sit beside the icon, because a row's words truncate; and no cell is filled for emphasis, because a filled cell reads as a ticked row. Hovering the mark tints its box and shows the reason at once, with no tooltip delay. The reason is always on screen in words as well: the review panel lists **Large rating changes (N)** under a line stating the 50-point rule, and the player's card states a range problem with its Move and Allow actions.
@@ -318,7 +320,7 @@ Before pairings exist, the boards pane shows the empty sheet itself rather than 
 Byes are listed after the boards. The score column carries the points; a pairing-allocated bye shows only the name, and other byes add a short muted reason ("requested bye", "withdrawn").
 
 ### Banners
-Strips with an icon and words, 4px corners, for states that need a sentence: editing pairings (secondaryContainer, swap icon), quad schedule problems (errorContainer), post notes (Step, info icon). On Pairings they sit inside the boards pane above the boards table, never in the heading or toolbar rows the two panes share, so the crosstable beside them never moves. An earlier round is not a banner: the round heading carries a lock icon and "Read-only" (bold "Read-only · choose Correct a result to change it" after a key is typed into a locked box; "Correcting · review each change before saving" in `error` while correcting), and the boards toolbar swaps Edit pairings for **Correct a result** / **Done correcting**. The round chips are the way back to the current round.
+Strips with an icon and words, 4px corners, for states that need a sentence: editing pairings (Step with ordinary ink, swap icon; over the boards toolbar, whose room it takes), quad schedule problems (errorContainer), post notes (Step, info icon). On Pairings they sit inside the boards pane above the boards table, never in the heading or toolbar rows the two panes share, so the crosstable beside them never moves. An earlier round is not a banner: the round heading carries a lock icon and "Read-only" (bold "Read-only · choose Correct a result to change it" after a key is typed into a locked box; "Correcting · review each change before saving" in `error` while correcting), and the boards toolbar swaps Edit pairings for **Correct a result** / **Done correcting**. The round chips are the way back to the current round.
 
 ### Side panel and Dock
 White sheet, hairline border, square corners, title row (15px SemiBold) with a close button; Esc closes. The title starts with the kind of panel ("Prizes · Open"), so a long section name never hides it. A panel whose changes save at once says so in its footer and has only Done, never Save. Print holds what is on the sheet and its paper, then Print, Save PDF and More, then the preview; notices lie over the preview and saved paths under it. 360px for details and short forms; 480px for print and the player lookup, whose answer runs at 26px / 24px so it reads from standing height.

@@ -13,11 +13,8 @@ const _leastSplit = 980.0, _leastBoards = 556.0;
 const _leastHalves = 1240.0;
 const _board = 40.0, _row = 32.0;
 
-/// The status line's height at least: the completion status and its ring.
-const _statusLine = 26.0;
-
 double _scoreWidth(BuildContext context) =>
-    math.max(36, MediaQuery.textScalerOf(context).scale(32));
+    math.max(36, MediaQuery.textScalerOf(context).scale(36));
 
 /// The board column grows with the text, so its "Board" heading still fits
 /// at large text sizes (it vanished at 200%; found by the UI fuzzer).
@@ -90,7 +87,10 @@ class _PairingsLayout extends StatelessWidget {
   final int? round;
   final GlobalKey crosstableHeading;
   final ScrollController stackedScroll;
-  final Widget boardHeading, boardToolbar, legend;
+  final Widget boardHeading, boardToolbar;
+
+  /// The strip under the boards; null where no result can be typed.
+  final Widget? legend;
   final _BoardSheet boardTable;
   final List<Widget> notices;
 
@@ -141,48 +141,30 @@ class _PairingsLayout extends StatelessWidget {
               child: heading,
             );
             if (!split) {
-              // The keys stay in sight under the page, as under the boards
-              // of a wider window, unless they would take a third of it.
-              final docked = layout.maxHeight >= 260 * scale;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      key: const ValueKey('pairings-stacked'),
-                      controller: stackedScroll,
-                      child: Align(
-                        alignment: Alignment.topLeft,
-                        child: SizedBox(
-                          width: boardsWidth,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              boardHeading,
-                              boardToolbar,
-                              ...notices,
-                              boardTable(docked ? null : legend),
-                              const SizedBox(height: 24),
-                              crossHeading,
-                              toolbar,
-                              table,
-                            ],
-                          ),
-                        ),
+              return SizedBox.expand(
+                child: SingleChildScrollView(
+                  key: const ValueKey('pairings-stacked'),
+                  controller: stackedScroll,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: boardsWidth,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          boardHeading,
+                          boardToolbar,
+                          ...notices,
+                          boardTable(legend),
+                          const SizedBox(height: 24),
+                          crossHeading,
+                          toolbar,
+                          table,
+                        ],
                       ),
                     ),
                   ),
-                  if (docked)
-                    SizedBox(
-                      width: boardsWidth,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: pageGutter,
-                        ),
-                        child: legend,
-                      ),
-                    ),
-                ],
+                ),
               );
             }
             Widget sharedRow(Widget left, Widget right) => IntrinsicHeight(
@@ -656,7 +638,13 @@ class _BoardToolbar extends StatelessWidget {
           maintainSize: true,
           child: ExcludeFocus(
             excluding: editing != null,
-            child: tools(context),
+            // Tall enough for the two lines editing can need.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: MediaQuery.textScalerOf(context).scale(32),
+              ),
+              child: tools(context),
+            ),
           ),
         ),
         if (editing != null) Positioned.fill(child: editing!),
@@ -823,60 +811,36 @@ class _ChangePairings extends StatelessWidget {
 }
 
 /// Where focus rests after the last missing result, so the next key
-/// cannot overwrite a board. Announced as it appears. It sits in the
-/// status line under the boards, which is always there, so nothing moves
-/// when the last result goes in.
+/// cannot overwrite a board. Announced as it appears. It takes the keys'
+/// place under the boards and draws no ring: there is nothing to press.
 class _AllEntered extends StatelessWidget {
-  const _AllEntered({
-    required this.doneNode,
-    required this.every,
-    required this.onFocusChange,
-  });
+  const _AllEntered({required this.doneNode, required this.every});
   final FocusNode doneNode;
 
   /// Every board has a result, not only those listed.
   final bool every;
-  final VoidCallback onFocusChange;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Focus(
-      focusNode: doneNode,
-      onFocusChange: (_) => onFocusChange(),
-      child: Semantics(
-        liveRegion: true,
-        child: Container(
-          key: const ValueKey('all-results-entered'),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: doneNode.hasFocus ? focusRing(colors) : Colors.transparent,
-              width: focusRingWidth,
+  Widget build(BuildContext context) => Focus(
+    focusNode: doneNode,
+    child: Semantics(
+      liveRegion: true,
+      child: Row(
+        key: const ValueKey('all-results-entered'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.check_circle_outline, size: 16),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              every ? 'All results entered' : 'All matching boards entered',
+              style: const TextStyle(fontSize: 13),
             ),
-            borderRadius: BorderRadius.circular(4),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.check_circle_outline,
-                size: 16,
-                color: colors.onSurface,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  every ? 'All results entered' : 'All matching boards entered',
-                  style: const TextStyle(fontSize: 14),
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// In place of the boards when none are listed. With Missing only on,
@@ -889,33 +853,20 @@ class _NoBoards extends StatelessWidget {
     required this.missingOnly,
     required this.allEntered,
     required this.doneNode,
-    required this.onFocusChange,
   });
   final bool searched, missingOnly, allEntered;
   final FocusNode doneNode;
-  final VoidCallback onFocusChange;
 
   @override
   Widget build(BuildContext context) {
     if (missingOnly && (!searched || allEntered)) {
-      final colors = Theme.of(context).colorScheme;
       return Focus(
         focusNode: doneNode,
-        onFocusChange: (_) => onFocusChange(),
         child: Semantics(
           liveRegion: true,
-          child: Container(
+          child: Padding(
             key: const ValueKey('all-results-entered'),
-            margin: const EdgeInsets.fromLTRB(pageGutter, 4, pageGutter, 12),
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: doneNode.hasFocus
-                    ? focusRing(colors)
-                    : Colors.transparent,
-                width: focusRingWidth,
-              ),
-              borderRadius: BorderRadius.circular(4),
-            ),
+            padding: const EdgeInsets.fromLTRB(pageGutter, 4, pageGutter, 12),
             child: EmptyState(
               icon: Icons.check_circle_outline,
               title: searched
@@ -1042,12 +993,12 @@ class _WithdrawnNotice extends StatelessWidget {
   }
 }
 
-/// Under the boards: whose result the focused box enters, and the keys.
-/// A key that is not a result makes the legend say so.
+/// Under the boards, one line: the keys, or that every result is in. A key
+/// that is not a result makes it say so. The ringed box shows whose result it
+/// enters; screen readers hear that here.
 class _Legend extends StatelessWidget {
   const _Legend({
     required this.line,
-    required this.longestLine,
     required this.entered,
     required this.invalidKey,
     required this.drawHint,
@@ -1056,9 +1007,6 @@ class _Legend extends StatelessWidget {
 
   /// The focused box's board and whose result it enters.
   final String? line;
-
-  /// The longest [line] these players can make, whose room is always kept.
-  final String longestLine;
 
   /// The completion status, once every board was entered.
   final Widget? entered;
@@ -1079,7 +1027,6 @@ class _Legend extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, box) {
-          const lineStyle = TextStyle(fontSize: 13);
           const style = TextStyle(fontSize: 12);
           const bold = TextStyle(fontSize: 12, fontWeight: FontWeight.w600);
           final scaler = MediaQuery.textScalerOf(context);
@@ -1099,64 +1046,44 @@ class _Legend extends StatelessWidget {
             return h;
           }
 
-          // Each part is as tall as the longest thing it can say at this
-          // width, so the sheet keeps its height as the cursor comes and
-          // goes, when the last result is entered, and after a wrong key.
-          final status = math.max(
-            scaler.scale(_statusLine),
-            height(longestLine, lineStyle),
-          );
-          final keys = [
+          // As tall as the longest thing it can say at this width, so the
+          // sheet keeps its height after a wrong key and the last result.
+          final tallest = [
+            scaler.scale(20),
             height(drawKeyHint, bold),
             height(wrongKeyHint, bold),
             height(longestForfeitKeyHint(), style),
             height(resultKeyHint, style),
           ].fold(0.0, math.max);
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(minHeight: status),
-                // From the top: a shorter line starts where a longer one did.
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  heightFactor: 1,
-                  child:
-                      entered ??
-                      (line == null
-                          ? const SizedBox.shrink()
-                          : Text(
-                              line!,
-                              key: const ValueKey('entry-context'),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: lineStyle,
-                            )),
-                ),
-              ),
-              ConstrainedBox(
-                constraints: BoxConstraints(minHeight: keys),
-                child: Semantics(
-                  liveRegion: invalidKey,
-                  child: Text(
-                    invalidKey && drawHint
-                        ? drawKeyHint
-                        : invalidKey
-                        ? wrongKeyHint
-                        : forfeitHint ?? resultKeyHint,
-                    key: const ValueKey('result-key-legend'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: (invalidKey ? bold : style).copyWith(
-                      color: invalidKey
-                          ? colors.onSurface
-                          : colors.onSurfaceVariant,
+          return ConstrainedBox(
+            constraints: BoxConstraints(minHeight: tallest),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              heightFactor: 1,
+              child:
+                  entered ??
+                  Semantics(
+                    key: const ValueKey('entry-context'),
+                    container: true,
+                    label: line,
+                    liveRegion: invalidKey,
+                    child: Text(
+                      invalidKey && drawHint
+                          ? drawKeyHint
+                          : invalidKey
+                          ? wrongKeyHint
+                          : forfeitHint ?? resultKeyHint,
+                      key: const ValueKey('result-key-legend'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: (invalidKey ? bold : style).copyWith(
+                        color: invalidKey
+                            ? colors.onSurface
+                            : colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ],
+            ),
           );
         },
       ),
@@ -1260,9 +1187,9 @@ class _SwapBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final ink = colors.onSecondaryContainer;
+    final ink = colors.onSurface;
     final prompt = picked == null
-        ? 'Click two players to swap them. Two on one board swap colors.'
+        ? 'Click two players to swap them.'
               '${someStarted ? ' Boards with a result stay.' : ''}'
         : 'Swap $picked with… Click another player, or $picked again to cancel.';
     final warning =
@@ -1276,7 +1203,7 @@ class _SwapBar extends StatelessWidget {
       key: const ValueKey('swap-banner'),
       padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
       decoration: BoxDecoration(
-        color: colors.secondaryContainer,
+        color: colors.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(4),
       ),
       child: Row(
@@ -1382,7 +1309,8 @@ class _BoardFrame extends StatelessWidget {
     // The sheet built in full, for the layouts that are not lazy.
     Widget whole(BuildContext context) => StickyTable(
       head: const _BoardColumns(),
-      rows: [for (final item in items) item(context), ?footer],
+      rows: [for (final item in items) item(context)],
+      foot: footer,
     );
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1451,11 +1379,7 @@ class _BlankSheet extends StatelessWidget {
     required this.sections,
     required this.everySection,
     required this.scroll,
-    required this.footer,
   });
-
-  /// The keys, as under the boards to come.
-  final Widget? footer;
   final Event event;
   final List<Section> sections;
   final bool everySection;
@@ -1533,7 +1457,6 @@ class _BlankSheet extends StatelessWidget {
         label: 'Boards appear here when pairings are created.',
         child: _BoardFrame(
           scroll: scroll,
-          footer: footer,
           items: [for (final item in items) (_) => item],
         ),
       ),

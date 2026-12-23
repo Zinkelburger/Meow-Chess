@@ -150,7 +150,7 @@ class SectionTabs extends StatelessWidget {
             width: slot,
             height: PairingControl.heightIn(context, slot),
             // Tabs cut short end at a line, not at nothing.
-            decoration: pairs
+            decoration: pairs || event.sections.isEmpty
                 ? null
                 : BoxDecoration(
                     border: Border(

@@ -545,6 +545,40 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('an open tool is marked in the colour of every other choice', (
+    tester,
+  ) async {
+    final c = swiss(['Open']);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c);
+    final step = meowTheme(Brightness.light).colorScheme.surfaceContainerHigh;
+    for (final tool in ['check-event', 'event-details']) {
+      await tester.tap(k(tool));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ButtonStyleButton>(k(tool))
+            .style!
+            .backgroundColor!
+            .resolve({}),
+        step,
+        reason: tool,
+      );
+    }
+  });
+
+  testWidgets('no line stands in the strip while there are no sections', (
+    tester,
+  ) async {
+    final c = TournamentController(SqliteEventRepository(':memory:'))
+      ..create('Club Open');
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c);
+    await tester.tap(k('page-results'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Container>(k('page-action')).decoration, isNull);
+  });
+
   testWidgets('Set up, New section and Edit quad pairings are named on '
       'Players and one named button away on Pairings', (tester) async {
     final c = fixture(count: 8);

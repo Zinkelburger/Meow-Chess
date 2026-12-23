@@ -2,11 +2,14 @@
 // column left free, the boards still to come in standing out, and nothing the
 // director needs scrolled away.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
+import 'package:meow_chess/ui/pane_controls.dart';
+import 'package:meow_chess/ui/result_keys.dart';
 import 'package:meow_chess/ui/theme.dart';
 
 import 'inter.dart';
@@ -48,9 +51,10 @@ Future<void> open(
   WidgetTester tester,
   TournamentController c, {
   Size size = laptop,
+  double scale = 1,
 }) async {
   await tester.runAsync(loadInter);
-  await mountWorkspace(tester, c, size: size);
+  await mountWorkspace(tester, c, size: size, scale: scale);
   await tester.tap(find.text('Pairings').first);
   await tester.pumpAndSettle();
 }
@@ -190,17 +194,20 @@ void main() {
     final games = boards(c);
     await tester.tap(keyed('score-${games.first.id}-w'));
     await tester.pumpAndSettle();
-    final legend = tester.getRect(keyed('result-legend'));
-    expect(legend.bottom, lessThanOrEqualTo(size.height));
     for (var i = 0; i < games.length - 1; i++) {
       await press(tester, LogicalKeyboardKey.digit1);
       final head = tester.getRect(keyed('board-column-header'));
       final box = tester.getRect(keyed('score-${games[i + 1].id}-w'));
-      expect(tester.getRect(keyed('result-legend')), legend);
+      // Under the boards, and in sight while there are more of them below.
+      final legend = tester.getRect(keyed('result-legend'));
+      expect(
+        legend.bottom,
+        lessThanOrEqualTo(tester.getRect(keyed('pairings-stacked')).bottom),
+      );
       expect(box.top, greaterThanOrEqualTo(head.bottom));
       expect(box.bottom, lessThanOrEqualTo(legend.top));
       expect(
-        tester.widget<Text>(keyed('entry-context')).data,
+        tester.widget<Semantics>(keyed('entry-context')).properties.label,
         contains('Board ${games[i + 1].board} '),
       );
     }
@@ -246,6 +253,203 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('at large text the keys stay under the boards, clear of the '
+      'crosstable', (tester) async {
+    final c = await event(tester, players: 24, played: 1);
+    await open(tester, c, scale: 1.5);
+    expect(keyed('pairings-stacked'), findsOneWidget);
+    final page = tester.getRect(keyed('pairings-stacked'));
+    // More boards than fit: the keys are at the foot of the page, and a
+    // click on them is not a click on the board they lie over.
+    var legend = tester.getRect(keyed('result-legend'));
+    expect(legend.bottom, closeTo(page.bottom, 1));
+    expect(keyed('result-legend').hitTestable(), findsOneWidget);
+    final scroll = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: keyed('pairings-stacked'),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    for (var at = 0.0; at <= scroll.maxScrollExtent; at += 60) {
+      scroll.jumpTo(at);
+      await tester.pump();
+      legend = tester.getRect(keyed('result-legend'));
+      expect(
+        legend.bottom,
+        lessThan(tester.getRect(find.text('Crosstable')).top),
+      );
+    }
+    expect(legend.bottom, lessThan(page.top), reason: 'gone with the boards');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('one line under the boards: the keys, then that all is in, and '
+      'nothing where nothing can be typed', (tester) async {
+    final c = await event(tester, players: 8, played: 2);
+    await open(tester, c);
+    final games = boards(c);
+    final strip = tester.getRect(keyed('result-legend'));
+    expect(strip.height, lessThan(36));
+    expect(find.textContaining('entering'), findsNothing);
+    await tester.tap(keyed('score-${games.first.id}-w'));
+    await tester.pumpAndSettle();
+    for (final g in games) {
+      expect(keyed('result-key-legend'), findsOneWidget, reason: g.id);
+      expect(keyed('all-results-entered'), findsNothing, reason: g.id);
+      await press(tester, LogicalKeyboardKey.digit1);
+      expect(tester.getRect(keyed('result-legend')), strip, reason: g.id);
+    }
+    expect(keyed('result-key-legend'), findsNothing);
+    // The cursor rests there, with nothing drawn round it.
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'all results entered',
+    );
+    expect(
+      find.descendant(
+        of: keyed('all-results-entered'),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox ||
+              w is Container && (w.decoration != null || w.color != null),
+        ),
+      ),
+      findsNothing,
+    );
+    // On a box a result can be changed, so the keys are back.
+    await tester.tap(keyed('score-${games.first.id}-w'));
+    await tester.pumpAndSettle();
+    expect(keyed('result-key-legend'), findsOneWidget);
+    expect(tester.getRect(keyed('result-legend')), strip);
+
+    Future<void> pick(String round) async {
+      await tester.tap(
+        find.descendant(
+          of: keyed('round-selector'),
+          matching: find.text(round),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await pick('1');
+    expect(keyed('result-legend'), findsNothing);
+    final board = tester.getRect(keyed('board-column-header'));
+    await tester.tap(keyed('correct-round'));
+    await tester.pumpAndSettle();
+    expect(keyed('result-legend'), findsOneWidget);
+    expect(tester.getRect(keyed('board-column-header')), board);
+    // Opened with every result in, it says so before any box is clicked.
+    await pick('2');
+    expect(keyed('all-results-entered'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('every key hint is one line on a laptop', (tester) async {
+    final c = await event(tester, players: 8);
+    await open(tester, c);
+    final room = tester.getSize(keyed('result-legend')).width - 24;
+    final context = tester.element(keyed('result-legend'));
+    for (final hint in [
+      resultKeyHint,
+      wrongKeyHint,
+      drawKeyHint,
+      longestForfeitKeyHint(),
+    ]) {
+      expect(
+        textWidth(
+          context,
+          hint,
+          const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+        lessThan(room),
+        reason: hint,
+      );
+    }
+  });
+
+  testWidgets('a laptop crosstable has the numbers its cells name opponents '
+      'by', (tester) async {
+    final c = await event(tester, players: 16, planned: 4, played: 2);
+    await open(tester, c);
+    expect(
+      find.descendant(
+        of: keyed('player-column-header'),
+        matching: find.text('#'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Rank'), findsNothing);
+    expect(keyed('number-p5'), findsOneWidget);
+    expect(keyed('rank-p5'), findsNothing);
+  });
+
+  testWidgets('large text cuts no heading and keeps the tools one height', (
+    tester,
+  ) async {
+    final c = await event(tester, players: 8, played: 2);
+    for (final size in [laptop, const Size(1920, 1080)]) {
+      await open(tester, c, size: size, scale: 1.5);
+      for (final head in ['board-column-header', 'player-column-header']) {
+        for (final text
+            in find
+                .descendant(of: keyed(head), matching: find.byType(RichText))
+                .evaluate()) {
+          expect(
+            (text.renderObject! as RenderParagraph).didExceedMaxLines,
+            isFalse,
+            reason: '${(text.widget as RichText).text.toPlainText()} $size',
+          );
+        }
+      }
+      for (final key in [
+        'board-search',
+        'player-search',
+        'change-pairings',
+        'crosstable-order',
+      ]) {
+        expect(tester.getSize(keyed(key)).height, 36, reason: '$key $size');
+      }
+      final order = tester.getRect(keyed('crosstable-order'));
+      final words = tester.getRect(find.text('Rating order'));
+      expect(words.top, greaterThanOrEqualTo(order.top));
+      expect(words.bottom, lessThanOrEqualTo(order.bottom));
+    }
+  });
+
+  testWidgets('Edit pairings is said on a quiet strip that is easy to read', (
+    tester,
+  ) async {
+    final c = await event(tester, players: 8);
+    for (final scale in [1.0, 1.5]) {
+      await open(tester, c, scale: scale);
+      final board = tester.getRect(keyed('board-column-header'));
+      await tester.tap(keyed('change-pairings'));
+      await tester.pumpAndSettle();
+      await tester.tap(keyed('edit-pairings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Click two players to swap them.'), findsOneWidget);
+      expect(tester.getRect(keyed('board-column-header')), board);
+      final banner = tester.widget<Container>(keyed('swap-banner'));
+      final light = meowTheme(Brightness.light).colorScheme;
+      expect(
+        (banner.decoration! as BoxDecoration).color,
+        light.surfaceContainerHigh,
+      );
+      // Room for a second line: what is wrong with a swap.
+      expect(
+        tester.getSize(keyed('swap-banner')).height,
+        greaterThanOrEqualTo(2 * 13 * 1.2 * scale),
+      );
+      await tester.tap(keyed('done-swapping'));
+      await tester.pumpAndSettle();
+    }
+  });
+
   test('waiting and entered boxes are told apart in light and dark', () {
     for (final brightness in Brightness.values) {
       final colors = meowTheme(brightness).colorScheme;
@@ -256,6 +460,13 @@ void main() {
       expect(contrast(colors.outline, colors.surface), greaterThan(3));
       expect(contrast(colors.onSurfaceVariant, sheet), greaterThan(4.5));
       expect(contrast(colors.onSurface, sheet), greaterThan(7));
+      // The open tool, the editing strip and the keys under the boards.
+      final step = colors.surfaceContainerHigh;
+      expect(contrast(colors.onSurface, step), greaterThan(7));
+      expect(
+        contrast(colors.onSurfaceVariant, colors.surfaceContainerLow),
+        greaterThan(4.5),
+      );
       expect(
         contrast(colors.outline, sheet),
         greaterThan(2 * contrast(colors.outlineVariant, sheet)),

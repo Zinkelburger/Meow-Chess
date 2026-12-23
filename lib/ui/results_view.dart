@@ -157,6 +157,8 @@ class ResultsViewState extends State<ResultsView> {
   bool allEntered = false;
   late final doneNode = FocusNode(
     debugLabel: 'all results entered',
+    // Nothing to press there, so Tab goes past it.
+    skipTraversal: true,
     onKeyEvent: (_, event) =>
         escapesSearch(event) ? KeyEventResult.handled : KeyEventResult.ignored,
   );
@@ -577,10 +579,12 @@ class ResultsViewState extends State<ResultsView> {
       height * 1.4 * before,
       position.viewportDimension / 4,
     );
-    // Column heads that stay as the page scrolls lie over its top.
+    // Column heads and keys that stay as the page scrolls lie over its ends.
     final heads = StickyTable.headOver(target);
+    final foot = StickyTable.footOver(target);
     if (top - behind - heads >= position.pixels &&
-        top + height + ahead <= position.pixels + position.viewportDimension) {
+        top + height + ahead + foot <=
+            position.pixels + position.viewportDimension) {
       return;
     }
     final lead = math.min(
@@ -1353,12 +1357,11 @@ class ResultsViewState extends State<ResultsView> {
     final noBoards = visible.isEmpty && !shown.any((x) => x.$2.byes.isNotEmpty);
     final _BoardSheet boardTable;
     if (roundNumbers.isEmpty) {
-      boardTable = (footer) => _BlankSheet(
+      boardTable = (_) => _BlankSheet(
         event: e,
         sections: sections.toList(),
         everySection: everySection,
         scroll: scroll,
-        footer: footer,
       );
     } else if (noBoards) {
       boardTable = (_) => _NoBoards(
@@ -1366,7 +1369,6 @@ class ResultsViewState extends State<ResultsView> {
         missingOnly: missingOnly,
         allEntered: allEntered,
         doneNode: doneNode,
-        onFocusChange: () => setState(() {}),
       );
     } else {
       boardTable = _table(
@@ -1426,26 +1428,29 @@ class ResultsViewState extends State<ResultsView> {
               boardToolbar: boardToolbar,
               notices: notices,
               boardTable: boardTable,
-              legend: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (withdrawn.isNotEmpty)
-                    _WithdrawnNotice(
-                      gone: withdrawn,
-                      onRepair: repairing
-                          ? null
-                          : () => openRepair(repair!.round),
+              // Not in an earlier round, where nothing can be typed.
+              legend: all.every(selection.locked)
+                  ? null
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (withdrawn.isNotEmpty)
+                          _WithdrawnNotice(
+                            gone: withdrawn,
+                            onRepair: repairing
+                                ? null
+                                : () => openRepair(repair!.round),
+                          ),
+                        _legend(all, visible),
+                      ],
                     ),
-                  _legend(visible, done: allEntered && !noBoards),
-                ],
-              ),
             ),
     );
   }
 
   /// The boards on their sheet, with one column header that stays put while
-  /// they scroll under it, and the status line and keys below.
+  /// they scroll under it, and the keys below.
   /// While swapping, the players in [swappable] are framed to be picked and
   /// those in [concerns] are marked.
   _BoardSheet _table(
@@ -1533,29 +1538,9 @@ class ResultsViewState extends State<ResultsView> {
     );
   }
 
-  /// As long a status line as the players and boards on screen can make, the
-  /// same before the round is paired and after.
-  String _longestLine() {
-    final e = c.event!;
-    String longest(Iterable<String> names) =>
-        names.fold('', (a, b) => b.length > a.length ? b : a);
-    final names = [
-      for (final s in sections)
-        for (final id in s.players) e.player(id).name,
-    ]..sort((a, b) => b.length.compareTo(a.length));
-    return [
-      if (everySection) longest(sections.map((s) => s.name)),
-      'Round 10',
-      'Board 100${sections.any((s) => s.doubleGames) ? ' · Game 2' : ''}',
-      names.take(2).join(' vs '),
-      "entering White's result",
-    ].join(' · ');
-  }
-
-  /// Under the boards: whose result the focused box enters, and the keys.
-  /// A key that is not a result makes the legend say so. [done]: the
-  /// completion status is here, not in place of the boards.
-  Widget _legend(List<BoardRow> visible, {required bool done}) {
+  /// Under the boards: the keys, or that every result is in, unless the
+  /// cursor is on a box to change one. [all]: with the boards a search hides.
+  Widget _legend(List<BoardRow> all, List<BoardRow> visible) {
     final focused = boxes[activeBox]?.hasFocus == true;
     final row = !focused
         ? null
@@ -1568,6 +1553,7 @@ class ResultsViewState extends State<ResultsView> {
               .firstOrNull;
     final white = activeBox?.endsWith('-w') ?? true;
     final locked = row != null && selection.locked(row);
+    final every = all.every((r) => r.game.outcome.resolved);
     return _Legend(
       line: row == null
           ? null
@@ -1578,13 +1564,8 @@ class ResultsViewState extends State<ResultsView> {
               locked: locked,
               white: white,
             ),
-      longestLine: _longestLine(),
-      entered: done
-          ? _AllEntered(
-              doneNode: doneNode,
-              every: rows().every((r) => r.game.outcome.resolved),
-              onFocusChange: () => setState(() {}),
-            )
+      entered: allEntered || (every && !focused)
+          ? _AllEntered(doneNode: doneNode, every: every)
           : null,
       invalidKey: invalidKey,
       drawHint: drawHint,
