@@ -5,10 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/ui/history_panel.dart';
+import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/ui/workspace.dart';
 import '../support.dart';
+import 'inter.dart';
 
 void main() {
+  setUpAll(loadInter);
+
   Future<void> mount(WidgetTester tester, TournamentController c) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
@@ -16,6 +20,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
+        theme: meowTheme(Brightness.light),
         home: Workspace(
           controller: c,
           path: ':memory:',

@@ -12,6 +12,7 @@ import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/ui/workspace.dart';
 
 import '../support.dart';
+import 'inter.dart';
 
 Future<void> mountWorkspace(
   WidgetTester tester,
@@ -63,6 +64,8 @@ String summaryOf(WidgetTester tester, String id) =>
     tester.getSemantics(find.byKey(ValueKey('section-group-$id'))).value;
 
 void main() {
+  setUpAll(loadInter);
+
   testWidgets('groups read US Chess default until a rule changes, and save', (
     tester,
   ) async {
@@ -248,7 +251,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('field-rounds')), '99');
     await tester.pump();
     await openGroup(tester, 'prizes');
-    await tester.tap(find.byKey(const ValueKey('history')));
+    await tester.tap(find.byTooltip('History (Ctrl+H)'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('prizes-done')), findsNothing);
     expect(
@@ -390,9 +393,9 @@ void main() {
         'G/25',
       );
       await tester.pumpAndSettle();
-      // The band says what the control rates as and what 5E2 adds.
+      // The band says what the control rates as and the delay it gets.
       expect(find.textContaining('Quick'), findsOneWidget);
-      expect(find.textContaining('rule 5E2'), findsOneWidget);
+      expect(find.textContaining('d3 applies'), findsOneWidget);
       await tester.tap(find.text('Two'));
       await openGroup(tester, 'players');
       await tester.enterText(

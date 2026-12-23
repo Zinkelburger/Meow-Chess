@@ -103,7 +103,7 @@ rating edits keep it. Membership refreshes do not determine tournament eligibili
 or block pairings. Saved dates are observations as of the displayed check time;
 use Refresh from USCF again to see renewals.
 
-Event details → Data sources sets the default category across events on this
+Help → Settings for every event sets the default category across events on this
 computer, using the system credential store. Monthly supplement is the available
 source; latest/unofficial is visibly unavailable until its contract is verified.
 The optional operator key selects API v2. With no key, public API v1 is tried.

@@ -1731,7 +1731,7 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
       padding: const EdgeInsets.only(bottom: 4),
       child: textField(
         'ratingCeiling',
-        'Rating cap: Under (blank = open)',
+        'Rating cap (blank = open)',
         helper:
             'Players outside the range are flagged on the Players page; '
             'you can allow one in with a reason.',

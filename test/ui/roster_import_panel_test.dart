@@ -6,6 +6,7 @@ import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/ui/roster_import_panel.dart';
 import 'package:meow_chess/ui/theme.dart';
 import '../support.dart';
+import 'inter.dart';
 
 /// Opens the import window over a blank screen; [result] gets its summary.
 Future<List<String?>> open(
@@ -55,6 +56,8 @@ String summary(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(const ValueKey('import-summary'))).data!;
 
 void main() {
+  setUpAll(loadInter);
+
   testWidgets('small window with large text stays usable', (tester) async {
     tester.view.physicalSize = const Size(960, 600);
     tester.view.devicePixelRatio = 1;

@@ -237,7 +237,7 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
         const SizedBox(height: 12),
         _CommitField(
           key: const ValueKey('prize-unrated-cap'),
-          label: 'Most an unrated player may win \$',
+          label: 'Unrated prize limit \$',
           hint: 'blank = no limit',
           value: _money(table.unratedCapCents),
           onCommit: (v) =>
@@ -371,7 +371,10 @@ class _PrizeTablePanelState extends State<PrizeTablePanel>
               if (p.kind != PrizeKind.points) ...[
                 const SizedBox(width: 8),
                 SizedBox(
-                  width: 72,
+                  // Its label is whole at large text too.
+                  width: MediaQuery.textScalerOf(
+                    context,
+                  ).scale(72).clamp(72, 110),
                   child: _CommitField(
                     key: ValueKey('prize-place-${p.id}'),
                     label: 'Place',

@@ -8,9 +8,12 @@ import 'package:meow_chess/ui/event_panel.dart';
 import 'package:meow_chess/ui/theme.dart';
 
 import '../support.dart';
+import 'inter.dart';
 import 'workspace_host.dart';
 
 void main() {
+  setUpAll(loadInter);
+
   Finder field(String key) => find.byKey(ValueKey('event-$key'));
   final save = find.byKey(const ValueKey('save-event'));
   final notice = find.byKey(const ValueKey('undo-notice'));
@@ -158,7 +161,8 @@ void main() {
     // one as it is typed; the fields under it stay where they are.
     final venue = at('venue');
     for (final typed in ['', 'G', 'G/60', 'G/60 d5']) {
-      await type(tester, 'time', typed);
+      await tester.enterText(field('time'), typed);
+      await tester.pump();
       expect(at('venue'), venue, reason: typed);
     }
     await tester.pumpWidget(const SizedBox());
@@ -260,6 +264,11 @@ void main() {
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
+    debugPrint(
+      [
+        for (final t in tester.widgetList<Text>(find.byType(Text))) t.data,
+      ].join('|'),
+    );
     expect(find.byKey(const ValueKey('api-key')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

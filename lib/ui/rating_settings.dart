@@ -81,7 +81,7 @@ class _ApiKeyFieldState extends State<ApiKeyField> {
               key: const ValueKey('api-key'),
               controller: text,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'US Chess API key'),
+              decoration: const InputDecoration(labelText: 'API key'),
               onEditingComplete: keepCursor,
               onSubmitted: (_) => save(),
             ),

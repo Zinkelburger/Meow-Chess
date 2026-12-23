@@ -34,11 +34,11 @@ String timeControlNote(String text) {
   if (text.trim().isEmpty) return '';
   try {
     final control = TimeControl.parse(text);
-    if (control.bonusKind == null) {
-      return 'No delay stated: d${recommendedDelaySeconds(control)} applies. '
-          'Write d0 for none.';
-    }
-    return control.category?.label ?? 'Not a ratable time control';
+    final category = control.category?.label;
+    if (category == null) return 'Not a ratable time control';
+    if (control.bonusKind != null) return category;
+    return '${category.split(' ').first} · no delay stated: '
+        'd${recommendedDelaySeconds(control)} applies, d0 for none';
   } on TournamentException {
     return '';
   }
