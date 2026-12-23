@@ -257,6 +257,10 @@ class ResultsViewState extends State<ResultsView> {
   String get preference => 'results-${widget.sectionId ?? 'all'}';
   String get panelOwner => 'results-panel-${widget.sectionId ?? 'all'}';
   String? activeBox;
+
+  /// The board the cursor was on when its result came from elsewhere, as from
+  /// the website.
+  String? answered;
   bool ready = false;
 
   /// Whose box each result was typed in here (true for White's), so undoing
@@ -372,6 +376,12 @@ class ResultsViewState extends State<ResultsView> {
           _aim = null;
           settle();
         }
+      }
+      final at = boxes.focusedKey;
+      if (at != null && _aim == null && !_resting && c.lastMove == seenMove) {
+        bool open(Event e) =>
+            e.games.any((g) => g.id == gameOfBox(at) && !g.outcome.resolved);
+        if (open(seen) && !open(c.pairingEvent)) answered = gameOfBox(at);
       }
       followMove();
     }
@@ -1203,12 +1213,21 @@ class ResultsViewState extends State<ResultsView> {
     // Tab enters the grid at the active box, or the first board missing a
     // result; every other box is reached with the arrows.
     entryBox = entryBoxFor(visible, activeBox, focused: boxes.hasFocus);
-    // The board under the cursor is leaving the sheet, as when the website
-    // enters its result with Missing only on.
+    // The board under the cursor is leaving the sheet, as when Missing only
+    // is turned on.
     if (boxes.focusedKey case final box?
         when !visible.any((r) => r.game.id == gameOfBox(box))) {
-      settle();
+      if (answered == gameOfBox(box)) {
+        // The website entered it while a slip for it may be half typed: the
+        // cursor waits, so that key never lands on another board.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && cursorFree) dropFocus(context);
+        });
+      } else {
+        settle();
+      }
     }
+    answered = null;
     // Boxes of games no longer listed (earlier rounds, filtered boards) are
     // freed; they are made again if their games come back.
     boxes.retainOnly({

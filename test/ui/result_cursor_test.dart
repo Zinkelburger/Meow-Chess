@@ -277,12 +277,14 @@ void main() {
     await chord(tester, LogicalKeyboardKey.keyZ);
     await press(tester, one);
     expect(outcome(c, g[1]), Outcome.whiteWin);
-    // The website enters the board under the cursor, which the filter takes
-    // away: the cursor goes to the first board still missing.
+    // The website enters the board under the cursor, and the filter takes it
+    // away: a key meant for it must not land on the next one.
     expect(focused(), box(g[2]));
     c.recordResult(g[2].id, Outcome.draw, source: 'example.org');
     await tester.pumpAndSettle();
-    expect(focused(), box(g[3]));
+    await press(tester, one);
+    expect(outcome(c, g[2]), Outcome.draw);
+    expect(outcome(c, g[3]), Outcome.unreported);
     await chord(tester, LogicalKeyboardKey.keyZ);
     expect(outcome(c, g[2]), Outcome.unreported);
     await tester.pumpWidget(const SizedBox());

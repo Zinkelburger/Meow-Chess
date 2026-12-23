@@ -498,11 +498,16 @@ class _Day {
       'elsewhere': () async {
         final open = boards();
         if (open.isEmpty) return;
-        c.recordResult(pick(open).id, Outcome.draw, source: 'example.org');
+        final (game, was) = (pick(open).id, at);
+        c.recordResult(game, Outcome.draw, source: 'example.org');
         await tester.pumpAndSettle();
-        // Entered on the very board the cursor waits at: it stays there.
+        // Entered on the very board the cursor waits at: it stays there, or
+        // waits if the filter took the board away, and a key meant for that
+        // board lands on no other.
         if (at case final here? when results[here]!.resolved) put = here;
-        await type();
+        final gone = was == game && at == null, before = results;
+        await type(there: !gone);
+        if (gone) expect(results, before);
       },
       'missing only': () async {
         await click(tester, find.text('Missing only'));
