@@ -1297,6 +1297,7 @@ class ResultsViewState extends State<ResultsView> {
               ],
               onDone: () => setState(stopSwapping),
             ),
+      chooseTab: everySection && shown.isNotEmpty,
       repair: repair,
       onRepair: repair == null ? null : () => openRepair(repair.round),
       onRepairRound: viewingPast || whole == null

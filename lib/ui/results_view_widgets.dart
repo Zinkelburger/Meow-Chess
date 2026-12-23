@@ -592,6 +592,7 @@ class _BoardToolbar extends StatelessWidget {
     required this.onDoneCorrecting,
     required this.onEditPairings,
     required this.editing,
+    required this.chooseTab,
     required this.repair,
     required this.onRepair,
     required this.onRepairRound,
@@ -619,6 +620,10 @@ class _BoardToolbar extends StatelessWidget {
   /// Shown over the toolbar while pairings are being edited: none of its
   /// tools apply until that is done.
   final Widget? editing;
+
+  /// Several sections are on screen, and pairings are changed one at a time.
+  final bool chooseTab;
+
   final ({Section section, Round round, List<int> boards})? repair;
   final VoidCallback? onRepair;
 
@@ -706,6 +711,7 @@ class _BoardToolbar extends StatelessWidget {
                 onUnpair: repairingRound ? null : onUnpair,
                 repair: repair,
                 onRepair: onRepair,
+                chooseTab: chooseTab,
               ),
       ),
       ToolbarChips(
@@ -744,9 +750,11 @@ class _ChangePairings extends StatelessWidget {
     required this.onUnpair,
     required this.repair,
     required this.onRepair,
+    required this.chooseTab,
   });
   final VoidCallback? onEditPairings, onRepairRound, onFlipColors, onRepair;
   final VoidCallback? onUnpair;
+  final bool chooseTab;
   final ({Section section, Round round, List<int> boards})? repair;
 
   @override
@@ -759,12 +767,19 @@ class _ChangePairings extends StatelessWidget {
         onUnpair != null ||
         repair != null;
     return MenuAnchor(
-      builder: (context, menu, _) => OutlinedButton.icon(
-        key: const ValueKey('change-pairings'),
-        icon: const Icon(Icons.expand_more, size: 18),
-        iconAlignment: IconAlignment.end,
-        label: const Text('Change pairings'),
-        onPressed: any ? () => menu.isOpen ? menu.close() : menu.open() : null,
+      builder: (context, menu, _) => Tooltip(
+        message: chooseTab && !any
+            ? 'Choose a section tab to change its pairings'
+            : '',
+        child: OutlinedButton.icon(
+          key: const ValueKey('change-pairings'),
+          icon: const Icon(Icons.expand_more, size: 18),
+          iconAlignment: IconAlignment.end,
+          label: const Text('Change pairings'),
+          onPressed: any
+              ? () => menu.isOpen ? menu.close() : menu.open()
+              : null,
+        ),
       ),
       menuChildren: [
         MenuItemButton(
@@ -1288,19 +1303,21 @@ class _SwapBar extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Flexible(
-                  child: Text(
-                    prompt,
-                    maxLines: warning == null ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, height: 1.2, color: ink),
+                // A warning needs both lines more than what to click does.
+                if (warning == null || picked != null)
+                  Flexible(
+                    child: Text(
+                      prompt,
+                      maxLines: warning == null ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, height: 1.2, color: ink),
+                    ),
                   ),
-                ),
                 if (warning != null)
                   Flexible(
                     child: Semantics(
                       liveRegion: true,
-                      // One line may not hold it all; hovering does.
+                      // Two lines may not hold it all; hovering does.
                       child: Tooltip(
                         message: problem ?? concerns.join('\n'),
                         child: Row(
@@ -1316,7 +1333,7 @@ class _SwapBar extends StatelessWidget {
                               child: Text(
                                 warning,
                                 key: const ValueKey('swap-warning'),
-                                maxLines: 1,
+                                maxLines: picked == null ? 2 : 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 13,
