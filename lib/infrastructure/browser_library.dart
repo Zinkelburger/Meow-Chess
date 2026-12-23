@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../application/diagnostics.dart';
+import '../application/last_changed.dart';
 import '../domain/model.dart' show Json;
 import 'sqlite_event_repository.dart' show EventSummary;
 
@@ -51,7 +52,7 @@ class StoredEvent {
   /// changed, how far it has got, and where it came from.
   String describe(DateTime now) => [
     if (changed case final t?)
-      'Changed ${_when(t.toLocal(), now)}'
+      'Changed ${lastChanged(t.toLocal(), now)}'
     else
       'Could not be read',
     if (summary case final s?)
@@ -61,15 +62,8 @@ class StoredEvent {
         'revision ${s.revision}',
       ].join(', '),
     if (uploadedFrom case final file?)
-      'Uploaded${uploadedAt == null ? '' : ' ${_when(uploadedAt!.toLocal(), now)}'} from $file',
+      'Uploaded${uploadedAt == null ? '' : ' ${lastChanged(uploadedAt!.toLocal(), now)}'} from $file',
   ].join(' · ');
-
-  static String _when(DateTime t, DateTime now) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return t.year == now.year && t.month == now.month && t.day == now.day
-        ? 'today ${two(t.hour)}:${two(t.minute)}'
-        : '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
-  }
 }
 
 /// The events in this browser: every database in [paths], whatever the saved

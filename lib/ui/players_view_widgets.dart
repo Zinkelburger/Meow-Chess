@@ -46,50 +46,101 @@ class _Welcome extends StatelessWidget {
   final VoidCallback onImport, onPaste, onAdd;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topLeft,
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Add your players',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 24),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+  Widget build(BuildContext context) {
+    final rows = [
+      if (onRefreshRoster != null)
+        _way(
+          context,
+          Icons.add_link,
+          'Add from URL',
+          "The entry list on your club's website",
+          onRefreshRoster,
+          key: const ValueKey('add-from-url'),
+        ),
+      _way(
+        context,
+        Icons.upload_file_outlined,
+        'Import file…',
+        'A CSV or text file saved from a spreadsheet',
+        onImport,
+      ),
+      _way(
+        context,
+        Icons.content_paste,
+        'Paste',
+        'Rows copied from a spreadsheet or an email',
+        onPaste,
+      ),
+      _way(
+        context,
+        Icons.add,
+        'Add one player',
+        'Name, US Chess ID and rating',
+        onAdd,
+      ),
+    ];
+    return Align(
+      alignment: Alignment.topLeft,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: _columnWidth(context, 520)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (onRefreshRoster != null)
-                OutlinedButton.icon(
-                  key: const ValueKey('add-from-url'),
-                  onPressed: onRefreshRoster,
-                  icon: const Icon(Icons.add_link, size: 18),
-                  label: const Text('Add from URL'),
-                ),
-              OutlinedButton.icon(
-                onPressed: onImport,
-                icon: const Icon(Icons.upload_file_outlined, size: 18),
-                label: const Text('Import file…'),
+              Text(
+                'Add your players',
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
-              OutlinedButton.icon(
-                onPressed: onPaste,
-                icon: const Icon(Icons.content_paste, size: 18),
-                label: const Text('Paste'),
-              ),
-              OutlinedButton.icon(
-                onPressed: onAdd,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Add one player'),
+              const SizedBox(height: 16),
+              for (final row in rows) ...[const Divider(height: 1), row],
+              const Divider(height: 1),
+              const SizedBox(height: 16),
+              Text(
+                'Next: Set up for the format and rounds, then Create pairings.',
+                key: const ValueKey('welcome-next'),
+                style: _muted(context),
               ),
             ],
           ),
-        ],
+        ),
       ),
+    );
+  }
+
+  /// One way to add players: its button, and what it is for.
+  Widget _way(
+    BuildContext context,
+    IconData icon,
+    String label,
+    String use,
+    VoidCallback? onPressed, {
+    Key? key,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      spacing: 16,
+      children: [
+        SizedBox(
+          width: _columnWidth(context, 168),
+          child: OutlinedButton.icon(
+            key: key,
+            onPressed: onPressed,
+            // The icons line up under one another, and so do the labels.
+            style: const ButtonStyle(alignment: Alignment.centerLeft),
+            icon: Icon(icon, size: 18),
+            label: Text(label),
+          ),
+        ),
+        Expanded(child: Text(use, style: _muted(context))),
+      ],
     ),
+  );
+
+  TextStyle _muted(BuildContext context) => TextStyle(
+    fontSize: 13,
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
   );
 }
 

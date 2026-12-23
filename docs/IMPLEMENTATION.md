@@ -40,7 +40,7 @@ secondary copy
 recovers its explicitly recorded revision, not later edits saved only on the first
 laptop. Copying a live main database file without its WAL is unsupported. Use Save
 independent copy, Back up now, or close the app before ordinary file copying.
-New tournament creates `<tournaments folder>/<event name>/<event>.meow`,
+New event creates `<tournaments folder>/<event name>/<event>.meow`,
 refusing a folder that already holds files. Save independent copy honors the
 native save dialog's Replace confirmation; Linux explicitly enables GTK's overwrite prompt. Replacement
 publishes a verified snapshot atomically and refuses active event files or files

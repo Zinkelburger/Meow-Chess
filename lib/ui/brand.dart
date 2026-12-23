@@ -18,12 +18,15 @@ class MeowLogo extends StatelessWidget {
   );
 }
 
+/// The logo, the wordmark and the theme button, with [actions] in the empty
+/// corner under the wordmark. The three stand where they would without it.
 class WelcomeBrandHeader extends StatelessWidget {
   const WelcomeBrandHeader({
     required this.logoKey,
     required this.showLogo,
     required this.light,
     required this.onTheme,
+    required this.actions,
     super.key,
   });
 
@@ -31,6 +34,11 @@ class WelcomeBrandHeader extends StatelessWidget {
   final bool showLogo;
   final bool light;
   final VoidCallback onTheme;
+  final Widget actions;
+
+  /// The narrowest corner, at normal text size, that still holds the buttons
+  /// and the form; with less, they go under the logo.
+  static const _narrowest = 400.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -48,13 +56,17 @@ class WelcomeBrandHeader extends StatelessWidget {
         maxLines: 1,
       )..layout();
       final titleWidth = measurement.width;
+      final titleHeight = measurement.height;
       measurement.dispose();
       final logoSize = math.min(396.0, constraints.maxWidth * .55);
       const gap = 24.0;
       final scale =
           ((constraints.maxWidth - logoSize - gap * 2) / (titleWidth + 96))
               .clamp(0.0, 1.0);
-      return Row(
+      final corner = constraints.maxWidth - logoSize - gap;
+      final beside =
+          corner >= MediaQuery.textScalerOf(context).scale(_narrowest);
+      final header = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
@@ -87,6 +99,24 @@ class WelcomeBrandHeader extends StatelessWidget {
             icon: Icon(
               light ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
             ),
+          ),
+        ],
+      );
+      // Laid over the header instead of into it, so nothing in the corner
+      // can move the logo or the wordmark. The same widgets either way, so a
+      // window dragged narrower keeps what was typed in the form.
+      return Stack(
+        fit: StackFit.passthrough,
+        children: [
+          header,
+          Padding(
+            padding: beside
+                ? EdgeInsets.only(
+                    left: logoSize + gap,
+                    top: (logoSize + titleHeight * scale) / 2 + 12,
+                  )
+                : EdgeInsets.only(top: logoSize + 32),
+            child: actions,
           ),
         ],
       );

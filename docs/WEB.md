@@ -18,7 +18,7 @@ the built files, and nothing runs on a server except one small fetch function.
 
 | Desktop | Browser |
 | --- | --- |
-| Each event is a `.meow` file you choose a place for | Events are kept in this browser (IndexedDB) and listed on the start screen. **Download** on the start screen, or **Download copy** under Backups, saves a `.meow` the desktop app opens; **Upload event** brings one in (including one saved by the desktop app). |
+| Each event is a `.meow` file you choose a place for | Events are kept in this browser (IndexedDB) and listed on the start screen. **Download** on the start screen, or **Download copy** under Backups, saves a `.meow` the desktop app opens; **Upload event…** brings one in (including one saved by the desktop app). |
 | Backup folder copies after each round | No folders. The Backups panel and the status bar say to download a copy instead. Clearing the browser's site data deletes the events. |
 | Save dialogs for reports, DBF and TRF exports | Downloads. The US Chess rating package is one `.zip` (the three DBFs and `manifest.json`); the FIDE report is a `.zip` of TRF files. |
 | FIDE-rated sections pair with BBP Pairings (native C++) | Not available yet: pairing a FIDE-rated section says to use the desktop app or pair by hand. US Chess Swiss, quads, round robins and the other formats pair as on desktop. |
@@ -42,7 +42,7 @@ do it after each round, as the status bar says.
   may also evict a site that was not granted persistence when the disk is
   nearly full.
 - **Another browser, profile or computer** has its own storage: an event made
-  in one is not in the other. Carry it across with Download and Upload event.
+  in one is not in the other. Carry it across with Download and **Upload event…**.
 - **The page needs the network to load.** Events already stored are untouched
   by a lost connection, but reloading the page without one may not bring the
   app back until the connection returns.
@@ -61,7 +61,7 @@ entered again. Until then what is stored is the last state stored in full.
 
 The start screen lists every event in storage, even if its own list of them is
 damaged, with when it was last saved, its players, round and revision, and, for
-one brought in with **Upload event**, the file it came from. It says so if the
+one brought in with **Upload event…**, the file it came from. It says so if the
 browser has not promised to keep the events when it runs short of space.
 
 Deleting an event from the start screen asks in its own row (**Delete** or

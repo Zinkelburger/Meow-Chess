@@ -26,7 +26,7 @@ Everything saves as you go. **Undo** (Ctrl+Z) takes back the last step and
 
 ## Before players arrive
 
-1. **New tournament** and type the event's name. It gets a folder of its own
+1. **New event** and type the event's name. It gets a folder of its own
    inside `Documents/Meow-Chess` (**Change…** picks another place), and its
    PDFs, DBF files and SwissSys files are saved there too.
 2. Click the event's name at the top left to open **Event details**: date, time

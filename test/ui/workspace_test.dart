@@ -211,9 +211,27 @@ void main() {
     for (final label in labels) {
       expect(find.widgetWithText(OutlinedButton, label), findsOneWidget);
     }
-    // All four fit on one row at a normal window width.
-    final rows = labels.map((l) => tester.getTopLeft(find.text(l)).dy).toSet();
-    expect(rows, hasLength(1));
+    // One under the other, each with what it is for beside it.
+    final buttons = [
+      for (final label in labels)
+        tester.getRect(find.widgetWithText(OutlinedButton, label)),
+    ];
+    for (final (above, below) in [
+      for (var i = 1; i < buttons.length; i++) (buttons[i - 1], buttons[i]),
+    ]) {
+      expect(below.top, greaterThan(above.bottom));
+      expect((below.left, below.width), (above.left, above.width));
+    }
+    final use = tester.getRect(find.text('Name, US Chess ID and rating'));
+    expect(use.left, greaterThan(buttons.last.right));
+    expect(use.center.dy, closeTo(buttons.last.center.dy, 1));
+    // And what comes after, by the names of the buttons that do it.
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('welcome-next'))).data,
+      allOf(contains('Set up'), contains('Create pairings')),
+    );
+    // Nothing here is the one next step, so nothing is filled.
+    expect(find.byType(FilledButton), findsNothing);
     expect(find.byKey(const ValueKey('player-tools')), findsNothing);
     expect(find.byKey(const ValueKey('pair-next-round')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('add-from-url')));

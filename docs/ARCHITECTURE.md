@@ -261,7 +261,7 @@ not deleted, and a banner says so.
 Opening checks the whole file before anything is written: SQLite's
 `integrity_check` and `foreign_key_check`, and that the event can be read. A
 file that fails is refused unchanged (`EventFileDamaged`), naming the last
-backup if it is still there, and **Recover into a new file…** writes the event
+backup if it is still there, and **Recover event…** writes the event
 as its history last holds it, with that history when it can be copied. The
 tables are then compared with the newest state in the history, which is
 compressed with a checksum and so vouches for itself. If they differ in a file

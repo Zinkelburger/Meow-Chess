@@ -18,6 +18,7 @@ import 'package:uuid/uuid.dart';
 import 'application/event_repository.dart' show EventFileDamaged;
 import 'application/event_template.dart';
 import 'application/failures.dart';
+import 'application/last_changed.dart';
 import 'application/tournament_controller.dart';
 import 'domain/fide.dart' show fideModeDefault;
 import 'domain/model.dart';
@@ -30,6 +31,7 @@ import 'infrastructure/save_location.dart' show chooseSaveLocation, fileStem;
 import 'ui/brand.dart';
 import 'ui/fide_mode.dart';
 import 'ui/new_event_form.dart';
+import 'ui/start_page.dart';
 import 'ui/desktop_window.dart';
 import 'ui/dialogs.dart';
 import 'ui/theme.dart';
@@ -429,6 +431,7 @@ class _MeowAppState extends State<MeowApp> {
       damaged = e is EventFileDamaged && e.recoverable
           ? (path: filename, message: error!)
           : null;
+      _showTop();
     }
     if (opened) {
       try {
@@ -466,9 +469,8 @@ class _MeowAppState extends State<MeowApp> {
   }
 
   /// The form for a new event, which stands in for the start screen's
-  /// buttons, or null while they show. Only their corner of the screen
-  /// listens, so opening the form does not redraw the rest.
-  final form = ValueNotifier<({int opened, String? source})?>(null);
+  /// buttons, or null while they show.
+  final form = ValueNotifier<OpenForm?>(null);
 
   /// Opens the form for a new event, or to duplicate the one at [source].
   void nameEvent([String? source]) {
@@ -483,7 +485,12 @@ class _MeowAppState extends State<MeowApp> {
   /// set to copy the set-up of the event at [path].
   void duplicate(String path) {
     nameEvent(path);
-    // A row far down the list would open the form out of sight.
+    _showTop();
+  }
+
+  /// A row far down the list opens the form, or says why it could not be
+  /// opened, at the top of the screen: out of sight without this.
+  void _showTop() {
     if (startScroll.hasClients) startScroll.jumpTo(0);
   }
 
@@ -776,223 +783,228 @@ class _MeowAppState extends State<MeowApp> {
             onOpenCopy: open,
           )
         : Builder(
-            builder: (context) => Scaffold(
-              body: SelectionArea(
-                child: SafeArea(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1120),
-                      child: ListView(
-                        controller: startScroll,
-                        padding: const EdgeInsets.all(40),
-                        children: [
-                          WelcomeBrandHeader(
-                            logoKey: welcomeLogo,
-                            showLogo: launchComplete,
-                            light: light,
-                            onTheme: toggleTheme,
-                          ),
-                          const SizedBox(height: 32),
-                          StartActions(
-                            child: ValueListenableBuilder(
-                              valueListenable: form,
-                              builder: (context, open, _) => open != null
-                                  ? NewEventForm(
-                                      opened: open.opened,
-                                      source: open.source,
-                                      events: [
-                                        for (final entry in recentEvents)
-                                          (entry.path, entry.title),
-                                      ],
-                                      read: templateSource,
-                                      saveLabel: 'Save',
-                                      onSave: (name, source) =>
-                                          create(context, name, source),
-                                      onCancel: () => form.value = null,
-                                      // One line: a long path must not push the list down.
-                                      folder: (name) => Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        spacing: 4,
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              newEventsFolder == null
-                                                  ? 'Each event gets a folder of its '
-                                                        'own. Choose where they go.'
-                                                  : name.trim().isEmpty
-                                                  ? 'Saved in a new folder in $newEventsFolder'
-                                                  : 'Saved in ${p.join(newEventsFolder!, eventFolderName(name))}',
-                                              key: const ValueKey(
-                                                'new-event-folder',
-                                              ),
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: Theme.of(
-                                                  context,
-                                                ).colorScheme.onSurfaceVariant,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                          TextButton(
-                                            key: const ValueKey(
-                                              'choose-tournaments-folder',
-                                            ),
-                                            onPressed: () async {
-                                              try {
-                                                await chooseTournamentsFolder();
-                                              } catch (e) {
-                                                if (context.mounted) {
-                                                  showFailure(context, e);
-                                                }
-                                              }
-                                            },
-                                            child: Text(
-                                              newEventsFolder == null
-                                                  ? 'Choose folder…'
-                                                  : 'Change…',
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    )
-                                  : Wrap(
-                                      spacing: 12,
-                                      runSpacing: 12,
-                                      children: [
-                                        FilledButton.icon(
-                                          onPressed: nameEvent,
-                                          icon: const Icon(Icons.add),
-                                          label: const Text('New tournament'),
-                                        ),
-                                        if (recent.isNotEmpty)
-                                          OutlinedButton.icon(
-                                            key: const ValueKey(
-                                              'new-event-like',
-                                            ),
-                                            onPressed: () =>
-                                                duplicate(recent.first),
-                                            icon: const Icon(
-                                              Icons.copy_outlined,
-                                            ),
-                                            label: const Text(
-                                              'Duplicate event…',
-                                            ),
-                                          ),
-                                        OutlinedButton.icon(
-                                          onPressed: choose,
-                                          icon: const Icon(Icons.folder_open),
-                                          label: const Text('Open event'),
-                                        ),
-                                        if (fide)
-                                          OutlinedButton.icon(
-                                            key: const ValueKey('import-trf'),
-                                            onPressed: () => importTrf(context),
-                                            icon: const Icon(
-                                              Icons.upload_file_outlined,
-                                            ),
-                                            label: const Text(
-                                              'Import FIDE report',
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                            ),
-                          ),
-                          if (error != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 24),
-                              child: Text(
-                                error!,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
-                              ),
-                            ),
-                          if (damaged != null && error == damaged!.message)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: OutlinedButton(
-                                  key: const ValueKey('recover-event'),
-                                  onPressed: () =>
-                                      recover(context, damaged!.path),
-                                  child: const Text('Recover into a new file…'),
-                                ),
-                              ),
-                            ),
-                          const SizedBox(height: 16),
-                          if (recent.isNotEmpty) ...[
-                            Text(
-                              'Recent events',
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: 12),
-                            for (final entry in recentEvents)
-                              Card(
-                                child: ListTile(
-                                  leading: const Icon(
-                                    Icons.description_outlined,
-                                  ),
-                                  title: Text(entry.title),
-                                  subtitle: Text(
-                                    '${entry.describe(DateTime.now())} · ${entry.path}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    // With its file gone, taking the event off
-                                    // the list is all that is left to do.
-                                    children: entry.missing
-                                        ? [
-                                            IconButton(
-                                              tooltip:
-                                                  'Remove from recent events',
-                                              icon: const Icon(
-                                                Icons.close,
-                                                size: 18,
-                                              ),
-                                              onPressed: () =>
-                                                  forget(entry.path),
-                                            ),
-                                          ]
-                                        : [
-                                            IconButton(
-                                              tooltip: 'View in file explorer',
-                                              icon: const Icon(
-                                                Icons.folder_open_outlined,
-                                                size: 18,
-                                              ),
-                                              onPressed: () =>
-                                                  reveal(context, entry.path),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'Duplicate event',
-                                              icon: const Icon(
-                                                Icons.copy_outlined,
-                                                size: 18,
-                                              ),
-                                              onPressed: () =>
-                                                  duplicate(entry.path),
-                                            ),
-                                          ],
-                                  ),
-                                  onTap: () => open(entry.path),
-                                ),
-                              ),
-                          ],
-                        ],
-                      ),
-                    ),
+            builder: (context) {
+              final folders = recentFolders(
+                recentEvents,
+                tournaments: newEventsFolder,
+                home: _home,
+              );
+              return StartPage(
+                logoKey: welcomeLogo,
+                showLogo: launchComplete,
+                light: light,
+                onTheme: toggleTheme,
+                scroll: startScroll,
+                actions: StartActions(
+                  form: form,
+                  openForm: (context, open) => NewEventForm(
+                    opened: open.opened,
+                    source: open.source,
+                    events: [
+                      for (final entry in recentEvents)
+                        (entry.path, entry.title),
+                    ],
+                    read: templateSource,
+                    onSave: (name, source) => create(context, name, source),
+                    onCancel: () => form.value = null,
+                    folder: (name) => _folderLine(context, name),
                   ),
+                  buttons: [
+                    FilledButton.icon(
+                      key: const ValueKey('new-event'),
+                      onPressed: nameEvent,
+                      icon: const Icon(Icons.add),
+                      label: const Text('New event'),
+                    ),
+                    if (recent.isNotEmpty)
+                      OutlinedButton.icon(
+                        key: const ValueKey('new-event-like'),
+                        onPressed: () => duplicate(recent.first),
+                        icon: const Icon(Icons.copy_outlined),
+                        label: const Text('Duplicate event…'),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: choose,
+                      icon: const Icon(Icons.folder_open),
+                      label: const Text('Open event…'),
+                    ),
+                    if (fide)
+                      OutlinedButton.icon(
+                        key: const ValueKey('import-trf'),
+                        onPressed: () => importTrf(context),
+                        icon: const Icon(Icons.upload_file_outlined),
+                        label: const Text('Import FIDE report'),
+                      ),
+                  ],
+                  error: error,
+                  recover: damaged != null && error == damaged!.message
+                      ? OutlinedButton(
+                          key: const ValueKey('recover-event'),
+                          onPressed: () => recover(context, damaged!.path),
+                          child: const Text('Recover event…'),
+                        )
+                      : null,
                 ),
+                children: [
+                  if (recent.isNotEmpty) ...[
+                    Text(
+                      'Recent events',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    EventList(
+                      rows: [
+                        for (final (i, entry) in recentEvents.indexed)
+                          _recentRow(context, entry, folders[i]),
+                      ],
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+  );
+
+  Widget _recentRow(BuildContext context, RecentEvent entry, String? folder) =>
+      EventRow(
+        title: entry.title,
+        line: [
+          entry.describe(DateTime.now()),
+          if (folder != null) entry.missing ? 'was in $folder' : 'in $folder',
+        ].join(' · '),
+        wrong: entry.modified == null,
+        details: entry.path,
+        onTap: () => open(entry.path),
+        // With its file gone, taking the event off the list is all that is
+        // left to do.
+        actions: entry.missing
+            ? [
+                EventAction(
+                  tooltip: 'Remove from recent events',
+                  icon: Icons.close,
+                  onPressed: () => forget(entry.path),
+                ),
+              ]
+            : [
+                EventAction(
+                  tooltip: 'View in file explorer\n${entry.path}',
+                  icon: Icons.folder_open_outlined,
+                  onPressed: () => reveal(context, entry.path),
+                ),
+                EventAction(
+                  tooltip: 'Duplicate event…',
+                  icon: Icons.copy_outlined,
+                  onPressed: () => duplicate(entry.path),
+                ),
+              ],
+      );
+
+  /// Where an event called [name] will be saved. One line: a long path is
+  /// cut, with the whole of it in the tooltip, and Change… keeps its place at
+  /// the end of the line while the name is typed.
+  Widget _folderLine(BuildContext context, String name) {
+    final folder = newEventsFolder;
+    final text = folder == null
+        ? 'Each event gets a folder of its own. Choose where they go.'
+        : name.trim().isEmpty
+        ? 'Will be saved in a new folder in $folder'
+        : 'Will be saved in ${p.join(folder, eventFolderName(name))}';
+    return Row(
+      spacing: 4,
+      children: [
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Tooltip(
+              message: folder == null ? '' : text,
+              child: Text(
+                text,
+                key: const ValueKey('new-event-folder'),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ),
-  );
+        ),
+        TextButton(
+          key: const ValueKey('choose-tournaments-folder'),
+          onPressed: () async {
+            try {
+              await chooseTournamentsFolder();
+            } catch (e) {
+              if (context.mounted) showFailure(context, e);
+            }
+          },
+          child: Text(folder == null ? 'Choose folder…' : 'Change…'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The home folder, which paths shorten to ~ where people write it so.
+final _home = Platform.isWindows ? null : Platform.environment['HOME'];
+
+/// What to say of each event's folder, or null where it would tell the TD
+/// nothing. An event in the [tournaments] folder, in the folder named after
+/// it, is where the TD expects it to be. One kept elsewhere says where, one
+/// whose file is gone says where it was, and events of the same name say what
+/// tells them apart.
+List<String?> recentFolders(
+  List<RecentEvent> events, {
+  String? tournaments,
+  String? home,
+}) {
+  String short(String folder) {
+    final inHome =
+        home != null && (p.equals(home, folder) || p.isWithin(home, folder));
+    final parts = p.split(inHome ? p.relative(folder, from: home) : folder);
+    final root = inHome ? '~' : parts.removeAt(0);
+    parts.remove('.');
+    return p.joinAll([
+      root,
+      if (parts.length > 2) ...['…', parts.last] else ...parts,
+    ]);
+  }
+
+  // Its own folder only repeats the event's name; the one above it says more.
+  String kept(RecentEvent e) {
+    final folder = p.dirname(e.path);
+    final own =
+        p.basename(folder).toLowerCase() ==
+        eventFolderName(e.title).toLowerCase();
+    return short(own ? p.dirname(folder) : folder);
+  }
+
+  final byTitle = <String, List<RecentEvent>>{};
+  for (final e in events) {
+    (byTitle[e.title.toLowerCase()] ??= []).add(e);
+  }
+  // From the shortest to the one that cannot be the same for two files.
+  final ways = <String Function(RecentEvent)>[
+    (e) => p.basename(p.dirname(e.path)),
+    kept,
+    (e) => p.join(p.basename(p.dirname(e.path)), p.basename(e.path)),
+  ];
+  return [
+    for (final e in events)
+      switch (byTitle[e.title.toLowerCase()]!) {
+        [_] =>
+          !e.missing && tournaments != null && p.isWithin(tournaments, e.path)
+              ? null
+              : kept(e),
+        final same =>
+          ways
+                  .where((way) => same.map(way).toSet().length == same.length)
+                  .firstOrNull
+                  ?.call(e) ??
+              e.path,
+      },
+  ];
 }
 
 /// Whether two names reach the same file: symlinks resolved where the file
@@ -1027,7 +1039,9 @@ class RecentEvent {
   factory RecentEvent.read(String path, [RecentEvent? known]) {
     try {
       final file = File(path);
-      if (!file.existsSync()) return RecentEvent(path, missing: true);
+      if (!file.existsSync()) {
+        return RecentEvent(path, name: known?.name, missing: true);
+      }
       final modified = file.lastModifiedSync();
       if (known != null && known.modified == modified) return known;
       return RecentEvent(path, name: _nameIn(path), modified: modified);
@@ -1057,17 +1071,12 @@ class RecentEvent {
   final DateTime? modified;
   final bool missing;
 
-  /// "Changed today 14:05", "Changed 2026-03-07", "File not found" or
-  /// "Unreadable", relative to [now].
-  String describe(DateTime now) {
-    final t = modified;
-    if (t == null) return missing ? 'File not found' : 'Unreadable';
-    String two(int n) => n.toString().padLeft(2, '0');
-    if (t.year == now.year && t.month == now.month && t.day == now.day) {
-      return 'Changed today ${two(t.hour)}:${two(t.minute)}';
-    }
-    return 'Changed ${t.year}-${two(t.month)}-${two(t.day)}';
-  }
+  /// "Changed today 14:05", "Changed Saturday, March 7", "File not found" or
+  /// "Could not be read", relative to [now].
+  String describe(DateTime now) => switch (modified) {
+    final t? => 'Changed ${lastChanged(t, now)}',
+    null => missing ? 'File not found' : 'Could not be read',
+  };
 }
 
 /// Keeps one open event's SwissSys files current. Every section's workbook

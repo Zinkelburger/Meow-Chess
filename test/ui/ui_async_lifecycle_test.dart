@@ -75,7 +75,7 @@ void main() {
 
     await tester.pumpWidget(MeowApp(dataDirectory: directory));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Open event'));
+    await tester.tap(find.text('Open event…'));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);

@@ -29,6 +29,7 @@ import 'infrastructure/sqlite_platform_web.dart';
 import 'ui/brand.dart';
 import 'ui/fide_mode.dart';
 import 'ui/new_event_form.dart';
+import 'ui/start_page.dart';
 import 'ui/dialogs.dart';
 import 'ui/theme.dart';
 import 'ui/workspace.dart';
@@ -319,6 +320,7 @@ class _MeowWebAppState extends State<MeowWebApp> {
             ? (path: filename, message: error!)
             : null;
       });
+      _showTop();
       return false;
     }
   }
@@ -374,9 +376,8 @@ class _MeowWebAppState extends State<MeowWebApp> {
   }
 
   /// The form for a new event, which stands in for the start screen's
-  /// buttons, or null while they show. Only their corner of the screen
-  /// listens, so opening the form does not redraw the rest.
-  final form = ValueNotifier<({int opened, String? source})?>(null);
+  /// buttons, or null while they show.
+  final form = ValueNotifier<OpenForm?>(null);
 
   /// Opens the form for a new event, or to duplicate the one at [source].
   void nameEvent([String? source]) {
@@ -391,7 +392,12 @@ class _MeowWebAppState extends State<MeowWebApp> {
   /// set to copy the set-up of the event at [path].
   void duplicate(String path) {
     nameEvent(path);
-    // A row far down the list would open the form out of sight.
+    _showTop();
+  }
+
+  /// A row far down the list opens the form, or says why it could not be
+  /// opened, at the top of the screen: out of sight without this.
+  void _showTop() {
     if (startScroll.hasClients) startScroll.jumpTo(0);
   }
 
@@ -633,202 +639,142 @@ class _MeowWebAppState extends State<MeowWebApp> {
       fontSize: 13,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
-    return Scaffold(
-      body: SelectionArea(
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
-              child: ListView(
-                controller: startScroll,
-                padding: const EdgeInsets.all(40),
-                children: [
-                  WelcomeBrandHeader(
-                    logoKey: welcomeLogo,
-                    showLogo: launchComplete,
-                    light: light,
-                    onTheme: toggleTheme,
-                  ),
-                  const SizedBox(height: 32),
-                  StartActions(
-                    child: ValueListenableBuilder(
-                      valueListenable: form,
-                      builder: (context, open, _) => open != null
-                          ? NewEventForm(
-                              opened: open.opened,
-                              source: open.source,
-                              events: [
-                                for (final e in events) (e.path, e.name),
-                              ],
-                              read: templateSource,
-                              saveLabel: 'Create',
-                              onSave: (name, source) =>
-                                  create(context, name, source),
-                              onCancel: () => form.value = null,
-                            )
-                          : Wrap(
-                              spacing: 12,
-                              runSpacing: 12,
-                              children: [
-                                FilledButton.icon(
-                                  onPressed: nameEvent,
-                                  icon: const Icon(Icons.add),
-                                  label: const Text('New tournament'),
-                                ),
-                                if (events.isNotEmpty)
-                                  OutlinedButton.icon(
-                                    key: const ValueKey('new-event-like'),
-                                    onPressed: () =>
-                                        duplicate(events.first.path),
-                                    icon: const Icon(Icons.copy_outlined),
-                                    label: const Text('Duplicate event…'),
-                                  ),
-                                OutlinedButton.icon(
-                                  onPressed: upload,
-                                  icon: const Icon(Icons.upload_outlined),
-                                  label: const Text('Upload event'),
-                                ),
-                                if (fide)
-                                  OutlinedButton.icon(
-                                    key: const ValueKey('import-trf'),
-                                    onPressed: () => importTrf(context),
-                                    icon: const Icon(
-                                      Icons.upload_file_outlined,
-                                    ),
-                                    label: const Text('Import FIDE report'),
-                                  ),
-                              ],
-                            ),
-                    ),
-                  ),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 24),
-                      child: Text(
-                        error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  if (damaged != null &&
-                      error == damaged!.message &&
-                      eventFileExists(damaged!.path))
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: OutlinedButton(
-                          onPressed: () => recover(context, damaged!.path),
-                          child: const Text('Recover as a new event'),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Events in this browser',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Events are saved in this browser as you work, and nowhere else. Download a copy after each round to keep it safe; a copy also opens in the Meow-Chess desktop app.'
-                    '${webStorageKept == false ? ' This browser may delete them by itself when it is short of space.' : ''}',
-                    style: muted,
-                  ),
-                  if (webStorageRefusing)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        'This browser is out of space for events. Changes are only in this tab until there is room: keep it open, download a copy of the events marked “Not stored yet”, and delete events you no longer need.',
-                        key: const ValueKey('storage-refused'),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                  if (events.isEmpty) Text('None yet.', style: muted),
-                  for (final stored in events)
-                    Card(
-                      child: deleting == stored.path
-                          // The row asks in place; nothing opens over the list.
-                          ? ListTile(
-                              key: ValueKey('confirm-delete-${stored.path}'),
-                              leading: const Icon(Icons.delete_outline),
-                              title: Text('Delete ${stored.name}?'),
-                              subtitle: Text(
-                                '${stored.describe(DateTime.now())} · Download a copy first if you may need it again.',
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  TextButton(
-                                    onPressed: () => delete(context, stored),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: Theme.of(
-                                        context,
-                                      ).colorScheme.error,
-                                    ),
-                                    child: const Text('Delete'),
-                                  ),
-                                  TextButton(
-                                    autofocus: true,
-                                    onPressed: () =>
-                                        setState(() => deleting = null),
-                                    child: const Text('Keep'),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : ListTile(
-                              leading: const Icon(Icons.description_outlined),
-                              title: Text(stored.name),
-                              subtitle: Text(
-                                [
-                                  if (eventFileRefused(stored.path))
-                                    'Not stored yet',
-                                  stored.describe(DateTime.now()),
-                                ].join(' · '),
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    tooltip: 'Download a copy',
-                                    icon: const Icon(
-                                      Icons.download_outlined,
-                                      size: 18,
-                                    ),
-                                    onPressed: () => download(context, stored),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Duplicate event',
-                                    icon: const Icon(
-                                      Icons.copy_outlined,
-                                      size: 18,
-                                    ),
-                                    onPressed: () => duplicate(stored.path),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Delete from this browser',
-                                    icon: const Icon(
-                                      Icons.delete_outline,
-                                      size: 18,
-                                    ),
-                                    onPressed: () =>
-                                        setState(() => deleting = stored.path),
-                                  ),
-                                ],
-                              ),
-                              onTap: () => open(stored.path),
-                            ),
-                    ),
-                ],
-              ),
+    return StartPage(
+      logoKey: welcomeLogo,
+      showLogo: launchComplete,
+      light: light,
+      onTheme: toggleTheme,
+      scroll: startScroll,
+      actions: StartActions(
+        form: form,
+        openForm: (context, open) => NewEventForm(
+          opened: open.opened,
+          source: open.source,
+          events: [for (final e in events) (e.path, e.name)],
+          read: templateSource,
+          onSave: (name, source) => create(context, name, source),
+          onCancel: () => form.value = null,
+        ),
+        buttons: [
+          FilledButton.icon(
+            key: const ValueKey('new-event'),
+            onPressed: nameEvent,
+            icon: const Icon(Icons.add),
+            label: const Text('New event'),
+          ),
+          if (events.isNotEmpty)
+            OutlinedButton.icon(
+              key: const ValueKey('new-event-like'),
+              onPressed: () => duplicate(events.first.path),
+              icon: const Icon(Icons.copy_outlined),
+              label: const Text('Duplicate event…'),
+            ),
+          OutlinedButton.icon(
+            onPressed: upload,
+            icon: const Icon(Icons.upload_outlined),
+            label: const Text('Upload event…'),
+          ),
+          if (fide)
+            OutlinedButton.icon(
+              key: const ValueKey('import-trf'),
+              onPressed: () => importTrf(context),
+              icon: const Icon(Icons.upload_file_outlined),
+              label: const Text('Import FIDE report'),
+            ),
+        ],
+        error: error,
+        recover:
+            damaged != null &&
+                error == damaged!.message &&
+                eventFileExists(damaged!.path)
+            ? OutlinedButton(
+                onPressed: () => recover(context, damaged!.path),
+                child: const Text('Recover event'),
+              )
+            : null,
+      ),
+      children: [
+        Text(
+          'Events in this browser',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Events are saved in this browser as you work, and nowhere else. Download a copy after each round to keep it safe; a copy also opens in the Meow-Chess desktop app.'
+          '${webStorageKept == false ? ' This browser may delete them by itself when it is short of space.' : ''}',
+          style: muted,
+        ),
+        if (webStorageRefusing)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              'This browser is out of space for events. Changes are only in this tab until there is room: keep it open, download a copy of the events marked “Not stored yet”, and delete events you no longer need.',
+              key: const ValueKey('storage-refused'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
+        const SizedBox(height: 12),
+        if (events.isEmpty)
+          Text('None yet.', style: muted)
+        else
+          EventList(
+            rows: [for (final stored in events) _storedRow(context, stored)],
+          ),
+      ],
+    );
+  }
+
+  Widget _storedRow(BuildContext context, StoredEvent stored) {
+    final about = stored.describe(DateTime.now());
+    // The row asks in place; nothing opens over the list.
+    if (deleting == stored.path) {
+      return EventRow(
+        key: ValueKey('confirm-delete-${stored.path}'),
+        title: 'Delete ${stored.name}?',
+        line: 'Download a copy first if you may need it again.',
+        details: about,
+        actions: [
+          TextButton(
+            onPressed: () => delete(context, stored),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Delete'),
+          ),
+          TextButton(
+            autofocus: true,
+            onPressed: () => setState(() => deleting = null),
+            child: const Text('Keep'),
+          ),
+        ],
+      );
+    }
+    final waiting = eventFileRefused(stored.path);
+    final line = [if (waiting) 'Not stored yet', about].join(' · ');
+    return EventRow(
+      key: ValueKey(stored.path),
+      title: stored.name,
+      line: line,
+      wrong: waiting || stored.changed == null,
+      details: line,
+      onTap: () => open(stored.path),
+      actions: [
+        EventAction(
+          tooltip: 'Download a copy',
+          icon: Icons.download_outlined,
+          onPressed: () => download(context, stored),
         ),
-      ),
+        EventAction(
+          tooltip: 'Duplicate event…',
+          icon: Icons.copy_outlined,
+          onPressed: () => duplicate(stored.path),
+        ),
+        EventAction(
+          tooltip: 'Delete from this browser',
+          icon: Icons.delete_outline,
+          onPressed: () => setState(() => deleting = stored.path),
+        ),
+      ],
     );
   }
 }

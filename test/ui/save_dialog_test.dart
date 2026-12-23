@@ -41,7 +41,7 @@ void main() {
     directory.deleteSync(recursive: true);
   });
 
-  testWidgets('a new tournament gets a folder of its own', (tester) async {
+  testWidgets('a new event gets a folder of its own', (tester) async {
     final parent = Directory(p.join(directory.path, 'Tournaments'))
       ..createSync();
     File(
@@ -49,7 +49,7 @@ void main() {
     ).writeAsStringSync(jsonEncode({'tournamentsFolder': parent.path}));
     await tester.pumpWidget(MeowApp(dataDirectory: directory));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New tournament'));
+    await tester.tap(find.text('New event'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('new-event-name')),
@@ -57,8 +57,8 @@ void main() {
     );
     await tester.pump();
     final folder = p.join(parent.path, 'Tornado #150');
-    expect(find.text('Saved in $folder'), findsOneWidget);
-    await tester.tap(find.text('Save'));
+    expect(find.text('Will be saved in $folder'), findsOneWidget);
+    await tester.tap(find.text('Create event'));
     await tester.pumpAndSettle();
     expect(diagnostics.join('\n'), contains('create event file — succeeded'));
     await tester.pumpWidget(const SizedBox());
@@ -76,7 +76,7 @@ void main() {
       ..createSync();
     final path = p.join(folder.path, 'saturday-quads.meow');
     final c = fixture(count: 8, path: path);
-    // As New tournament records the folder it made for the event.
+    // As New event records the folder it made for the event.
     markEventFolder(c.repository, folder.path);
     c.dispose();
     await tester.pumpWidget(
@@ -119,13 +119,13 @@ void main() {
     final kept = File(p.join(used.path, 'notes.txt'))..writeAsStringSync('x');
     await tester.pumpWidget(MeowApp(dataDirectory: directory));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New tournament'));
+    await tester.tap(find.text('New event'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('new-event-name')),
       'Replacement',
     );
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Create event'));
     await tester.pumpAndSettle();
     final log = diagnostics.join('\n');
     expect(log, contains('ERROR create event file — failed'));
@@ -157,9 +157,12 @@ void main() {
       MeowApp(dataDirectory: directory, defaultTournamentsFolder: standard),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New tournament'));
+    await tester.tap(find.text('New event'));
     await tester.pumpAndSettle();
-    expect(find.text('Saved in a new folder in $standard'), findsOneWidget);
+    expect(
+      find.text('Will be saved in a new folder in $standard'),
+      findsOneWidget,
+    );
     expect(find.text('Change…'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('new-event-name')),
@@ -167,10 +170,10 @@ void main() {
     );
     await tester.pump();
     expect(
-      find.text('Saved in ${p.join(standard, 'Club Night')}'),
+      find.text('Will be saved in ${p.join(standard, 'Club Night')}'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Create event'));
     await tester.pumpAndSettle();
     expect(asked, 0);
     await tester.pumpWidget(const SizedBox());
@@ -197,8 +200,6 @@ void main() {
           binding.defaultBinaryMessenger.setMockMethodCallHandler(picker, null),
     );
     final standard = p.join(directory.path, 'Documents', 'Meow-Chess');
-    // A laptop window: at the 800x600 test default the folder line is below
-    // the fold of the welcome screen.
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -207,7 +208,7 @@ void main() {
       MeowApp(dataDirectory: directory, defaultTournamentsFolder: standard),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New tournament'));
+    await tester.tap(find.text('New event'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('choose-tournaments-folder')));
     await tester.pumpAndSettle();
@@ -215,14 +216,14 @@ void main() {
     expect('$startedIn', contains(directory.path));
     expect('$startedIn', isNot(contains('Meow-Chess')));
     expect(
-      find.text('Saved in a new folder in ${elsewhere.path}'),
+      find.text('Will be saved in a new folder in ${elsewhere.path}'),
       findsOneWidget,
     );
     await tester.enterText(
       find.byKey(const ValueKey('new-event-name')),
       'Club Night',
     );
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Create event'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     expect(
@@ -253,7 +254,7 @@ void main() {
     );
     await tester.pumpWidget(MeowApp(dataDirectory: directory));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New tournament'));
+    await tester.tap(find.text('New event'));
     await tester.pumpAndSettle();
     expect(
       find.text('Each event gets a folder of its own. Choose where they go.'),
@@ -264,14 +265,14 @@ void main() {
       'Club Night',
     );
     // Cancelling the folder window makes nothing.
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Create event'));
     await tester.pumpAndSettle();
     expect(asked, 1);
     expect(find.byKey(const ValueKey('new-event-name')), findsOneWidget);
     expect(Directory(p.join(directory.path, 'Club Night')).existsSync(), false);
 
     answer = directory.path;
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Create event'));
     await tester.pumpAndSettle();
     expect(asked, 2);
     await tester.pumpWidget(const SizedBox());
@@ -285,13 +286,13 @@ void main() {
     // The next event goes beside it without asking.
     await tester.pumpWidget(MeowApp(dataDirectory: directory));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New tournament'));
+    await tester.tap(find.text('New event'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('new-event-name')),
       'Club Night 2',
     );
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Create event'));
     await tester.pumpAndSettle();
     expect(asked, 2);
     await tester.pumpWidget(const SizedBox());

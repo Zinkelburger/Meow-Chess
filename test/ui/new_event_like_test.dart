@@ -74,7 +74,7 @@ void main() {
       find.byKey(const ValueKey('new-event-name')),
       'Friday Blitz 2',
     );
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Create event'));
     await tester.pumpAndSettle();
     // The new event is now open in the workspace, which holds the file's
     // lock; close the app before reading it back.

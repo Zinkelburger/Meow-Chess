@@ -53,7 +53,7 @@ seven days without a visit.
 
 ## Start
 
-Start with **New tournament** to create an event, then add or import players.
+Start with **New event** to create an event, then add or import players.
 Choose a section tab, then switch between **Players** and **Pairings**. Both
 views keep the selected section.
 

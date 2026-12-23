@@ -6,24 +6,6 @@ import '../domain/model.dart';
 import 'pane_controls.dart';
 import 'select.dart';
 
-/// The start screen's buttons and the form that takes their place, in room
-/// kept for the taller of the two: opening the form moves nothing below it.
-class StartActions extends StatelessWidget {
-  const StartActions({required this.child, super.key});
-  final Widget child;
-
-  /// The form with its folder and set-up lines, at normal text size.
-  static const height = 140.0;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(
-      minHeight: MediaQuery.textScalerOf(context).scale(height),
-    ),
-    child: Align(alignment: Alignment.topLeft, heightFactor: 1, child: child),
-  );
-}
-
 /// Names a new event, or a duplicate of one of [events]. It keeps what is
 /// typed to itself, so a key press redraws the form and not the app.
 class NewEventForm extends StatefulWidget {
@@ -32,7 +14,6 @@ class NewEventForm extends StatefulWidget {
     required this.source,
     required this.events,
     required this.read,
-    required this.saveLabel,
     required this.onSave,
     required this.onCancel,
     this.folder,
@@ -52,8 +33,6 @@ class NewEventForm extends StatefulWidget {
   /// Reads an event to describe its set-up; null when it cannot be read.
   final Event? Function(String path) read;
 
-  final String saveLabel;
-
   /// Makes the event, or says what is wrong with what was entered.
   final Future<String?> Function(String name, String? source) onSave;
   final VoidCallback onCancel;
@@ -67,8 +46,15 @@ class NewEventForm extends StatefulWidget {
 }
 
 class _NewEventFormState extends State<NewEventForm> {
+  /// The narrowest form, at normal text size, with its fields and buttons
+  /// side by side.
+  static const _oneRow = 400.0;
+
   final name = TextEditingController();
   final focus = FocusNode();
+
+  /// The field keeps its cursor when a resized window moves it.
+  final nameField = GlobalKey();
   late String? source = widget.source;
   String? problem;
   bool saving = false;
@@ -118,81 +104,88 @@ class _NewEventFormState extends State<NewEventForm> {
     final colors = Theme.of(context).colorScheme;
     final note = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
     final copied = source == null ? null : widget.read(source!);
+    final nameBox = KeyedSubtree(
+      key: nameField,
+      child: TextField(
+        key: const ValueKey('new-event-name'),
+        controller: name,
+        focusNode: focus,
+        decoration: const InputDecoration(labelText: 'Event name'),
+        onEditingComplete: keepCursor,
+        onSubmitted: (_) => save(),
+        // The folder line names the event.
+        onChanged: (_) => setState(() => problem = null),
+      ),
+    );
+    final from = source == null
+        ? null
+        : PlainSelect<String>(
+            key: const ValueKey('new-event-template'),
+            label: 'Event to duplicate',
+            value: source!,
+            options: [
+              for (final (path, name) in widget.events)
+                SelectOption(path, name),
+            ],
+            onChanged: (v) => setState(() {
+              source = v;
+              problem = null;
+            }),
+          );
+    final buttons = [
+      FilledButton(onPressed: save, child: const Text('Create event')),
+      OutlinedButton(onPressed: widget.onCancel, child: const Text('Cancel')),
+    ];
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.center,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide =
+              constraints.maxWidth >=
+              MediaQuery.textScalerOf(context).scale(_oneRow);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (source != null)
-                SizedBox(
-                  width: 320,
-                  child: PlainSelect<String>(
-                    key: const ValueKey('new-event-template'),
-                    label: 'Event to duplicate',
-                    value: source!,
-                    options: [
-                      for (final (path, name) in widget.events)
-                        SelectOption(path, name),
-                    ],
-                    onChanged: (v) => setState(() {
-                      source = v;
-                      problem = null;
-                    }),
-                  ),
+              if (wide)
+                Row(
+                  spacing: 12,
+                  children: [
+                    Expanded(child: nameBox),
+                    if (from == null) ...buttons else Expanded(child: from),
+                  ],
+                )
+              else ...[
+                nameBox,
+                if (from != null) ...[const SizedBox(height: 12), from],
+              ],
+              if (!wide || from != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Wrap(spacing: 12, runSpacing: 12, children: buttons),
                 ),
-              SizedBox(
-                width: 320,
-                child: TextField(
-                  key: const ValueKey('new-event-name'),
-                  controller: name,
-                  focusNode: focus,
-                  decoration: const InputDecoration(labelText: 'Event name'),
-                  onEditingComplete: keepCursor,
-                  onSubmitted: (_) => save(),
-                  // The folder line names the event.
-                  onChanged: (_) => setState(() => problem = null),
+              ?widget.folder?.call(name.text),
+              // One line for both, so a mistake moves nothing either.
+              if (problem != null)
+                Text(
+                  problem!,
+                  key: const ValueKey('new-event-problem'),
+                  style: note.copyWith(color: colors.error),
+                )
+              else if (source != null)
+                Text(
+                  copied == null
+                      ? 'That event could not be read.'
+                      : templateNote(copied),
+                  key: const ValueKey('new-event-template-note'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: note,
                 ),
-              ),
-              FilledButton(onPressed: save, child: Text(widget.saveLabel)),
-              TextButton(
-                onPressed: widget.onCancel,
-                child: const Text('Cancel'),
-              ),
             ],
-          ),
-          if (widget.folder case final folder?)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: folder(name.text),
-            ),
-          // One line for both, so a mistake moves nothing either.
-          if (problem != null || source != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: problem != null
-                  ? Text(
-                      problem!,
-                      key: const ValueKey('new-event-problem'),
-                      style: note.copyWith(color: colors.error),
-                    )
-                  : Text(
-                      copied == null
-                          ? 'That event could not be read.'
-                          : templateNote(copied),
-                      key: const ValueKey('new-event-template-note'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: note,
-                    ),
-            ),
-        ],
+          );
+        },
       ),
     );
   }

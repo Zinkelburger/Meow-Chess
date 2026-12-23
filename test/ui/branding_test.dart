@@ -53,7 +53,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Light mode'), findsOneWidget);
       expect(find.byType(MeowLogo), findsOneWidget);
-      await tester.tap(find.text('New tournament'));
+      await tester.tap(find.text('New event'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('new-event-name')), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -91,7 +91,7 @@ void main() {
     await tester.pumpWidget(MeowApp(dataDirectory: directory));
     await tester.pump();
     expect(find.byType(MeowLogo), findsOneWidget);
-    await tester.tap(find.text('New tournament'));
+    await tester.tap(find.text('New event'));
     await tester.pump();
     expect(find.byKey(const ValueKey('new-event-name')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
