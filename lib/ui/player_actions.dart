@@ -79,11 +79,6 @@ int? unstartedRound(Event e, String id) {
 
 bool _pairsByRound(Section s) => s.format == Format.swiss && !s.sideGames;
 
-/// Whether [action] brings a player back. Which round they are in then is
-/// not on the row they were in, so it is said.
-bool reinstates(StatusAction action) =>
-    action == StatusAction.reinstate || action == StatusAction.unpairReinstate;
-
 String statusLabel(Event e, StatusAction action, List<String> ids) {
   final one = ids.length == 1;
   return switch (action) {
@@ -368,7 +363,7 @@ Future<T?> contextMenu<T>(
 /// A player's row menu. Right-clicking one of several ticked players acts
 /// on all of them ([group]); otherwise it acts on [playerId] alone. The host
 /// applies status changes through [onStatus] so it can confirm them; without
-/// it they apply here, and the row itself shows the change.
+/// it they apply here and the notice says so, with Undo.
 Future<void> showPlayerMenu(
   BuildContext context,
   TournamentController c,
@@ -432,7 +427,7 @@ Future<void> showPlayerMenu(
       }
       try {
         final done = applyStatus(c, a, ids);
-        if (reinstates(a)) showUndoNotice(context, c, done.message);
+        showUndoNotice(context, c, done.message);
       } catch (error) {
         showFailure(context, error);
       }

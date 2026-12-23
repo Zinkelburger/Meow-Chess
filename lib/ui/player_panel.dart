@@ -1529,10 +1529,10 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
                   if (!attempt(() => done = applyStatus(c, action, [p.id]))) {
                     return;
                   }
-                  if (reinstates(action)) {
+                  if (action != StatusAction.remove) {
                     showUndoNotice(context, c, done.message);
+                    return;
                   }
-                  if (action != StatusAction.remove) return;
                   if (widget.onRemoved case final removed?) {
                     removed(done.title, done.message);
                   } else {

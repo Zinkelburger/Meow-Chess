@@ -452,4 +452,51 @@ void main() {
     expect(tester.getRect(key('correction-draw')), choices);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('withdrawing a player from a finished board says so, with '
+      'Undo', (tester) async {
+    final c = swiss();
+    addTearDown(c.dispose);
+    await tester.runAsync(() => post(c));
+    finish(c);
+    await mountWorkspace(tester, c);
+    await page(tester, 'Pairings');
+    final g = open(c).rounds.single.games.first;
+    final name = c.event!.player(g.white).name;
+    await rightClick(tester, key('round-player-${g.id}-${g.white}'));
+    await tester.tap(find.text('Withdraw after round 1'));
+    await tester.pumpAndSettle();
+    expect(c.event!.player(g.white).withdrawn, isTrue);
+    expect(find.text('Withdrew $name.'), findsOneWidget);
+    await tester.tap(key('undo-notice-undo'));
+    await tester.pumpAndSettle();
+    expect(c.event!.player(g.white).withdrawn, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a no-show is offered Withdraw only while a round is still to '
+      'be paired', (tester) async {
+    final c = swiss();
+    addTearDown(c.dispose);
+    await tester.runAsync(() => post(c));
+    final g = open(c).rounds.single.games.first;
+    c.recordResult(g.id, Outcome.whiteForfeit);
+    await mountWorkspace(tester, c);
+    await page(tester, 'Pairings');
+    final link = key('withdraw-${g.id}-${g.black}');
+    expect(link, findsOneWidget);
+    planRounds(c, 1);
+    await tester.pumpAndSettle();
+    expect(link, findsNothing);
+    planRounds(c, 2);
+    await tester.pumpAndSettle();
+    expect(link, findsOneWidget);
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Withdrew ${c.event!.player(g.black).name}.'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 }

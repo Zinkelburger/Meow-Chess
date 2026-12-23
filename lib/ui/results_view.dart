@@ -393,6 +393,7 @@ class ResultsViewState extends State<ResultsView> {
       s.format,
       s.doubleGames,
       s.rounds.length,
+      s.plannedRounds,
       row.round.number,
       selection.locked(row),
       isEarlierRound(s, row.round),
@@ -1133,7 +1134,8 @@ class ResultsViewState extends State<ResultsView> {
 
   void withdraw(String id) {
     try {
-      c.setWithdrawn([id], true);
+      final done = applyStatus(c, StatusAction.withdraw, [id]);
+      showUndoNotice(context, c, done.message);
     } catch (error) {
       if (mounted) showFailure(context, error);
     }
