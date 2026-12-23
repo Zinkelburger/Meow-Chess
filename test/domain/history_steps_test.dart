@@ -175,7 +175,7 @@ void main() {
       );
       expect(describeChanges(before, after), [
         'Created section U1400 with 2 players',
-        'Moved 2 players from the Open to U1400: Ann, Ben',
+        'Moved 2 players from the Open to U1400: Ann; Ben',
       ]);
       // A section emptied by it goes after what was done.
       final emptied = after.copy(sections: [after.sections.last]);
