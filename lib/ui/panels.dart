@@ -1491,23 +1491,23 @@ class _PrintPanelState extends State<PrintPanel> {
                         _kinds(context),
                         const SizedBox(height: 8),
                       ],
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      // Side by side while they fit, one above the other
+                      // when large text or many sections need the width.
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
                         children: [
-                          Expanded(
-                            child: Text(
-                              byRound.length == 1
-                                  ? byRound.keys.single
-                                  : [
-                                      for (final MapEntry(:key, :value)
-                                          in byRound.entries)
-                                        '$key: ${value.join(', ')}',
-                                    ].join('\n'),
-                              key: const ValueKey('print-scope'),
-                              style: muted,
-                            ),
+                          Text(
+                            byRound.length == 1
+                                ? byRound.keys.single
+                                : [
+                                    for (final MapEntry(:key, :value)
+                                        in byRound.entries)
+                                      '$key: ${value.join(', ')}',
+                                  ].join('\n'),
+                            key: const ValueKey('print-scope'),
+                            style: muted,
                           ),
-                          const SizedBox(width: 12),
                           Text(
                             service.a4 ? 'A4 paper' : 'Letter paper',
                             key: const ValueKey('print-paper-size'),
@@ -1589,6 +1589,7 @@ class _PrintPanelState extends State<PrintPanel> {
               ),
               Expanded(
                 child: Stack(
+                  key: const ValueKey('print-sheet'),
                   children: [
                     Positioned.fill(child: _preview(context)),
                     // A question or a warning lies over the top of the
@@ -1763,6 +1764,24 @@ class _PrintPanelState extends State<PrintPanel> {
           onPressed: onPressed,
           child: Text(label),
         );
+    // Made in the order listed, so the first to be ready takes [first].
+    final everyPrint = [
+      item(
+        'print-choose-printer',
+        'Choose printer…',
+        canPrint && !printing ? () => printPreview(changePrinter: true) : null,
+      ),
+      // A browser's Print already opens its own window.
+      if (!kIsWeb)
+        item(
+          'print-system-dialog',
+          'Copies and options…',
+          canPrint && !printing ? printWithDialog : null,
+        ),
+      const Divider(),
+      paper(false, 'Letter paper'),
+      paper(true, 'A4 paper'),
+    ];
     final files = [
       if (ranking && widget.kind != ReportKind.prizes)
         item('save-standings-csv', 'Save CSV', () => saveFile(csv: true)),
@@ -1784,25 +1803,7 @@ class _PrintPanelState extends State<PrintPanel> {
           scopedSections.any((s) => pgnExportable(s) && s.rounds.isNotEmpty))
         item('save-pgn', 'Save PGN headers', canPrint ? savePgn : null),
     ];
-    return [
-      item(
-        'print-choose-printer',
-        'Choose printer…',
-        canPrint && !printing ? () => printPreview(changePrinter: true) : null,
-      ),
-      // A browser's Print already opens its own window.
-      if (!kIsWeb)
-        item(
-          'print-system-dialog',
-          'Copies and options…',
-          canPrint && !printing ? printWithDialog : null,
-        ),
-      const Divider(),
-      paper(false, 'Letter paper'),
-      paper(true, 'A4 paper'),
-      if (files.isNotEmpty) const Divider(),
-      ...files,
-    ];
+    return [...everyPrint, if (files.isNotEmpty) const Divider(), ...files];
   }
 
   Widget _staleNotice(bool canPrint) => Column(
@@ -1950,6 +1951,7 @@ class _PrintActionsState extends State<_PrintActions> {
       controller: menu,
       childFocusNode: button,
       consumeOutsideTap: true,
+      crossAxisUnconstrained: false,
       style: MenuStyle(
         minimumSize: WidgetStatePropertyAll(Size(box.maxWidth, 0)),
       ),

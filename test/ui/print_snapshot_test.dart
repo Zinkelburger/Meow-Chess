@@ -307,7 +307,8 @@ void main() {
       expect(tester.widget<Text>(paper).data, 'Letter paper');
       await openPrintMore(tester);
       await tester.tap(find.byKey(const ValueKey('print-paper-a4')));
-      await tester.pump();
+      // The list closes, then the choice is made.
+      await tester.pumpAndSettle();
       expect(tester.widget<Text>(paper).data, 'A4 paper');
       expect(generated, 2);
       expect(service.pageFormat, PdfPageFormat.a4);
@@ -408,12 +409,14 @@ void main() {
       await openPrintMore(tester);
       await tester.tap(save);
       await tester.pump();
+      await tester.pump();
       expect(saved(), isEmpty);
       expect(find.byKey(const ValueKey('print-saved')), findsNothing);
 
       choice = screen.path;
       await openPrintMore(tester);
       await tester.tap(save);
+      await tester.pump();
       await tester.pump();
       final names = [for (final s in c.event!.sections) swissSysFileName(s)]
         ..sort();
@@ -425,6 +428,7 @@ void main() {
       // The folder is offered again next time, and the files replaced.
       await openPrintMore(tester);
       await tester.tap(save);
+      await tester.pump();
       await tester.pump();
       expect(offered, [null, null, screen.path]);
       expect(saved(), names);
