@@ -679,6 +679,7 @@ class _WorkspaceState extends State<Workspace> {
       onRefreshRatings: startRatingRefresh,
       onSetUp: setUp,
       onNotes: registrationNotes,
+      onSection: pickSection,
       newSectionRequested: newSectionRequested,
       onNewSectionShown: () => setState(() => newSectionRequested = false),
       onSectionsCreated: sectionsCreated,

@@ -922,6 +922,7 @@ class _RosterTable extends StatelessWidget {
     required this.standingsOnly,
     required this.searched,
     required this.columns,
+    this.elsewhere,
   });
   final List<Widget> items;
 
@@ -934,6 +935,9 @@ class _RosterTable extends StatelessWidget {
   final bool searched;
   final Widget columns;
 
+  /// What the search does find in the sections not on screen.
+  final Widget? elsewhere;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -941,10 +945,13 @@ class _RosterTable extends StatelessWidget {
       // Only a search can come up empty; with nothing typed there is simply
       // nobody to list yet.
       return searched
-          ? const EmptyState(
+          ? EmptyState(
               icon: Icons.search_off,
-              title: 'No matches',
-              body: 'Try a different name or US Chess ID.',
+              title: elsewhere == null ? 'No matches' : 'Not in this section',
+              body: elsewhere == null
+                  ? 'Try a different name or US Chess ID.'
+                  : 'Click a name to go there.',
+              action: elsewhere,
             )
           : Align(
               alignment: Alignment.topLeft,
