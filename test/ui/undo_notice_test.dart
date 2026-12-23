@@ -247,9 +247,11 @@ void main() {
       expect(bar.expandToInclude(at), bar);
       for (final MapEntry(:key, :value) in before.entries) {
         if (key == 'status-bar') continue;
-        // In a window this low the page scrolls to the board being entered,
-        // and its heading passes under the notice like any scrolled text.
-        if (key == 'round-line' && size.height < 600) continue;
+        // Scrolled off the page's top, the heading is not there to cover.
+        if (key == 'round-line' &&
+            value.top < before['section-chip-all']!.bottom) {
+          continue;
+        }
         expect(at.overlaps(value), isFalse, reason: key);
       }
       expect(tester.takeException(), isNull);
