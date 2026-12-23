@@ -1956,6 +1956,7 @@ class _LookupPanelState extends State<LookupPanel> {
             labelText: 'Name, US Chess ID or #number',
             prefixIcon: Icon(Icons.search),
           ),
+          onEditingComplete: keepCursor,
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 16),

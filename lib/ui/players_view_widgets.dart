@@ -1152,6 +1152,38 @@ class _EmptyGroup extends StatelessWidget {
   );
 }
 
+/// Every player's place, by id. One result moves many places at once, so each
+/// row's cell reads its own here and the row around it is not redrawn.
+class _Ranks extends InheritedModel<String> {
+  const _Ranks({required this.places, required super.child});
+  final Map<String, String> places;
+
+  static String of(BuildContext context, String id) =>
+      InheritedModel.inheritFrom<_Ranks>(context, aspect: id)?.places[id] ?? '';
+
+  @override
+  bool updateShouldNotify(_Ranks old) => !mapEquals(places, old.places);
+
+  @override
+  bool updateShouldNotifyDependent(_Ranks old, Set<String> ids) =>
+      ids.any((id) => places[id] != old.places[id]);
+}
+
+class _RankCell extends StatelessWidget {
+  const _RankCell(this.id);
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: _columnWidth(context, RosterColumns.rank),
+    child: Text(
+      _Ranks.of(context, id),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+}
+
 /// One player's row: tick box, place, number, name and the columns the
 /// table shows.
 class _PlayerRow extends StatelessWidget {
@@ -1161,7 +1193,6 @@ class _PlayerRow extends StatelessWidget {
     required this.player,
     required this.section,
     required this.number,
-    required this.rank,
     required this.standing,
     required this.ticked,
     required this.open,
@@ -1181,7 +1212,7 @@ class _PlayerRow extends StatelessWidget {
   final Event event;
   final Player player;
   final Section? section;
-  final String number, rank;
+  final String number;
   final Standing? standing;
   final bool ticked;
 
@@ -1284,7 +1315,7 @@ class _PlayerRow extends StatelessWidget {
                     if (columns.scores)
                       KeyedSubtree(
                         key: ValueKey('rank-${p.id}'),
-                        child: cell(RosterColumns.rank, rank),
+                        child: _RankCell(p.id),
                       ),
                     KeyedSubtree(
                       key: ValueKey('number-${p.id}'),

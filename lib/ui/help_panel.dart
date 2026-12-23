@@ -7,6 +7,7 @@ import '../application/diagnostics.dart';
 import '../application/failures.dart';
 import '../application/tournament_controller.dart';
 import 'fide_mode.dart';
+import 'pane_controls.dart';
 import 'side_panel.dart';
 import 'theme.dart';
 
@@ -435,6 +436,15 @@ class _HelpPanelState extends State<HelpPanel> {
             prefixIcon: Icon(Icons.search, size: 18),
             prefixIconConstraints: BoxConstraints(minWidth: 36, minHeight: 34),
           ),
+          // Enter opens the first article, and the next search can be typed.
+          onEditingComplete: keepCursor,
+          onSubmitted: (_) {
+            if (article != null || search.text.trim().isEmpty) return;
+            if (matches.firstOrNull case final first?) {
+              widget.controller.workspaceState.write('help-article', first.id);
+              setState(() => active = first.id);
+            }
+          },
           onChanged: (value) {
             widget.controller.workspaceState.write('help-search', value);
             widget.controller.workspaceState.write('help-article', '');

@@ -23,6 +23,7 @@ import '../domain/pairing.dart';
 import 'dialogs.dart';
 import 'focus_pool.dart';
 import 'membership_style.dart' show attentionColor;
+import 'kept_rows.dart';
 import 'live_results.dart';
 import 'result_correction_panel.dart';
 import 'player_panel.dart';
@@ -336,6 +337,56 @@ class ResultsViewState extends State<ResultsView> {
   void liveChanged() {
     final shown = widget.liveResults?.shown ?? false;
     if (shown != liveShown && mounted) setState(() => liveShown = shown);
+  }
+
+  /// The board rows as last built, and each board now on the sheet: a kept
+  /// row's keys act on the board as it is, not as it was when drawn.
+  final _kept = KeptRows();
+  var _boards = <String, BoardRow>{};
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    _kept.clear();
+  }
+
+  /// Everything a board's row shows.
+  List<Object?> _rowFacts(
+    Event e,
+    BoardRow row,
+    Map<String, int>? before,
+    Set<String> concerns,
+    String? entryBox,
+  ) {
+    final g = row.game, s = row.section;
+    return [
+      g,
+      s.id,
+      s.format,
+      s.doubleGames,
+      s.rounds.length,
+      row.round.number,
+      selection.locked(row),
+      isEarlierRound(s, row.round),
+      swapping,
+      before == null,
+      for (final white in [true, false]) ...[
+        e.player(white ? g.white : g.black),
+        switch (white ? g.whitePartner : g.blackPartner) {
+          '' => null,
+          final id => e.player(id),
+        },
+        before?[white ? g.white : g.black],
+        swapPick == (white ? g.white : g.black),
+        concerns.contains(white ? g.white : g.black),
+        chartRating(e, s, e.player(white ? g.white : g.black)),
+        box(g.id, white),
+        box(g.id, white).hasFocus,
+        boxKey(g.id, white) == entryBox,
+        if (!g.outcome.played)
+          statusLabel(e, StatusAction.withdraw, [white ? g.white : g.black]),
+      ],
+    ];
   }
 
   FocusNode box(String gameId, bool white) => boxes.node(boxKey(gameId, white));
@@ -1256,22 +1307,26 @@ class ResultsViewState extends State<ResultsView> {
             allRounds: selection.allRoundsOf(section),
           ),
           SheetScoreGroup(:final points) => (_) => _ScoreGroup(points: points),
-          SheetBoard(:final row, :final before) => (_) => _GameRow(
-            controller: c,
-            row: row,
-            before: before,
-            locked: selection.locked(row),
-            past: isEarlierRound(row.section, row.round),
-            swapping: swapping,
-            swapPick: swapPick,
-            concerns: concerns,
-            entryBox: entryBox,
-            whiteBox: _scoreBox(row, white: true),
-            blackBox: _scoreBox(row, white: false),
-            onTap: () => focusBox(row.game.id, true, clicked: true),
-            onShowPlayer: showPlayer,
-            onPickSwap: pickSwap,
-            onWithdraw: withdraw,
+          SheetBoard(:final row, :final before) => (_) => _kept.keep(
+            row.game.id,
+            _rowFacts(e, row, before, concerns, entryBox),
+            () => _GameRow(
+              controller: c,
+              row: row,
+              before: before,
+              locked: selection.locked(row),
+              past: isEarlierRound(row.section, row.round),
+              swapping: swapping,
+              swapPick: swapPick,
+              concerns: concerns,
+              entryBox: entryBox,
+              whiteBox: _scoreBox(row, white: true),
+              blackBox: _scoreBox(row, white: false),
+              onTap: () => focusBox(row.game.id, true, clicked: true),
+              onShowPlayer: showPlayer,
+              onPickSwap: pickSwap,
+              onWithdraw: withdraw,
+            ),
           ),
           SheetBye(:final bye, :final round, :final every) => (_) => _ByeRow(
             bye: bye,
@@ -1283,6 +1338,7 @@ class ResultsViewState extends State<ResultsView> {
         },
     ];
     _sheet = layout;
+    _boards = {for (final r in visible) r.game.id: r};
     return _BoardFrame(scroll: scroll, items: items, footer: _legend(visible));
   }
 
@@ -1297,7 +1353,7 @@ class ResultsViewState extends State<ResultsView> {
       node: box(g.id, white),
       locked: selection.locked(row),
       entry: boxKey(g.id, white) == entryBox,
-      onKey: (event) => onKey(row, white, event),
+      onKey: (event) => onKey(_boards[g.id] ?? row, white, event),
       onFocusChange: () => setState(() {}),
       onTap: () => focusBox(g.id, white, clicked: true),
       onShowPlayer: showPlayer,
@@ -1556,6 +1612,7 @@ class _RepairPanelState extends State<RepairPanel> {
             },
             child: TextField(
               key: const ValueKey('repair-reason'),
+              autofocus: true,
               controller: widget.reason,
               decoration: const InputDecoration(
                 labelText: 'Reason',

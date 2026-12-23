@@ -234,6 +234,130 @@ void main() {
     expect(review.hitTestable(), findsOneWidget);
   });
 
+  testWidgets('a typed result redraws the rows it changes, not the page', (
+    tester,
+  ) async {
+    final c = swiss(60);
+    addTearDown(c.dispose);
+    c.post((await tester.runAsync(() => c.propose()))!);
+    // A laptop: boards and crosstable on one page, all of it laid out.
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await tester.tap(find.text('Pairings').first);
+    await tester.pumpAndSettle();
+    final games = [...c.event!.games]
+      ..sort((a, b) => a.board.compareTo(b.board));
+    await tester.tap(keyed('score-${games.first.id}-w'));
+    await tester.pumpAndSettle();
+    var widgets = 0;
+    final boards = <String>{};
+    debugOnRebuildDirtyWidget = (e, _) {
+      widgets++;
+      if (e.widget.key case ValueKey<String>(
+        :final value,
+      ) when value.startsWith('game-')) {
+        boards.add(value);
+      }
+    };
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    debugOnRebuildDirtyWidget = null;
+    expect(c.event!.games.where((g) => g.outcome.resolved), hasLength(1));
+    // 23,858 when every board and player was redrawn; 3,680 when written.
+    expect(widgets, lessThan(6000));
+    // The board entered and the one the cursor moved to.
+    expect(boards, {'game-${games[0].id}', 'game-${games[1].id}'});
+  });
+
+  testWidgets('a kept row acts on the event as it is now', (tester) async {
+    final c = swiss(8);
+    addTearDown(c.dispose);
+    c.post((await tester.runAsync(() => c.propose()))!);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await tester.tap(find.text('Pairings').first);
+    await tester.pumpAndSettle();
+    final games = [...c.event!.games]
+      ..sort((a, b) => a.board.compareTo(b.board));
+    // Everything around board 4 changes while its own row stays as drawn.
+    for (final g in games.take(3)) {
+      c.recordResult(g.id, Outcome.draw);
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('score-${games[3].id}-b'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    expect(c.event!.games.map((g) => g.outcome).toSet(), {
+      Outcome.draw,
+      Outcome.blackWin,
+    });
+    expect(keyed('all-results-entered'), findsOneWidget);
+    // A name, a withdrawal and Undo reach the rows that show them.
+    final white = c.event!.player(games[1].white);
+    c.savePlayer(white.copy(name: 'Renamed Player'));
+    await tester.pumpAndSettle();
+    expect(find.text('Renamed Player'), findsNWidgets(2));
+    c.undo();
+    await tester.pumpAndSettle();
+    expect(find.text('Renamed Player'), findsNothing);
+    expect(find.text(white.name), findsNWidgets(2));
+    c.undo();
+    await tester.pumpAndSettle();
+    expect(keyed('all-results-entered'), findsNothing);
+    expect(
+      find.descendant(
+        of: keyed('score-${games[3].id}-b'),
+        matching: find.text('1'),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('the cursor is in the box that opens with a reason to type', (
+    tester,
+  ) async {
+    final c = swiss(8);
+    addTearDown(c.dispose);
+    c.post((await tester.runAsync(() => c.propose()))!);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await tester.tap(find.text('Pairings').first);
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('score-${c.event!.games.first.id}-w'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pumpAndSettle();
+    expect(cursorIn(tester), 'Reason');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    c.recordResult(c.event!.games.first.id, Outcome.draw);
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('change-pairings'));
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('repair-unstarted'));
+    await tester.pumpAndSettle();
+    expect(cursorIn(tester), 'Reason');
+  });
+
+  testWidgets('Enter in Help and Find player keeps the cursor', (tester) async {
+    final c = swiss(8);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await tester.tap(keyed('help'));
+    await tester.pumpAndSettle();
+    tester.testTextInput.enterText('quad');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(cursorIn(tester), 'Search help');
+    expect(find.text('All articles'), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    tester.testTextInput.enterText('Player 3');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(cursorIn(tester), 'Name, US Chess ID or #number');
+  });
+
   testWidgets('recent events are listed by name, not by file', (tester) async {
     final directory = Directory.systemTemp.createTempSync('meow-names-');
     addTearDown(() => directory.deleteSync(recursive: true));

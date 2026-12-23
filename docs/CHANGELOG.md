@@ -104,6 +104,8 @@ From a review in which mock directors ran whole events and tried to break them.
     missing, the cursor goes to it, so the next key is never lost.
   - Typing results keeps the next three boards in sight. The page moves in one
     jump now and then, and a click never moves it.
+  - Typing a result redraws only the boards and players it changes, about a
+    sixth of the work in a 60-player section.
   - Marking a no-show no longer makes its row taller, and choosing a section
     no longer shifts the tabs after it.
   - A player's card and **New section** open at the top. **New section** asks

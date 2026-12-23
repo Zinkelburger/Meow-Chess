@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -40,6 +41,7 @@ import 'side_panel.dart';
 import 'player_format.dart';
 import 'player_panel.dart';
 import 'paste_roster_panel.dart';
+import 'kept_rows.dart';
 import 'pane_controls.dart';
 import 'new_section_panel.dart';
 import 'formats/knockout_view.dart';
@@ -1055,7 +1057,6 @@ class _PlayersViewState extends State<PlayersView> {
               p,
               s,
               s == null ? null : layout.tables[s.id]?[p.id],
-              rank: layout.places[p.id] ?? '',
             ),
           ],
         // Scholastic team awards: the Teams table under the individuals.
@@ -1071,18 +1072,21 @@ class _PlayersViewState extends State<PlayersView> {
           ),
       ],
     ];
-    final table = _RosterTable(
-      items: items,
-      width: columns.width,
-      scroll: scroll,
-      standingsOnly: widget.standingsOnly,
-      searched: search.text.trim().isNotEmpty,
-      columns: _ColumnHeader(
-        columns: columns,
-        draft: refreshDraft,
-        choices: [for (final id in openChoices) ratingChoices[id]!],
-        onChooseAll: (supplement) =>
-            chooseRatings(openChoices, supplement, notice: true),
+    final table = _Ranks(
+      places: layout.places,
+      child: _RosterTable(
+        items: items,
+        width: columns.width,
+        scroll: scroll,
+        standingsOnly: widget.standingsOnly,
+        searched: search.text.trim().isNotEmpty,
+        columns: _ColumnHeader(
+          columns: columns,
+          draft: refreshDraft,
+          choices: [for (final id in openChoices) ratingChoices[id]!],
+          onChooseAll: (supplement) =>
+              chooseRatings(openChoices, supplement, notice: true),
+        ),
       ),
     );
     if (widget.standingsOnly) {
@@ -1204,13 +1208,7 @@ class _PlayersViewState extends State<PlayersView> {
 
   /// One player's row, with what it does when clicked, ticked, keyed or
   /// right-clicked.
-  Widget _row(
-    String number,
-    Player p,
-    Section? s,
-    Standing? standing, {
-    String rank = '',
-  }) {
+  Widget _row(String number, Player p, Section? s, Standing? standing) {
     void menu(Offset at) => showPlayerMenu(
       context,
       c,
@@ -1221,7 +1219,7 @@ class _PlayersViewState extends State<PlayersView> {
       onMoveGroup: moveSelected,
       onStatus: applyStatusTo,
     );
-    return _PlayerRow(
+    Widget row() => _PlayerRow(
       // Keyed at the root, so a row keeps its own state as a search or a
       // result moves it.
       key: ValueKey(('player-row', p.id)),
@@ -1229,7 +1227,6 @@ class _PlayersViewState extends State<PlayersView> {
       player: p,
       section: s,
       number: number,
-      rank: rank,
       standing: standing,
       ticked: selected.contains(p.id),
       open: open == p.id && shownSide == PlayersSide.player,
@@ -1248,6 +1245,41 @@ class _PlayersViewState extends State<PlayersView> {
       onOpen: () => openPlayer(p.id),
       onTick: (value) => tickRow(p.id, value),
     );
+    // The crosstable redraws with every typed result; the rows it does not
+    // change are kept. Rating estimates may change with any result.
+    if (!widget.standingsOnly || columns.ratingPreview) return row();
+    return _kept.keep(p.id, [
+      p,
+      s?.id,
+      s?.plannedRounds,
+      number,
+      standing?.points,
+      selected.contains(p.id),
+      open == p.id && shownSide == PlayersSide.player,
+      columns.checkbox,
+      columns.scores,
+      columns.rounds,
+      for (final m in columns.tiebreaks) ...[m, standing?.tiebreak(m)?.text],
+      for (var r = 1; r <= columns.rounds; r++) ...[
+        roundCellText(c.event!, p, s, r),
+        if (s != null)
+          for (final g in gamesOf(s, r, p.id)) ...[
+            g,
+            standingFocus(g, p.id),
+            standingFocus(g, p.id).hasFocus,
+            cellKey(g.id, p.id) == entryCell,
+          ],
+      ],
+    ], row);
+  }
+
+  /// The crosstable's rows as last built.
+  final _kept = KeptRows();
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    _kept.clear();
   }
 
   /// [p]'s cell for round [r]: a score box for each game, focused and keyed
@@ -1272,7 +1304,14 @@ class _PlayersViewState extends State<PlayersView> {
             label:
                 '${p.name}, round $r, ${games.length > 1 ? 'game ${g.leg}, ' : ''}$tip. $resultKeyHint · Space player details',
             tip: tip,
-            onKey: (event) => standingKey(p, s!, r, g, event),
+            // The section as it is now: a kept row was built with an earlier.
+            onKey: (event) => standingKey(
+              p,
+              c.pairingEvent.sectionOf(p.id) ?? s!,
+              r,
+              g,
+              event,
+            ),
             onFocusChange: (hasFocus) => cellFocusChanged(g, p.id, hasFocus),
             onTap: () => focusStanding(g, p.id),
           ),

@@ -81,6 +81,7 @@ class SearchField extends StatelessWidget {
           ),
         ),
         onChanged: (_) => onChanged(),
+        onEditingComplete: keepCursor,
         onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
       ),
     );
