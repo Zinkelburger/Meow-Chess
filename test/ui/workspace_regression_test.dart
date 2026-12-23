@@ -554,7 +554,7 @@ void main() {
     await tester.tap(find.text(player.name).first);
     await tester.pumpAndSettle();
     final rating = find.byKey(const ValueKey('panel-rating'));
-    expect(tester.widget<TextField>(rating).enabled, false);
+    expect(tester.widget<TextField>(rating).readOnly, true);
     expect(find.text(PlayerPanelState.ratingLockedNote), findsWidgets);
     await tester.enterText(find.byKey(const ValueKey('panel-name')), 'Renamed');
     await tester.testTextInput.receiveAction(TextInputAction.done);

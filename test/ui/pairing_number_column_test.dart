@@ -134,8 +134,10 @@ void main() {
     final c = swiss();
     addTearDown(c.dispose);
     await mount(tester, c, standingsOnly: true);
-    // Before round 1 there is no place to show.
-    expect(find.text('Rank'), findsNothing);
+    // Before round 1 there is no place to show, but its column is there, so
+    // pairing the round moves none.
+    expect(find.text('Rank'), findsOneWidget);
+    final numberAt = tester.getTopLeft(find.text('#'));
     expect(find.text('#'), findsOneWidget);
     expectNumbers(c);
 
@@ -146,7 +148,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.text('Rank'), findsOneWidget);
-    expect(find.text('#'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('#')), numberAt);
     expectNumbers(c);
     final e = c.event!, section = e.sections.single;
     final table = standings(e, section);

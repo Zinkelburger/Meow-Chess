@@ -12,6 +12,7 @@ import 'panels.dart' show showPrint;
 import 'controller_listener.dart';
 import 'select.dart';
 import 'side_panel.dart';
+import 'theme.dart';
 
 /// Rules 32–33: the announced prize table of one section, edited in place.
 /// Every change applies at once as its own undoable step.
@@ -210,14 +211,11 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
           onCommit: (v) =>
               apply((t) => t.copy(unratedCapCents: _cents(v, 'Unrated limit'))),
         ),
-        CheckboxListTile(
+        PlainCheckRow(
           key: const ValueKey('prize-withdrawn'),
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          controlAffinity: ListTileControlAffinity.leading,
           title: const Text('Withdrawn players stay eligible'),
           value: table.withdrawnEligible,
-          onChanged: (v) => apply((t) => t.copy(withdrawnEligible: v ?? false)),
+          onChanged: (v) => apply((t) => t.copy(withdrawnEligible: v)),
         ),
         const Divider(),
         if (table.isEmpty)
@@ -466,15 +464,11 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
               ),
             ),
           if (table.basedOn > 0)
-            CheckboxListTile(
+            PlainCheckRow(
               key: ValueKey('prize-guaranteed-${p.id}'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
               title: const Text('Guaranteed in full'),
               value: p.guaranteed,
-              onChanged: (v) =>
-                  editPrize(p.id, (x) => x.copy(guaranteed: v ?? false)),
+              onChanged: (v) => editPrize(p.id, (x) => x.copy(guaranteed: v)),
             ),
           if (named) ...[
             const SizedBox(height: 4),
@@ -489,6 +483,7 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
               children: [
                 for (final id in s.players)
                   FilterChip(
+                    chipAnimationStyle: noChipAnimation,
                     key: ValueKey('prize-eligible-${p.id}-$id'),
                     label: Text(
                       widget.controller.event!.player(id).name,

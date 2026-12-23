@@ -147,11 +147,22 @@ class _RulingsPanelState extends State<RulingsPanel>
       key: const ValueKey('rulings-panel'),
       title: 'Rulings',
       onClose: widget.onClose,
+      footer: [
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(error!, style: TextStyle(color: colors.error)),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton(
+            key: const ValueKey('log-ruling'),
+            onPressed: log,
+            child: const Text('Log ruling'),
+          ),
+        ),
+      ],
       children: [
-        Text(appealDeadlineNote, style: muted),
-        const SizedBox(height: 4),
-        Text(usChessAppealNote, style: muted),
-        const SizedBox(height: 16),
         PlainSelect<String>(
           key: const ValueKey('ruling-kind'),
           value: kind,
@@ -234,7 +245,8 @@ class _RulingsPanelState extends State<RulingsPanel>
           key: const ValueKey('ruling-outcome'),
           controller: outcome,
           decoration: const InputDecoration(
-            labelText: 'Outcome (penalty, result, appeal decision)',
+            labelText: 'Outcome',
+            hintText: 'Penalty, result or appeal decision',
           ),
         ),
         const SizedBox(height: 8),
@@ -242,23 +254,14 @@ class _RulingsPanelState extends State<RulingsPanel>
           key: const ValueKey('ruling-decided-by'),
           controller: decidedBy,
           decoration: const InputDecoration(
-            labelText: 'Decided by (TD ID or name)',
+            labelText: 'Decided by',
+            hintText: 'TD ID or name',
           ),
         ),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(error!, style: TextStyle(color: colors.error)),
-          ),
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton(
-            key: const ValueKey('log-ruling'),
-            onPressed: log,
-            child: const Text('Log'),
-          ),
-        ),
+        const SizedBox(height: 16),
+        Text(appealDeadlineNote, style: muted),
+        const SizedBox(height: 4),
+        Text(usChessAppealNote, style: muted),
         const SizedBox(height: 16),
         if (entries.isEmpty)
           Text('Nothing logged yet.', style: muted)

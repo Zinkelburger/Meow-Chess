@@ -260,6 +260,7 @@ class _RoundLine extends StatelessWidget {
   const _RoundLine({
     required this.title,
     required this.facts,
+    required this.mostBoards,
     required this.pastStatus,
     required this.partners,
     required this.onPartners,
@@ -271,6 +272,9 @@ class _RoundLine extends StatelessWidget {
   });
   final String title;
   final List<String> facts;
+
+  /// The most boards a round on screen can have; its count reserves the line.
+  final int mostBoards;
   final Widget? pastStatus;
 
   /// A bughouse section still to form its partnerships, before round 1.
@@ -311,6 +315,7 @@ class _RoundLine extends StatelessWidget {
               children: [
                 for (final n in roundNumbers)
                   ChoiceChip(
+                    chipAnimationStyle: noChipAnimation,
                     label: Text('$n'),
                     showCheckmark: false,
                     selected:
@@ -319,6 +324,7 @@ class _RoundLine extends StatelessWidget {
                     onSelected: (_) => onPickRound(n),
                   ),
                 ChoiceChip(
+                  chipAnimationStyle: noChipAnimation,
                   key: const ValueKey('all-rounds'),
                   label: const Text('All'),
                   showCheckmark: false,
@@ -350,8 +356,8 @@ class _RoundLine extends StatelessWidget {
         ),
       ],
     );
-    // As wide as "6 of 6 results in", the longer way to say the round is
-    // done, so the chips beside it stay put as the last result goes in.
+    // As wide as "12 of 12 results in" for the longest round, so the chips
+    // beside it stay put as results go in and another round is picked.
     final widest = TextPainter(
       text: TextSpan(
         style: DefaultTextStyle.of(context).style,
@@ -359,8 +365,11 @@ class _RoundLine extends StatelessWidget {
           heading([
             for (final f in facts)
               f.replaceFirstMapped(
-                RegExp(r'^All (\d+) results in$'),
-                (m) => '${m[1]} of ${m[1]} results in',
+                RegExp(r'^(?:All|\d+ of) (\d+) results in$'),
+                (m) {
+                  final n = math.max(mostBoards, int.parse(m[1]!));
+                  return '$n of $n results in';
+                },
               ),
           ]),
         ],
@@ -492,14 +501,17 @@ class _BoardToolbar extends StatelessWidget {
           maintainState: true,
           maintainAnimation: true,
           maintainSize: true,
-          child: ExcludeFocus(excluding: editing != null, child: tools()),
+          child: ExcludeFocus(
+            excluding: editing != null,
+            child: tools(context),
+          ),
         ),
         if (editing != null) Positioned.fill(child: editing!),
       ],
     ),
   );
 
-  Widget tools() => Wrap(
+  Widget tools(BuildContext context) => Wrap(
     spacing: 8,
     runSpacing: 8,
     crossAxisAlignment: WrapCrossAlignment.center,
@@ -512,30 +524,36 @@ class _BoardToolbar extends StatelessWidget {
         onSubmitted: onSearchSubmitted,
       ),
       if (prelim case final prelim?) HollandFinalsAction(controller, prelim),
-      if (viewingPast && correcting)
-        OutlinedButton(
-          key: const ValueKey('done-correcting'),
-          onPressed: onDoneCorrecting,
-          child: const Text('Done correcting'),
-        )
-      else if (viewingPast)
-        OutlinedButton(
-          key: const ValueKey('correct-round'),
-          onPressed: onCorrect,
-          child: const Text('Correct a result'),
-        )
-      else
-        // One button whatever the round allows, so the toolbar keeps its
-        // line when the first result makes Edit pairings and Re-pair
-        // round unavailable.
-        _ChangePairings(
-          onEditPairings: onEditPairings,
-          onRepairRound: repairingRound ? null : onRepairRound,
-          onFlipColors: repairingRound ? null : onFlipColors,
-          onUnpair: repairingRound ? null : onUnpair,
-          repair: repair,
-          onRepair: onRepair,
+      // As wide whichever it is, so picking a round moves nothing beside it.
+      ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: MediaQuery.textScalerOf(context).scale(160),
         ),
+        child: viewingPast && correcting
+            ? OutlinedButton(
+                key: const ValueKey('done-correcting'),
+                onPressed: onDoneCorrecting,
+                child: const Text('Done correcting'),
+              )
+            : viewingPast
+            ? OutlinedButton(
+                key: const ValueKey('correct-round'),
+                onPressed: onCorrect,
+                child: const Text('Correct a result'),
+              )
+            :
+              // One button whatever the round allows, so the toolbar keeps its
+              // line when the first result makes Edit pairings and Re-pair
+              // round unavailable.
+              _ChangePairings(
+                onEditPairings: onEditPairings,
+                onRepairRound: repairingRound ? null : onRepairRound,
+                onFlipColors: repairingRound ? null : onFlipColors,
+                onUnpair: repairingRound ? null : onUnpair,
+                repair: repair,
+                onRepair: onRepair,
+              ),
+      ),
       FilterChip(
         chipAnimationStyle: noChipAnimation,
         label: const Text('Missing only'),
@@ -1251,7 +1269,11 @@ class _BlankSheet extends StatelessWidget {
     required this.sections,
     required this.everySection,
     required this.scroll,
+    required this.footer,
   });
+
+  /// The keys, as under the boards to come.
+  final Widget footer;
   final Event event;
   final List<Section> sections;
   final bool everySection;
@@ -1305,6 +1327,7 @@ class _BlankSheet extends StatelessWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
             decoration: BoxDecoration(
+              color: colors.surfaceContainerHigh,
               border: Border(
                 top: BorderSide(color: colors.outlineVariant),
                 bottom: BorderSide(color: colors.outlineVariant),
@@ -1318,7 +1341,7 @@ class _BlankSheet extends StatelessWidget {
         );
       }
       for (var board = 1; board <= entrants ~/ 2; board++) {
-        items.add(row('$board'));
+        items.add(row('${s.boardStart + board - 1}'));
       }
       if (entrants.isOdd) items.add(row('Bye', bye: true));
     }
@@ -1328,6 +1351,7 @@ class _BlankSheet extends StatelessWidget {
         label: 'Boards appear here when pairings are created.',
         child: _BoardFrame(
           scroll: scroll,
+          footer: footer,
           items: [for (final item in items) (_) => item],
         ),
       ),
@@ -1404,6 +1428,7 @@ class _SectionHeading extends StatelessWidget {
       key: ValueKey('board-round-heading-${section.id}-${round.number}'),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
         border: Border(
           top: BorderSide(color: colors.outlineVariant),
           bottom: BorderSide(color: colors.outlineVariant),
@@ -1426,7 +1451,7 @@ class _ScoreGroup extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Container(
       color: colors.surfaceContainerLow.withValues(alpha: 0.5),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
       child: Text(
         pointsText(points),
         style: TextStyle(
@@ -1492,37 +1517,41 @@ class _ByeRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.baseline,
-                    baseline: TextBaseline.alphabetic,
-                    // The grid is one Tab stop; names are not.
-                    child: ExcludeFocusTraversal(
-                      child: InkWell(
-                        key: ValueKey(
-                          every
-                              ? 'bye-player-${p.id}-$round'
-                              : 'bye-player-${p.id}',
-                        ),
-                        onTap: () => onShowPlayer(p.id),
-                        child: Text(
-                          p.name,
-                          style: const TextStyle(fontSize: 14),
-                        ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              spacing: 8,
+              children: [
+                // The grid is one Tab stop; names are not.
+                Flexible(
+                  child: ExcludeFocusTraversal(
+                    child: InkWell(
+                      key: ValueKey(
+                        every
+                            ? 'bye-player-${p.id}-$round'
+                            : 'bye-player-${p.id}',
+                      ),
+                      onTap: () => onShowPlayer(p.id),
+                      child: Text(
+                        p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14),
                       ),
                     ),
                   ),
-                  // The points are in the score column; a pairing bye needs
-                  // no further words.
-                  if (!b.allocated)
-                    TextSpan(
-                      text: '   ${b.reason.toLowerCase()}',
-                      style: TextStyle(color: colors.onSurfaceVariant),
+                ),
+                // The points are in the score column; a pairing bye needs
+                // no further words.
+                if (!b.allocated)
+                  Text(
+                    b.reason.toLowerCase(),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.onSurfaceVariant,
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -1581,41 +1610,41 @@ class _GameRow extends StatelessWidget {
     final white = e.player(g.white), black = e.player(g.black);
     Widget name(Player p, {required bool right}) {
       final score = before?[p.id];
-      final label = Text.rich(
-        TextSpan(
-          children: [
-            if (score != null && right)
-              TextSpan(
-                text: '(${halves(score)})  ',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: colors.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            // A bughouse side is both partners: "Chen / Patel".
-            TextSpan(
-              text: switch (p.id == g.white ? g.whitePartner : g.blackPartner) {
-                '' => p.name,
-                final partner => '${p.name} / ${e.player(partner).name}',
-              },
-            ),
-            if (score != null && !right)
-              TextSpan(
-                text: '  (${halves(score)})',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: colors.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-          ],
-        ),
+      // A bughouse side is both partners: "Chen / Patel".
+      final partner = p.id == g.white ? g.whitePartner : g.blackPartner;
+      final who = Text(
+        partner.isEmpty ? p.name : '${p.name} / ${e.player(partner).name}',
         style: const TextStyle(fontSize: 14),
         textAlign: right ? TextAlign.right : TextAlign.left,
-        maxLines: 2,
+        maxLines: partner.isEmpty ? 1 : 2,
         overflow: TextOverflow.ellipsis,
       );
+      // A score of its own is never what a long name cuts off.
+      final Widget label;
+      if (score == null) {
+        label = who;
+      } else {
+        final own = Text(
+          '(${halves(score)})',
+          style: TextStyle(
+            fontSize: 14,
+            color: colors.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        );
+        label = Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: right
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          spacing: 8,
+          children: [
+            if (right) own,
+            Flexible(child: who),
+            if (!right) own,
+          ],
+        );
+      }
       if (swapping) {
         final picked = swapPick == p.id;
         final concern = concerns.contains(p.id);

@@ -571,7 +571,8 @@ PostState postState(Event e, Section? section) {
   if (held.length == 1) {
     final s = held.single;
     why = section != null
-        ? 'Enter ${results(waiting(s))} first.'
+        ? 'Round ${s.rounds.length + 1} can be paired after '
+              '${waiting(s)} more ${waiting(s) == 1 ? 'result' : 'results'}.'
         : '${s.name} waits for ${results(waiting(s))}.';
   } else if (held.isNotEmpty) {
     final n = held.fold(0, (n, s) => n + waiting(s));

@@ -180,7 +180,7 @@ final class SheetScoreGroup extends SheetItem {
   final int points;
 }
 
-/// A board, with each player's score before the round when grouped.
+/// A board, with the scores before the round that its heading does not say.
 final class SheetBoard extends SheetItem {
   const SheetBoard(this.row, this.before);
   final BoardRow row;
@@ -259,7 +259,19 @@ SheetLayout layoutSheet({
         items.add(SheetScoreGroup(points));
       }
       itemOf[row.game.id] = items.length;
-      items.add(SheetBoard(row, before));
+      // Under its heading a score repeats it; only a player from another
+      // group carries theirs.
+      items.add(
+        SheetBoard(
+          row,
+          grouped
+              ? {
+                  for (final id in [row.game.white, row.game.black])
+                    if ((before[id] ?? 0) != last) id: before[id] ?? 0,
+                }
+              : before,
+        ),
+      );
     }
     for (final b in byes) {
       items.add(SheetBye(b, r.number, every: selection.allRoundsOf(s)));
@@ -546,6 +558,18 @@ String readOnlyText(
   return showAllRounds
       ? 'Earlier rounds are read-only'
       : '${locked.length} sections are read-only';
+}
+
+/// The most boards any round of [sections] has together: the longest count the
+/// round heading can show.
+int mostBoards(Iterable<Section> sections) {
+  final byRound = <int, int>{};
+  for (final s in sections) {
+    for (final r in s.rounds) {
+      byRound[r.number] = (byRound[r.number] ?? 0) + r.games.length;
+    }
+  }
+  return byRound.values.fold(0, math.max);
 }
 
 /// The round heading over the boards: its title, the facts after it, and

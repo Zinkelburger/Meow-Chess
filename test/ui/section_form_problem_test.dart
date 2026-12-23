@@ -80,6 +80,7 @@ void main() {
       await mount(tester, sectionSettingsPanel(c, id, () {}), scale);
       final rounds = find.byKey(const ValueKey('field-rounds'));
       await tester.enterText(rounds, '99');
+      await tester.pump();
       await tester.ensureVisible(find.byKey(const ValueKey('save-section')));
       await tester.tap(find.byKey(const ValueKey('save-section')));
       await tester.pumpAndSettle();
@@ -92,6 +93,7 @@ void main() {
         find.byKey(const ValueKey('field-timeControl')),
         'fast',
       );
+      await tester.pump();
       await tester.ensureVisible(find.byKey(const ValueKey('save-section')));
       await tester.tap(find.byKey(const ValueKey('save-section')));
       await tester.pumpAndSettle();

@@ -108,6 +108,8 @@ From a review in which mock directors ran whole events and tried to break them.
     no longer shifts the tabs after it.
   - A player's card and **New section** open at the top. **New section** asks
     for format, name and rounds first, then who goes in.
+  - Picking a round, the tenth result and the first pairings no longer slide
+    the round buttons or the crosstable's columns.
   - After pairing, the notes wait until an open player card is closed instead
     of covering it.
   - After Esc closes a panel, ticking players offers their actions again.
@@ -118,6 +120,14 @@ From a review in which mock directors ran whole events and tried to break them.
   - The import table shows each row's **Status** first, with room for whole
     names. **Review import** stays in sight under a long pasted list.
   - **Awards** says when prizes are reduced, and from how many entries.
+  - Long event, section and player names have room, and the registration note
+    column shows only when someone has a note.
+  - Under a score group's heading, only players from another group show their
+    score. The All sections tab says how many results are missing.
+  - A locked rating can be read, with the reason under it, and **Save** lights
+    up only when there is something to save.
+  - Right-click menus are as compact as the others, **Help** opens on its
+    search, and **Log ruling** is always in sight.
   - With one section, **Change pairings** works from **All sections** too.
 
 - **FIDE features are off until you turn them on**, in **Help** under

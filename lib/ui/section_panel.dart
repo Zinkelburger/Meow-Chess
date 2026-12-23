@@ -2037,10 +2037,13 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel>
           children: [
             FilledButton(
               key: const ValueKey('save-section'),
-              onPressed: save,
+              onPressed: draft.dirty ? save : null,
               child: const Text('Save'),
             ),
-            TextButton(onPressed: discard, child: const Text('Discard draft')),
+            TextButton(
+              onPressed: draft.dirty ? discard : null,
+              child: const Text('Discard draft'),
+            ),
           ],
         ),
       ],

@@ -80,6 +80,12 @@ ThemeData meowTheme(Brightness brightness) {
         fontWeight: FontWeight.w600,
         letterSpacing: 0,
       ),
+      titleLarge: TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w600,
+        height: 1.2,
+        letterSpacing: -0.2,
+      ),
       labelLarge: TextStyle(letterSpacing: 0),
       labelMedium: TextStyle(letterSpacing: 0),
       labelSmall: TextStyle(fontSize: 12, letterSpacing: 0),
@@ -349,6 +355,85 @@ class _PlainCheckboxState extends State<PlainCheckbox> {
                       color: colors.onPrimary,
                     )
                   : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A [PlainCheckbox] with its words, flush with the text around it. The whole
+/// line answers a click.
+class PlainCheckRow extends StatelessWidget {
+  const PlainCheckRow({
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.subtitle,
+    super.key,
+  });
+  final Widget title;
+  final Widget? subtitle;
+  final bool value;
+
+  /// Null greys the line out.
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final enabled = onChanged != null;
+    return MergeSemantics(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? () => onChanged!(!value) : null,
+        child: MouseRegion(
+          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: controlHeight),
+            child: Row(
+              crossAxisAlignment: subtitle == null
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                // The square is 18 in a 24 box: its edge meets the text's.
+                Transform.translate(
+                  offset: const Offset(-3, 0),
+                  child: PlainCheckbox(
+                    value: value,
+                    onChanged: enabled ? (v) => onChanged!(v == true) : null,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DefaultTextStyle.merge(
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: enabled
+                                ? colors.onSurface
+                                : colors.onSurface.withValues(alpha: 0.5),
+                          ),
+                          child: title,
+                        ),
+                        if (subtitle case final more?)
+                          DefaultTextStyle.merge(
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            child: more,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

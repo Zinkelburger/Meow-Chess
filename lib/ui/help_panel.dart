@@ -8,6 +8,7 @@ import '../application/failures.dart';
 import '../application/tournament_controller.dart';
 import 'fide_mode.dart';
 import 'side_panel.dart';
+import 'theme.dart';
 
 class HelpArticle {
   const HelpArticle(this.id, this.title, this.summary, this.sections);
@@ -425,43 +426,14 @@ class _HelpPanelState extends State<HelpPanel> {
       title: 'Help',
       onClose: widget.onClose,
       children: [
-        OutlinedButton.icon(
-          onPressed: exportLog,
-          icon: const Icon(Icons.download_outlined, size: 18),
-          label: const Text('Export diagnostic log'),
-        ),
-        if (DiagnosticLog.current case final log?)
-          SelectableText(
-            'Log file: ${log.file.path}',
-            style: const TextStyle(fontSize: 12),
-          ),
-        if (logNotice != null) Text(logNotice!),
-        const SizedBox(height: 12),
-        const Text('Something wrong, or a question? Write to us here:'),
-        const SelectableText(issuesPage, style: TextStyle(fontSize: 12)),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const ValueKey('help-issues'),
-            onPressed: () async {
-              if (await widget.open(Uri.parse(issuesPage)) || !mounted) return;
-              setState(
-                () => logNotice =
-                    'No browser opened. Copy the address above into one.',
-              );
-            },
-            icon: const Icon(Icons.open_in_new, size: 18),
-            label: const Text('Report a problem'),
-          ),
-        ),
-        const SizedBox(height: 12),
         TextField(
           key: const ValueKey('help-search'),
           controller: search,
           autofocus: true,
           decoration: const InputDecoration(
             labelText: 'Search help',
-            prefixIcon: Icon(Icons.search),
+            prefixIcon: Icon(Icons.search, size: 18),
+            prefixIconConstraints: BoxConstraints(minWidth: 36, minHeight: 34),
           ),
           onChanged: (value) {
             widget.controller.workspaceState.write('help-search', value);
@@ -502,9 +474,8 @@ class _HelpPanelState extends State<HelpPanel> {
           Text(article.summary),
           if (article.id == 'fide')
             if (FideMode.maybeOf(context) case final mode?)
-              SwitchListTile(
+              PlainCheckRow(
                 key: const ValueKey('fide-mode'),
-                contentPadding: EdgeInsets.zero,
                 title: const Text('FIDE features'),
                 subtitle: const Text(
                   'Off, only US Chess choices are offered. Sections already FIDE rated keep working. Applies to every event on this computer.',
@@ -519,6 +490,46 @@ class _HelpPanelState extends State<HelpPanel> {
             SelectableText(text, style: const TextStyle(height: 1.5)),
           ],
         ],
+        const Divider(height: 40),
+        Text(
+          'Something wrong, or a question?',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton.icon(
+              key: const ValueKey('help-issues'),
+              onPressed: () async {
+                if (await widget.open(Uri.parse(issuesPage)) || !mounted) {
+                  return;
+                }
+                setState(
+                  () => logNotice =
+                      'No browser opened. Copy this address into one: '
+                      '$issuesPage',
+                );
+              },
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: const Text('Report a problem'),
+            ),
+            TextButton.icon(
+              onPressed: exportLog,
+              icon: const Icon(Icons.download_outlined, size: 18),
+              label: const Text('Export diagnostic log'),
+            ),
+          ],
+        ),
+        if (logNotice != null) SelectableText(logNotice!),
+        if (DiagnosticLog.current case final log?)
+          SelectableText(
+            'Log file: ${log.file.path}',
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
       ],
     );
   }

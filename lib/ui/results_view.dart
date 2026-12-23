@@ -663,13 +663,18 @@ class ResultsViewState extends State<ResultsView> {
     save(row, outcome, white: white);
   }
 
+  /// Several sections are on screen. The only section is the one on screen,
+  /// whichever tab is chosen.
+  bool get everySection =>
+      widget.sectionId == null && c.event!.sections.length != 1;
+
   /// What replacing the result of [row] did, for the notice with Undo.
   String overwriteNotice(BoardRow row, Outcome before, Outcome now) =>
       overwriteNoticeText(
         row,
         before,
         now,
-        everySection: widget.sectionId == null,
+        everySection: everySection,
         allRounds: selection.allRoundsOf(row.section),
       );
 
@@ -1000,8 +1005,6 @@ class ResultsViewState extends State<ResultsView> {
     if (assumeFor != null && !all.any((r) => r.game.id == assumeFor)) {
       assumeFor = null;
     }
-    // The only section is the one on screen, whichever tab is chosen.
-    final everySection = widget.sectionId == null && e.sections.length != 1;
     final repair = repairableRound(shown, singleSection: !everySection);
     if (repair == null) repairing = false;
     final whole = wholeRoundRepairable(shown, singleSection: !everySection);
@@ -1022,6 +1025,7 @@ class ResultsViewState extends State<ResultsView> {
     final boardHeading = _RoundLine(
       title: heading.title,
       facts: heading.facts,
+      mostBoards: mostBoards(sections),
       // An earlier round says so in words beside its title; the way in
       // (Correct a result) and out (Done correcting) is in the toolbar.
       pastStatus: viewingPast
@@ -1164,6 +1168,7 @@ class ResultsViewState extends State<ResultsView> {
         sections: sections.toList(),
         everySection: everySection,
         scroll: scroll,
+        footer: _legend(const []),
       );
     } else if (visible.isEmpty && !shown.any((x) => x.$2.byes.isNotEmpty)) {
       boardTable = _NoBoards(
@@ -1237,7 +1242,7 @@ class ResultsViewState extends State<ResultsView> {
       shown: shown,
       visible: visible,
       selection: selection,
-      everySection: widget.sectionId == null,
+      everySection: everySection,
       missingOnly: missingOnly,
       query: jump.text,
     );
@@ -1320,7 +1325,7 @@ class ResultsViewState extends State<ResultsView> {
           : entryContext(
               row,
               c.event!,
-              everySection: widget.sectionId == null,
+              everySection: everySection,
               locked: locked,
               white: white,
             ),

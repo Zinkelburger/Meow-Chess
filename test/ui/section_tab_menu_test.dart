@@ -146,7 +146,7 @@ void main() {
           matching: find.text('Under 1200 Reserve and Novice Championship'),
         ),
       );
-      expect(name.width, lessThanOrEqualTo(200 * scale));
+      expect(name.width, lessThanOrEqualTo(320 * scale));
       // The strip scrolls to the button, between All sections and New
       // section.
       await tester.ensureVisible(menu);

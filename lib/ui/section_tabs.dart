@@ -74,12 +74,7 @@ class SectionTabs extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _sectionLink(
-            colors,
-            'All sections',
-            null,
-            '${e.players.length} players',
-          ),
+          _sectionLink(colors, 'All sections', null, _wholeEvent(e)),
           Expanded(
             child: Listener(
               onPointerSignal: (event) {
@@ -169,6 +164,23 @@ class SectionTabs extends StatelessWidget {
     );
   }
 
+  /// The All sections tab's second line: players, then what is still to come
+  /// in from the rounds being played.
+  static String _wholeEvent(Event e) {
+    final latest = [
+      for (final s in e.sections)
+        if (!s.sideGames && s.rounds.isNotEmpty) s.rounds.last,
+    ];
+    if (latest.isEmpty) {
+      return '${e.players.length} ${e.players.length == 1 ? 'player' : 'players'}';
+    }
+    final missing = latest
+        .expand((r) => r.games)
+        .where((g) => !g.outcome.resolved)
+        .length;
+    return missing == 0 ? 'All results in' : '$missing missing';
+  }
+
   /// A section tab's second line: players, then the latest round's state,
   /// marked FIDE when FIDE rates the section.
   static String progress(Section s) =>
@@ -180,7 +192,7 @@ class SectionTabs extends StatelessWidget {
       ? '${s.players.length} players'
       : 'Round ${s.rounds.length} · ${s.rounds.last.complete ? 'Complete' : '${s.rounds.last.games.where((g) => !g.outcome.resolved).length} missing'}';
 
-  static const _widestName = 200.0;
+  static const _widestName = 320.0;
 
   static TextStyle _subtitleStyle(ColorScheme? colors) => TextStyle(
     fontSize: 12,
@@ -190,7 +202,7 @@ class SectionTabs extends StatelessWidget {
 
   /// The widest a tab's text gets: [label] in bold (up to the cut), and
   /// [subtitle] or any progress line [section] can show later.
-  static double _reservedWidth(
+  double _reservedWidth(
     BuildContext context,
     String label,
     String subtitle,
@@ -215,6 +227,9 @@ class SectionTabs extends StatelessWidget {
       scaler.scale(_widestName),
     );
     final lines = [subtitle];
+    if (section == null) {
+      lines.addAll(['${event.players.length} players', 'All results in']);
+    }
     if (section != null && !section.sideGames) {
       final last = math.max(section.plannedRounds, section.rounds.length);
       final boards = (section.players.length / 2).ceil();

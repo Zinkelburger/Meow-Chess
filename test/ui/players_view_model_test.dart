@@ -698,7 +698,7 @@ void main() {
 
     test('the table is as wide as the columns it shows', () {
       // Check, number, name, ID, rating, membership, note and the margin.
-      expect(columns().width, 40 + 28 + 200 + 100 + 64 + 216 + 240 + 28);
+      expect(columns().width, 40 + 28 + 280 + 100 + 64 + 216 + 240 + 28);
       // Rank, number, name, three rounds, points, two tie-breaks, margin.
       expect(
         columns(standingsOnly: true, started: true, rounds: 3).width,
@@ -707,7 +707,7 @@ void main() {
       // FIDE only: the FIDE ID and rating, no US Chess columns.
       expect(
         columns(usChessView: false, fideListed: true).width,
-        40 + 28 + 200 + 100 + 64 + 240 + 28,
+        40 + 28 + 280 + 100 + 64 + 240 + 28,
       );
     });
 
@@ -717,7 +717,8 @@ void main() {
       expect(cross.ids || cross.rating || cross.fide, isFalse);
       expect(cross.membership || cross.note, isFalse);
       // No tie-breaks before play, whatever the event ranks by.
-      expect(cross.scores, isFalse);
+      // Rank and points keep their place before play; the cells are blank.
+      expect(cross.scores, isTrue);
       expect(cross.tiebreaks, isEmpty);
       expect(
         columns(standingsOnly: true, started: true).tiebreaks,
@@ -728,6 +729,25 @@ void main() {
       final roster = columns();
       expect(roster.checkbox && roster.ids && roster.rating, isTrue);
       expect(roster.membership && roster.note, isTrue);
+    });
+
+    test('registration notes have a column only when there are any', () {
+      ShownColumns roster({required bool notes}) => ShownColumns.of(
+        standingsOnly: false,
+        checkboxes: true,
+        started: false,
+        reviewing: false,
+        ratingChoices: false,
+        ratingPreview: false,
+        showIds: true,
+        usChessView: true,
+        fideListed: false,
+        rounds: 0,
+        tiebreaks: const [],
+        notes: notes,
+      );
+      expect(roster(notes: true).note, isTrue);
+      expect(roster(notes: false).note, isFalse);
     });
 
     test('the US Chess rating column shows while there is a choice', () {

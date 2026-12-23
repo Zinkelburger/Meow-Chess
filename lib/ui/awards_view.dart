@@ -8,6 +8,7 @@ import '../domain/upsets.dart';
 import '../infrastructure/reports.dart' show ReportKind, reportName;
 import 'membership_style.dart' show attentionColor;
 import 'panels.dart' show Dock, showPrint;
+import 'player_format.dart' show halves;
 import 'prize_panel.dart';
 import 'theme.dart';
 
@@ -481,7 +482,7 @@ class _AwardsBoardState extends State<AwardsBoard> {
         children: [
           if (r.points != null) ...[
             TextSpan(
-              text: scoreText(r.points!),
+              text: halves(r.points!),
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
@@ -543,8 +544,9 @@ class _AwardsBoardState extends State<AwardsBoard> {
           }
           return Row(
             children: [
-              SizedBox(width: 96 * scale, child: prize),
-              SizedBox(width: 120 * scale, child: award),
+              SizedBox(width: 136 * scale, child: prize),
+              SizedBox(width: 104 * scale, child: award),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

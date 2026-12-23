@@ -6,6 +6,7 @@ import '../domain/model.dart';
 import '../infrastructure/scoreboard.dart';
 import 'controller_listener.dart';
 import 'side_panel.dart';
+import 'theme.dart';
 
 /// The scoreboard's controls: start and stop it, where to open it, and
 /// what it shows. Every choice applies at once; the board itself keeps
@@ -143,10 +144,8 @@ class _ScoreboardPanelState extends State<ScoreboardPanel>
             padding: const EdgeInsets.only(top: 8),
             child: Text(message, style: TextStyle(color: colors.error)),
           ),
-        CheckboxListTile(
+        PlainCheckRow(
           key: const ValueKey('scoreboard-network'),
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
           title: const Text('Let TVs and phones on this network open it'),
           subtitle: const Text(
             'Anyone on the same Wi-Fi can read the board. They cannot '
@@ -156,7 +155,7 @@ class _ScoreboardPanelState extends State<ScoreboardPanel>
           onChanged: busy
               ? null
               : (value) {
-                  setState(() => network = value == true);
+                  setState(() => network = value);
                   // A running board moves to its new audience at once.
                   if (running) run(() => board.start(network: network));
                 },
@@ -209,21 +208,17 @@ class _ScoreboardPanelState extends State<ScoreboardPanel>
           ),
         const Divider(height: 32),
         Text('What it shows', style: Theme.of(context).textTheme.titleSmall),
-        CheckboxListTile(
+        PlainCheckRow(
           key: const ValueKey('scoreboard-pairings'),
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
           title: const Text('Pairings and results'),
           value: settings.pairings,
-          onChanged: (v) => change((s) => s.copy(pairings: v == true)),
+          onChanged: (v) => change((s) => s.copy(pairings: v)),
         ),
-        CheckboxListTile(
+        PlainCheckRow(
           key: const ValueKey('scoreboard-standings'),
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
           title: const Text('Standings'),
           value: settings.standings,
-          onChanged: (v) => change((s) => s.copy(standings: v == true)),
+          onChanged: (v) => change((s) => s.copy(standings: v)),
         ),
         if (!settings.pairings && !settings.standings)
           Text(
@@ -262,16 +257,13 @@ class _ScoreboardPanelState extends State<ScoreboardPanel>
           const SizedBox(height: 12),
           Text('Sections', style: Theme.of(context).textTheme.titleSmall),
           for (final s in widget.event().sections.where((s) => !s.sideGames))
-            CheckboxListTile(
+            PlainCheckRow(
               key: ValueKey('scoreboard-section-${s.id}'),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              dense: true,
               title: Text(s.name),
               value: !settings.hidden.contains(s.id),
               onChanged: (v) => change(
                 (now) => now.copy(
-                  hidden: v == true
+                  hidden: v
                       ? ({...now.hidden}..remove(s.id))
                       : {...now.hidden, s.id},
                 ),

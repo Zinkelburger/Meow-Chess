@@ -49,7 +49,7 @@ class PlayerDetailsLayout extends StatelessWidget {
                 child: panel == null
                     ? null
                     : Padding(
-                        padding: const EdgeInsets.only(top: 24),
+                        padding: const EdgeInsets.only(top: 16),
                         child: panel,
                       ),
               ),

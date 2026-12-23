@@ -191,6 +191,7 @@ void main() {
         find.byKey(const ValueKey('field-name')),
         'Renamed section',
       );
+      await tester.pump();
       c.undo();
       if (rebuild) await tester.pump();
       // Invoke before the next rebuild too: save must read current state itself.
@@ -217,6 +218,8 @@ void main() {
         ),
       );
       Future<void> save() async {
+        // Save is there once the edit is on screen.
+        await tester.pump();
         tester
             .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save'))
             .onPressed!();

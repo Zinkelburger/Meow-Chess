@@ -1010,6 +1010,7 @@ class _PlayersViewState extends State<PlayersView> {
       showIds: showIds,
       usChessView: usChessView,
       fideListed: viewedSections.any((s) => s.fideRated),
+      notes: e.players.any((p) => p.registrationNote.trim().isNotEmpty),
       rounds: layout.rounds,
       tiebreaks: layout.tiebreakColumns,
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/ui/panels.dart';
 
@@ -280,8 +281,8 @@ void main() {
     await tabMenu(tester, q1.id, 'Combine sections…');
     // The tab it was opened from is ticked; the direction waits for another.
     bool ticked(Section s) => tester
-        .widget<CheckboxListTile>(find.byKey(ValueKey('combine-pick-${s.id}')))
-        .value!;
+        .widget<PlainCheckRow>(find.byKey(ValueKey('combine-pick-${s.id}')))
+        .value;
     expect([ticked(q1), ticked(q2), ticked(q3)], [true, false, false]);
     expect(find.byType(RadioGroup<String>), findsNothing);
     expect(

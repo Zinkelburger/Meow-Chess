@@ -455,7 +455,7 @@ abstract final class RosterColumns {
   static const check = 40.0,
       rank = 44.0,
       number = 28.0,
-      name = 200.0,
+      name = 280.0,
       rating = 64.0,
       preview = 132.0,
       proposal = 192.0,
@@ -498,7 +498,8 @@ final class ShownColumns {
   /// [ratingChoices]: someone listed, not yet paired, has both an entered
   /// rating and a US Chess supplement rating to choose between. [showIds] is the
   /// TD's choice, [usChessView] that something listed is US Chess rated and
-  /// [fideListed] that something listed is FIDE rated.
+  /// [fideListed] that something listed is FIDE rated. [notes]: some player
+  /// in the event came with a registration note.
   factory ShownColumns.of({
     required bool standingsOnly,
     required bool checkboxes,
@@ -511,12 +512,15 @@ final class ShownColumns {
     required bool fideListed,
     required int rounds,
     required List<TiebreakMethod> tiebreaks,
+    bool notes = true,
   }) {
     // The roster columns are for setting up, not for the crosstable.
     final roster = !standingsOnly;
     return ShownColumns(
       checkbox: checkboxes,
-      scores: started,
+      // The crosstable keeps their room before round 1, so pairing it moves
+      // no column.
+      scores: started || standingsOnly,
       wideName: roster,
       // A rating review compares IDs, so it always shows them.
       ids: roster && (reviewing || (showIds && usChessView)),
@@ -527,7 +531,7 @@ final class ShownColumns {
       choice: roster && usChessView && ratingChoices && !reviewing,
       ratingPreview: ratingPreview,
       membership: roster && usChessView,
-      note: roster,
+      note: roster && notes,
       rounds: rounds,
       tiebreaks: started ? tiebreaks : const [],
     );

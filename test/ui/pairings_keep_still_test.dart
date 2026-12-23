@@ -32,7 +32,7 @@ Map<String, Rect> layout(WidgetTester tester) {
 }
 
 /// Rows that are meant to move: crosstable rows re-sort by score, and a
-/// result changes its own board's marks. "Enter 2 results first" is
+/// result changes its own board's marks. "Round 2 can be paired after 2 more results" is
 /// right-aligned text that is meant to change.
 bool moves(String key) =>
     key.startsWith('(player-row') ||

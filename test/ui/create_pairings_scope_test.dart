@@ -131,7 +131,10 @@ void main() {
     expect(find.byKey(ValueKey('section-menu-${q1.id}')), findsOneWidget);
     // Why it is held is about this section.
     expect(button, findsNothing);
-    expect(tester.widget<Text>(why).data, 'Enter 2 results first.');
+    expect(
+      tester.widget<Text>(why).data,
+      matches(r'^Round \d can be paired after 2 more results\.$'),
+    );
 
     // The other section's tab offers its own round.
     await pickTab(tester, q2.id);

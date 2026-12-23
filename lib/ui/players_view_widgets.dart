@@ -77,7 +77,7 @@ class _Welcome extends StatelessWidget {
               ),
               OutlinedButton.icon(
                 onPressed: onPaste,
-                icon: const Icon(Icons.content_copy, size: 18),
+                icon: const Icon(Icons.content_paste, size: 18),
                 label: const Text('Paste'),
               ),
               OutlinedButton.icon(
@@ -230,20 +230,20 @@ class _SelectionPanel extends StatelessWidget {
                     tooltip:
                         '${s.name} has ${s.players.length} '
                         '${s.players.length == 1 ? 'player' : 'players'}',
-                    label: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(text: s.name),
-                          TextSpan(
-                            text: '  ${s.players.length}',
-                            style: muted.copyWith(
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                    label: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 8,
+                      children: [
+                        Flexible(
+                          child: Text(s.name, overflow: TextOverflow.ellipsis),
+                        ),
+                        Text(
+                          '${s.players.length}',
+                          style: muted.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                     onPressed: ids.every(s.players.contains)
                         ? null
@@ -260,37 +260,36 @@ class _SelectionPanel extends StatelessWidget {
             ),
         ],
         heading('Actions'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (canSwap)
-              OutlinedButton(
-                onPressed: onSwap,
-                child: Text(
-                  swapping
-                      ? 'Confirm swap: ${e.player(ids.first).name} ↔ ${e.player(ids.last).name}'
-                      : 'Swap sections',
-                ),
-              ),
-            if (ids.length == 2)
-              OutlinedButton(
-                onPressed: onAvoid,
-                child: const Text('Do not pair together'),
-              ),
-            OutlinedButton.icon(
-              onPressed: onTeam,
-              icon: const Icon(Icons.group_outlined, size: 18),
-              label: const Text('Assign team'),
+        // One a line, with those for two players last, so ticking another
+        // player moves none of the others.
+        for (final button in <Widget>[
+          OutlinedButton.icon(
+            onPressed: onTeam,
+            icon: const Icon(Icons.group_outlined, size: 18),
+            label: const Text('Assign team'),
+          ),
+          for (final action in statusActions(e, ids))
+            OutlinedButton(
+              key: ValueKey('selection-${action.name}'),
+              onPressed: () => onStatus(action, ids),
+              child: Text(statusLabel(e, action, ids)),
             ),
-            for (final action in statusActions(e, ids))
-              OutlinedButton(
-                key: ValueKey('selection-${action.name}'),
-                onPressed: () => onStatus(action, ids),
-                child: Text(statusLabel(e, action, ids)),
+          if (canSwap)
+            OutlinedButton(
+              onPressed: onSwap,
+              child: Text(
+                swapping
+                    ? 'Confirm swap: ${e.player(ids.first).name} ↔ ${e.player(ids.last).name}'
+                    : 'Swap sections',
               ),
-          ],
-        ),
+            ),
+          if (ids.length == 2)
+            OutlinedButton(
+              onPressed: onAvoid,
+              child: const Text('Do not pair together'),
+            ),
+        ])
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: button),
       ],
     );
   }
@@ -555,17 +554,17 @@ class _PlayerTools extends StatelessWidget {
       if (onRefreshRoster != null)
         MenuItemButton(
           key: const ValueKey('update-event'),
-          leadingIcon: const Icon(Icons.sync),
+          leadingIcon: const Icon(Icons.sync, size: 18),
           onPressed: onRefreshRoster,
           child: const Text('Refresh from URL'),
         ),
       MenuItemButton(
-        leadingIcon: const Icon(Icons.upload_file_outlined),
+        leadingIcon: const Icon(Icons.upload_file_outlined, size: 18),
         onPressed: onImport,
         child: const Text('Import file…'),
       ),
       MenuItemButton(
-        leadingIcon: const Icon(Icons.content_copy),
+        leadingIcon: const Icon(Icons.content_paste, size: 18),
         onPressed: onPaste,
         child: const Text('Paste'),
       ),
@@ -575,7 +574,7 @@ class _PlayerTools extends StatelessWidget {
           ))
         MenuItemButton(
           key: const ValueKey('registration-notes-menu'),
-          leadingIcon: const Icon(Icons.sticky_note_2_outlined),
+          leadingIcon: const Icon(Icons.sticky_note_2_outlined, size: 18),
           onPressed: onNotes,
           child: Text(switch (controller.event!.players
               .where((p) => p.noteWaiting && !p.withdrawn)
@@ -587,7 +586,7 @@ class _PlayerTools extends StatelessWidget {
       if (hasFideSection(controller.event!))
         MenuItemButton(
           key: const ValueKey('fide-ratings'),
-          leadingIcon: const Icon(Icons.public),
+          leadingIcon: const Icon(Icons.public, size: 18),
           onPressed: () => showFideList(context, controller),
           child: const Text('FIDE ratings…'),
         ),
@@ -1250,17 +1249,21 @@ class _PlayerRow extends StatelessWidget {
                 : null,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
-              color: open
-                  ? colors.primary.withValues(alpha: 0.1)
-                  : ticked
-                  ? colors.surfaceContainerHigh
-                  : null,
+              color: open || ticked ? colors.surfaceContainerHigh : null,
               border: Border(
                 bottom: BorderSide(
                   color: colors.outlineVariant.withValues(alpha: 0.5),
                 ),
               ),
             ),
+            // The open player's row is ruled above and below, over its place.
+            foregroundDecoration: open
+                ? BoxDecoration(
+                    border: Border.symmetric(
+                      horizontal: BorderSide(color: colors.outline),
+                    ),
+                  )
+                : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1295,7 +1298,9 @@ class _PlayerRow extends StatelessWidget {
                               text: p.name,
                               style: TextStyle(
                                 fontSize: 14,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: standingsOnly
+                                    ? FontWeight.w500
+                                    : FontWeight.w600,
                                 color: p.withdrawn
                                     ? colors.onSurfaceVariant
                                     : null,
@@ -1530,11 +1535,12 @@ class _CellBox extends StatelessWidget {
             onTap: onTap,
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 2),
-              padding: const EdgeInsets.symmetric(vertical: 3),
+              // The ring is a pixel thicker and takes it from the padding.
+              padding: EdgeInsets.symmetric(vertical: focused ? 3 : 4),
               decoration: BoxDecoration(
                 border: Border.all(
-                  color: focused ? colors.primary : colors.outlineVariant,
-                  width: 2,
+                  color: focused ? colors.primary : colors.outline,
+                  width: focused ? 2 : 1,
                 ),
                 borderRadius: BorderRadius.circular(4),
               ),

@@ -74,7 +74,10 @@ void main() {
     expect(both.why, '${q2.name} waits for 2 results.');
     final held = postState(c.event!, c.event!.sections.last);
     expect(held.label, isNull);
-    expect(held.why, 'Enter 2 results first.');
+    expect(
+      held.why,
+      matches(r'^Round \d can be paired after 2 more results\.$'),
+    );
     for (var round = 1; round < q1.plannedRounds; round++) {
       finishAll(c);
       c.post(await c.propose());

@@ -351,10 +351,12 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
               child: Text(createLabel),
             ),
             TextButton(
-              onPressed: () {
-                draft.reset(sectionValues(null));
-                changed();
-              },
+              onPressed: draft.dirty
+                  ? () {
+                      draft.reset(sectionValues(null));
+                      changed();
+                    }
+                  : null,
               child: const Text('Discard draft'),
             ),
           ],

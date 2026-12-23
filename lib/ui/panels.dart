@@ -31,7 +31,7 @@ import 'result_format.dart' show pointsText;
 import 'section_panel.dart' show hasRoundsField;
 import 'select.dart';
 import 'side_panel.dart';
-import 'theme.dart' show noChipAnimation;
+import 'theme.dart';
 import 'workspace_status.dart' show showUndoNotice;
 
 export 'section_panel.dart' show sectionSettingsPanel;
@@ -486,12 +486,8 @@ class _FieldsPanelState extends State<FieldsPanel> with SavesOnLeave {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: f.checkbox
-                ? CheckboxListTile(
+                ? PlainCheckRow(
                     key: ValueKey('field-${f.key}'),
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    controlAffinity: ListTileControlAffinity.leading,
                     title: Text(f.label),
                     value: text[f.key]!.text == 'true',
                     onChanged: !f.enabled
@@ -871,16 +867,12 @@ class _CombinePanelState extends State<CombinePanel> {
           if (e.sections.length > 2) ...[
             Text('Sections to combine', style: caption),
             for (final s in e.sections)
-              CheckboxListTile(
+              PlainCheckRow(
                 key: ValueKey('combine-pick-${s.id}'),
                 value: chosen.contains(s.id),
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                visualDensity: VisualDensity.compact,
-                controlAffinity: ListTileControlAffinity.leading,
                 title: Text(s.name),
                 subtitle: Text(size(s)),
-                onChanged: busy ? null : (on) => toggle(s, on ?? false),
+                onChanged: busy ? null : (on) => toggle(s, on),
               ),
             const SizedBox(height: 12),
           ],
@@ -1699,12 +1691,8 @@ class _PrintPanelState extends State<PrintPanel> {
                         if (paperNote case final note?)
                           Text(note, key: const ValueKey('print-paper-note')),
                         if (pairingSheet)
-                          CheckboxListTile(
+                          PlainCheckRow(
                             key: const ValueKey('print-alphabetical'),
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            visualDensity: VisualDensity.compact,
-                            controlAffinity: ListTileControlAffinity.leading,
                             title: Text(
                               scopedSections.length > 1
                                   ? 'Also list every player by name'
@@ -1714,7 +1702,7 @@ class _PrintPanelState extends State<PrintPanel> {
                             onChanged: printing
                                 ? null
                                 : (v) {
-                                    alphabetical = v ?? false;
+                                    alphabetical = v;
                                     refresh();
                                   },
                           ),

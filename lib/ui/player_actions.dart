@@ -261,7 +261,22 @@ Future<T?> contextMenu<T>(
       overlay.size,
     ),
     popUpAnimationStyle: AnimationStyle.noAnimation,
-    items: items,
+    // As tall as the rows of the app's other menus.
+    items: [
+      for (final item in items)
+        switch (item) {
+          PopupMenuItem<T>() => PopupMenuItem<T>(
+            key: item.key,
+            value: item.value,
+            enabled: item.enabled,
+            onTap: item.onTap,
+            height: 32,
+            child: item.child,
+          ),
+          PopupMenuDivider() => const PopupMenuDivider(height: 9),
+          _ => item,
+        },
+    ],
   );
 }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/infrastructure/roster_import.dart';
 import 'package:meow_chess/ui/update_panels.dart';
 import 'package:meow_chess/ui/help_panel.dart';
@@ -39,7 +40,7 @@ void main() {
       expect(c.event!.players.length, 4);
       // One count and one button: no rounds question, no row to untick.
       expect(find.text('1 new player'), findsOneWidget);
-      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(find.byType(PlainCheckRow), findsNothing);
       expect(
         find.byKey(const ValueKey('web-new-section-rounds')),
         findsNothing,

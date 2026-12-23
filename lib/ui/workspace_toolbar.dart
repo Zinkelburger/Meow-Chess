@@ -73,7 +73,8 @@ class WorkspaceTopBar extends StatelessWidget {
               children: [
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: constraints.maxWidth < 1100 ? 160 : 260,
+                    // What the buttons at the right leave.
+                    maxWidth: (constraints.maxWidth - 560).clamp(160.0, 560.0),
                   ),
                   child: Tooltip(
                     message: 'Event details',
@@ -89,7 +90,7 @@ class WorkspaceTopBar extends StatelessWidget {
                       style: TextButton.styleFrom(
                         foregroundColor: colors.onSurface,
                         backgroundColor: eventOpen
-                            ? colors.primary.withValues(alpha: 0.12)
+                            ? colors.surfaceContainerHighest
                             : null,
                         minimumSize: const Size(0, 32),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -222,11 +223,9 @@ class WorkspaceTopBar extends StatelessWidget {
     onPressed: action,
     isSelected: selected,
     style: selected
-        ? IconButton.styleFrom(
-            backgroundColor: colors.primary.withValues(alpha: 0.12),
-          )
+        ? IconButton.styleFrom(backgroundColor: colors.surfaceContainerHighest)
         : null,
-    color: selected ? colors.primary : colors.onSurfaceVariant,
+    color: selected ? colors.onSurface : colors.onSurfaceVariant,
     disabledColor: colors.onSurface.withValues(alpha: 0.35),
     visualDensity: VisualDensity.compact,
   );

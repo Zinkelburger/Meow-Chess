@@ -285,7 +285,12 @@ void main() {
         'open-2-4': 5,
       });
       final board = layout.items[1] as SheetBoard;
-      expect(board.before, containsPair('open-a', 2));
+      // The heading says 2, so only a player on another score is marked.
+      expect(board.before, isNot(contains('open-a')));
+      for (final (i, points) in [(1, 2), (2, 2), (4, 0), (5, 0)]) {
+        final before = (layout.items[i] as SheetBoard).before!;
+        expect(before.values, everyElement(isNot(points)));
+      }
     });
 
     test('names sections when every one is shown, and lists matching byes', () {

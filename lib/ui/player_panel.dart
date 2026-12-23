@@ -982,7 +982,7 @@ class PlayerPanelState extends State<PlayerPanel> {
             focusNode: fieldFocus[key],
             autofocus: key == (widget.focusField ?? 'name'),
             maxLines: lines,
-            enabled: !locked,
+            readOnly: locked,
             textCapitalization: key == 'state' || key == 'federation'
                 ? TextCapitalization.characters
                 : TextCapitalization.none,
@@ -993,6 +993,18 @@ class PlayerPanelState extends State<PlayerPanel> {
               helperMaxLines: 8,
               alignLabelWithHint: lines > 1,
               // Three FIDE ratings share one row of the 360px panel.
+              // Set and readable, with the reason below it: not greyed out.
+              fillColor: locked
+                  ? Theme.of(context).colorScheme.surfaceContainerHigh
+                  : null,
+              suffixIcon: locked
+                  ? Icon(
+                      Icons.lock_outline,
+                      size: 16,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    )
+                  : null,
+              suffixIconConstraints: const BoxConstraints(minWidth: 32),
               contentPadding: _narrow.contains(key)
                   ? const EdgeInsets.symmetric(horizontal: 8, vertical: 8)
                   : null,
@@ -1277,7 +1289,7 @@ class PlayerPanelState extends State<PlayerPanel> {
               children: [
                 FilledButton(onPressed: commit, child: const Text('Add')),
                 TextButton(
-                  onPressed: discardDraft,
+                  onPressed: draft.dirty ? discardDraft : null,
                   child: const Text('Discard draft'),
                 ),
               ],
@@ -1560,12 +1572,8 @@ class PlayerPanelState extends State<PlayerPanel> {
             // once cancelled, a win in that round counts as a draw for prizes.
             for (final r in open)
               if (p.byes[r] == 1 || p.irrevocableByes.contains(r))
-                CheckboxListTile(
+                PlainCheckRow(
                   key: ValueKey('irrevocable-$r'),
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  visualDensity: VisualDensity.compact,
-                  controlAffinity: ListTileControlAffinity.leading,
                   title: Text(
                     p.byes[r] == null
                         ? 'Round $r irrevocable bye cancelled: a win counts as a draw for prizes'
@@ -1578,9 +1586,9 @@ class PlayerPanelState extends State<PlayerPanel> {
                         p.id,
                         r,
                         points,
-                        irrevocable: v ?? false,
+                        irrevocable: v,
                       ),
-                      null => c.cancelBye(p.id, r, irrevocable: v ?? false),
+                      null => c.cancelBye(p.id, r, irrevocable: v),
                     },
                   ),
                 ),
@@ -1846,12 +1854,8 @@ class PlayerPanelState extends State<PlayerPanel> {
             },
           ),
           const SizedBox(height: 8),
-          CheckboxListTile(
+          PlainCheckRow(
             key: const ValueKey('panel-computer'),
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            visualDensity: VisualDensity.compact,
-            controlAffinity: ListTileControlAffinity.leading,
             title: const Text('Computer entrant'),
             subtitle: Text(
               'Computers never play each other and take only prizes '
@@ -1860,7 +1864,7 @@ class PlayerPanelState extends State<PlayerPanel> {
             ),
             value: p.computer,
             onChanged: (v) =>
-                attempt(() => c.savePlayer(fresh.copy(computer: v ?? false))),
+                attempt(() => c.savePlayer(fresh.copy(computer: v))),
           ),
         ], summary: assignedSummary(p)),
         group(

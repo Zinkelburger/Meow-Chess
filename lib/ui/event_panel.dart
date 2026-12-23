@@ -20,6 +20,7 @@ import 'side_panel.dart';
 import 'drafts.dart';
 import 'workspace_actions.dart';
 import 'workspace_status.dart' show showUndoNotice;
+import 'theme.dart';
 
 /// Event details, docked at the right like a player.
 /// Workspace-state key naming the field or group the event panel should
@@ -571,9 +572,8 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
             ].join(' · '),
             children: [
               if (usChessSections) ...[
-                SwitchListTile(
+                PlainCheckRow(
                   key: const ValueKey('event-use-tiebreaks'),
-                  contentPadding: EdgeInsets.zero,
                   title: Text(
                     fideSections
                         ? 'Break ties in US Chess sections'
@@ -637,12 +637,11 @@ class EventPanelState extends State<EventPanel> with SavesOnLeave {
         heading('Reporting'),
         // Chapter 10: online events are rated under the online categories
         // and are never dual-rated; the rating preflight says so.
-        SwitchListTile(
+        PlainCheckRow(
           key: const ValueKey('event-online'),
-          contentPadding: EdgeInsets.zero,
           title: const Text('Online event'),
           subtitle: Text(
-            'Rated under the online categories; never dual-rated (Chapter 10).',
+            'Played online. Uses the online ratings only.',
             style: muted,
           ),
           value: c.event!.online,

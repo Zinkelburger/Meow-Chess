@@ -608,7 +608,13 @@ class _ReportsViewState extends State<ReportsView> {
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Text(issue.message),
                 ),
-                if (!inline) Wrap(children: actions),
+                // The buttons' padding hangs out, so their words line up
+                // with the problem's.
+                if (!inline)
+                  Transform.translate(
+                    offset: const Offset(-8, 0),
+                    child: Wrap(children: actions),
+                  ),
               ],
             ),
           ),

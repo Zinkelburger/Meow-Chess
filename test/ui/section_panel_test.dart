@@ -180,6 +180,7 @@ void main() {
       find.byKey(const ValueKey('field-maxHalfByes')),
       '2',
     );
+    await tester.pump();
     await tester.ensureVisible(find.byKey(const ValueKey('save-section')));
     await tester.tap(find.byKey(const ValueKey('save-section')));
     await tester.pumpAndSettle();

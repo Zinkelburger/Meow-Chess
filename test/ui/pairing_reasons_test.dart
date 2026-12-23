@@ -123,10 +123,12 @@ void main() {
         },
       ),
     );
-    expect(find.text(issuesPage), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('help-issues')));
+    final report = find.byKey(const ValueKey('help-issues'));
+    await tester.ensureVisible(report);
+    await tester.tap(report);
     await tester.pumpAndSettle();
     expect(opened.single.toString(), issuesPage);
     expect(find.textContaining('No browser opened'), findsOneWidget);
+    expect(find.textContaining(issuesPage), findsOneWidget);
   });
 }

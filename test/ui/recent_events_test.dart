@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/main.dart';
 
 import '../support.dart';
@@ -133,10 +134,10 @@ void main() {
     await tester.pumpAndSettle();
     final mode = find.byKey(const ValueKey('fide-mode'));
     await tester.ensureVisible(mode);
-    expect(tester.widget<SwitchListTile>(mode).value, isFalse);
+    expect(tester.widget<PlainCheckRow>(mode).value, isFalse);
     await tester.tap(mode);
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(mode).value, isTrue);
+    expect(tester.widget<PlainCheckRow>(mode).value, isTrue);
     await tester.pumpWidget(const SizedBox());
 
     // Remembered at the next launch.
