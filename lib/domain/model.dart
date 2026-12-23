@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'bye_policy.dart';
 import 'fide.dart';
@@ -1434,19 +1435,33 @@ int boardsNeeded(Section s, {Set<String> out = const {}}) {
   return playing < 2 ? playing : playing ~/ 2;
 }
 
-/// The first board after every board [sections] use.
-int nextBoard(Iterable<Section> sections) => sections.fold(1, (max, s) {
-  final end = s.boardStart + boardsNeeded(s);
-  return end > max ? end : max;
-});
+/// How many boards [s] is given when boards are laid out: one more than it
+/// needs while its number is odd, so the next player in moves nothing.
+int boardsWithRoom(Section s, {Set<String> out = const {}}) =>
+    (s.players.where((id) => !out.contains(id)).length + 1) ~/ 2;
 
-/// Board ranges stay where the TD put them. A section in [changed] whose
-/// roster grew into another's range pushes the sections after it down, so
-/// the boards still start where they did. While a round is being played, a
+/// The first board after every board [sections] have room on or are using.
+int nextBoard(Iterable<Section> sections) => [
+  1,
+  for (final s in sections) s.boardStart + boardsWithRoom(s),
+  for (final b in _liveBoards(sections)) b + 1,
+].reduce(max);
+
+/// The boards of [sections] with a game still to finish. A round posted
+/// keeps its boards even once its section has moved to others.
+Set<int> _liveBoards(Iterable<Section> sections) => {
+  for (final s in sections)
+    for (final r in s.unresolvedRounds)
+      for (final g in r.games) g.board,
+};
+
+/// Board ranges stay where the TD put them. A section in [changed] that has
+/// grown pushes the sections after it down: those nobody has been paired in
+/// to give it room ([boardsWithRoom]), the others only when the games it
+/// needs ([boardsNeeded]) run into theirs. While a round is being played a
 /// section that has been paired is not pushed: the grown one moves after
-/// every range and every live board instead. A section grows
-/// by the games it needs ([boardsNeeded], without the withdrawn players in
-/// [out]), so an entry that adds no game moves nothing. [before] is every
+/// all the others instead ([nextBoard]), again only for games it needs.
+/// Players in [out] have withdrawn and need no board. [before] is every
 /// section as it was before the change.
 List<Section> keepBoardRanges(
   Iterable<Section> before,
@@ -1467,24 +1482,33 @@ List<Section> keepBoardRanges(
       for (final o in allocated)
         if (o.id != s.id) o,
     ];
-    final collides = others.any(
-      (o) =>
-          overlaps(range(s), range(o)) &&
-          (was[s.id] == null ||
-              was[o.id] == null ||
-              !overlaps(was[s.id]!, was[o.id]!)),
-    );
-    if (!collides) continue;
+    // Whether [mine] takes boards of another section that it did not share
+    // before.
+    bool collides((int, int) mine) {
+      final old = was[s.id];
+      return others.any(
+            (o) =>
+                overlaps(mine, range(o)) &&
+                (old == null ||
+                    was[o.id] == null ||
+                    !overlaps(old, was[o.id]!)),
+          ) ||
+          _liveBoards(others).any(
+            (b) =>
+                b >= mine.$1 &&
+                b < mine.$2 &&
+                (old == null || b < old.$1 || b >= old.$2),
+          );
+    }
+
+    final room = (s.boardStart, s.boardStart + boardsWithRoom(s, out: out));
+    if (!collides(room)) continue;
     if (_pushedDown(before, allocated, s, out) case final roomy?) {
       allocated = roomy;
       continue;
     }
-    final live = others
-        .expand((o) => o.unresolvedRounds)
-        .expand((r) => r.games)
-        .fold(0, (int max, g) => g.board > max ? g.board : max);
-    final free = nextBoard(others);
-    allocated[i] = s.copy(boardStart: free > live ? free : live + 1);
+    if (!collides(range(s))) continue;
+    allocated[i] = s.copy(boardStart: nextBoard(others));
   }
   return allocated;
 }
@@ -1540,7 +1564,9 @@ List<Section>? _pushedDown(
     ]);
   }
   final starts = {grown.id: start};
-  var free = start + size(grown);
+  // The first board past the games needed so far, and past the room for them.
+  var used = start + size(grown);
+  var free = start + boardsWithRoom(grown, out: out);
   final after =
       [
         for (final (i, s) in others.indexed)
@@ -1556,13 +1582,13 @@ List<Section>? _pushedDown(
   }
   final playing = sections.any((s) => s.unresolvedRounds.isNotEmpty);
   for (final (_, s) in after) {
-    if (s.boardStart < free) {
+    var at = s.boardStart;
+    if (at < used || at < free && s.rounds.isEmpty) {
       if (playing && s.rounds.isNotEmpty) return null;
-      starts[s.id] = free;
-      free += size(s);
-    } else {
-      free = s.boardStart + size(s);
+      starts[s.id] = at = free;
     }
+    used = max(used, at + size(s));
+    free = max(free, at + boardsWithRoom(s, out: out));
   }
   final moved = [
     for (final s in sections)
