@@ -606,37 +606,125 @@ class _PlayerTools extends StatelessWidget {
   );
 }
 
-/// The crosstable's title, with a Scheveningen's match score beside it.
+/// The crosstable's title, with a Scheveningen's match score beside it and,
+/// where there is no room for every round, which ones show and the way to the
+/// others.
 class _CrosstableHeading extends StatelessWidget {
-  const _CrosstableHeading({required this.matchScore});
+  const _CrosstableHeading({
+    required this.matchScore,
+    required this.columns,
+    required this.narrow,
+    required this.room,
+    required this.onPage,
+  });
   final String? matchScore;
+  final ShownColumns columns;
+  final bool narrow;
+
+  /// The table's width before text scaling; set wherever columns are left out.
+  final double? room;
+
+  /// Shows the columns from this one on.
+  final ValueChanged<int> onPage;
 
   @override
-  Widget build(BuildContext context) => PaneHeading(
-    child: Wrap(
-      spacing: 12,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        const Text(
-          'Crosstable',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            height: 1.2,
-          ),
+  Widget build(BuildContext context) {
+    final muted = TextStyle(
+      fontSize: 13,
+      height: 1.2,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    const title = Text(
+      'Crosstable',
+      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.2),
+    );
+    final score = matchScore == null
+        ? null
+        : Text(key: const ValueKey('match-score'), matchScore!, style: muted);
+    final showing = columns.windowText;
+    Widget page(String key, IconData icon, String tooltip, int? from) =>
+        IconButton(
+          key: ValueKey(key),
+          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+          padding: EdgeInsets.zero,
+          tooltip: tooltip,
+          onPressed: from == null ? null : () => onPage(from),
+          icon: Icon(icon, size: 20),
+        );
+    final pages = [
+      if (showing != null) ...[
+        page(
+          'rounds-earlier',
+          Icons.chevron_left,
+          'Show earlier rounds',
+          columns.earlier ? columns.earlierFrom(room!) : null,
         ),
-        if (matchScore case final score?)
-          Text(
-            key: const ValueKey('match-score'),
-            score,
-            style: TextStyle(
-              fontSize: 13,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+        page(
+          'rounds-later',
+          Icons.chevron_right,
+          columns.window!.$2 >= columns.rounds - 1 &&
+                  columns.tiebreaks.isNotEmpty
+              ? 'Show the tie-breaks'
+              : 'Show later rounds',
+          columns.later ? columns.laterFrom : null,
+        ),
+      ],
+    ];
+    if (!narrow) {
+      return PaneHeading(
+        child: Wrap(
+          spacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            title,
+            ?score,
+            if (showing != null) ...[
+              // Before the words, so paging never moves the buttons.
+              Row(mainAxisSize: MainAxisSize.min, children: pages),
+              Text(showing, key: const ValueKey('rounds-shown'), style: muted),
+            ],
+          ],
+        ),
+      );
+    }
+    // Two lines in the height of one control, as the round's heading beside
+    // it, so the titles share a line and nothing moves as rounds are added.
+    return PaneHeading(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  spacing: 12,
+                  children: [
+                    title,
+                    if (score != null) Flexible(child: score),
+                  ],
+                ),
+                Text(
+                  showing ??
+                      switch (columns.rounds) {
+                        0 => '',
+                        1 => '1 round',
+                        final n => 'All $n rounds',
+                      },
+                  key: const ValueKey('rounds-shown'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: muted,
+                ),
+              ],
             ),
           ),
-      ],
-    ),
-  );
+          ...pages,
+        ],
+      ),
+    );
+  }
 }
 
 /// Find a player, choose the order of the rows, print, switch to prize
@@ -656,7 +744,12 @@ class _CrosstableToolbar extends StatelessWidget {
     required this.onOrder,
     required this.tiebreakColumns,
     required this.invalidKey,
+    required this.room,
   });
+
+  /// The table's width before text scaling where the tools must fit it in
+  /// one row: the search box gives way. Null where there is room to spare.
+  final double? room;
   final TextEditingController search;
   final VoidCallback onSearchChanged, onSearchSubmitted;
 
@@ -703,23 +796,30 @@ class _CrosstableToolbar extends StatelessWidget {
             SearchField(
               key: const ValueKey('player-search'),
               controller: search,
+              width: switch (room) {
+                null => 200,
+                final room => (room - 204 - 36 - 16).clamp(100, 200),
+              },
               onChanged: onSearchChanged,
               onSubmitted: onSearchSubmitted,
             ),
             if (order case final order?)
-              PlainSelect<CrosstableOrder>(
-                key: const ValueKey('crosstable-order'),
-                dense: true,
-                // Wide enough for the longest choice, so picking one never
-                // moves the controls beside it.
-                width: MediaQuery.textScalerOf(context).scale(204),
-                semanticLabel: 'Crosstable order',
-                value: order,
-                options: [
-                  for (final o in CrosstableOrder.values)
-                    SelectOption(o, o.label),
-                ],
-                onChanged: onOrder,
+              // The weight of the buttons beside it.
+              DefaultTextStyle.merge(
+                style: const TextStyle(fontWeight: FontWeight.w500),
+                child: PlainSelect<CrosstableOrder>(
+                  key: const ValueKey('crosstable-order'),
+                  // Wide enough for the longest choice, so picking one never
+                  // moves the controls beside it.
+                  width: MediaQuery.textScalerOf(context).scale(204),
+                  semanticLabel: 'Crosstable order',
+                  value: order,
+                  options: [
+                    for (final o in CrosstableOrder.values)
+                      SelectOption(o, o.label),
+                  ],
+                  onChanged: onOrder,
+                ),
               ),
             if (onPrint != null)
               IconButton(
@@ -734,12 +834,14 @@ class _CrosstableToolbar extends StatelessWidget {
                 icon: const Icon(Icons.print_outlined, size: 18),
               ),
             if (prizeSection)
-              FilterChip(
-                key: const ValueKey('prize-standings'),
-                chipAnimationStyle: noChipAnimation,
-                label: const Text('Prize standings'),
-                selected: prizeStandings,
-                onSelected: onPrizeStandings,
+              ToolbarChips(
+                child: FilterChip(
+                  key: const ValueKey('prize-standings'),
+                  chipAnimationStyle: noChipAnimation,
+                  label: const Text('Prize standings'),
+                  selected: prizeStandings,
+                  onSelected: onPrizeStandings,
+                ),
               ),
             if (tiebreakColumns.isNotEmpty)
               Text(
@@ -821,22 +923,21 @@ class _RosterTable extends StatelessWidget {
                   border: Border.all(color: colors.outlineVariant),
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    columns,
-                    if (!constraints.hasBoundedHeight)
-                      ...items
-                    else
-                      Flexible(
-                        child: ListView(
-                          shrinkWrap: true,
-                          controller: scroll,
-                          children: items,
-                        ),
+                child: !constraints.hasBoundedHeight
+                    ? StickyTable(head: columns, rows: items)
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          columns,
+                          Flexible(
+                            child: ListView(
+                              shrinkWrap: true,
+                              controller: scroll,
+                              children: items,
+                            ),
+                          ),
+                        ],
                       ),
-                  ],
-                ),
               ),
             ),
           );
@@ -893,7 +994,7 @@ class _ColumnHeader extends StatelessWidget {
             // Once play starts Rank is the place, whatever order the rows
             // are listed in; # stays the pairing number.
             if (columns.scores) cell(RosterColumns.rank, 'Rank'),
-            cell(RosterColumns.number, '#'),
+            if (columns.number) cell(RosterColumns.number, '#'),
             const Expanded(child: Text('Name')),
             if (columns.ids) cell(RosterColumns.id, 'US Chess ID'),
             if (columns.rating)
@@ -916,10 +1017,10 @@ class _ColumnHeader extends StatelessWidget {
             if (columns.membership)
               cell(RosterColumns.membership, 'US Chess expires'),
             if (columns.note) cell(RosterColumns.note, 'Registration note'),
-            for (var r = 1; r <= columns.rounds; r++)
-              cell(RosterColumns.round, 'R$r', center: true),
+            for (final r in columns.shownRounds)
+              cell(columns.roundWidth, 'R$r', center: true),
             if (columns.scores) cell(RosterColumns.points, 'Pts', center: true),
-            for (final m in columns.tiebreaks)
+            for (final m in columns.shownTiebreaks)
               Tooltip(
                 message: '${m.label} (${m.rule})',
                 child: cell(RosterColumns.tiebreak, m.short, center: true),
@@ -1317,10 +1418,11 @@ class _PlayerRow extends StatelessWidget {
                         key: ValueKey('rank-${p.id}'),
                         child: _RankCell(p.id),
                       ),
-                    KeyedSubtree(
-                      key: ValueKey('number-${p.id}'),
-                      child: cell(RosterColumns.number, number, muted),
-                    ),
+                    if (columns.number)
+                      KeyedSubtree(
+                        key: ValueKey('number-${p.id}'),
+                        child: cell(RosterColumns.number, number, muted),
+                      ),
                     Expanded(
                       child: Text.rich(
                         TextSpan(
@@ -1449,7 +1551,7 @@ class _PlayerRow extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
-                      for (final m in columns.tiebreaks)
+                      for (final m in columns.shownTiebreaks)
                         cell(
                           RosterColumns.tiebreak,
                           standing?.tiebreak(m)?.text ?? '',
@@ -1471,6 +1573,7 @@ class _PlayerRow extends StatelessWidget {
 /// tooltip (a bye, or not paired yet), or nothing past the planned rounds.
 class _RoundCell extends StatelessWidget {
   const _RoundCell({
+    required this.width,
     required this.boxKey,
     required this.mark,
     required this.tip,
@@ -1478,11 +1581,14 @@ class _RoundCell extends StatelessWidget {
   });
 
   /// Past the section's planned rounds: an empty column.
-  const _RoundCell.blank()
+  const _RoundCell.blank({required this.width})
     : boxKey = null,
       mark = null,
       tip = '',
       boxes = const [];
+
+  /// The column's width, before text scaling.
+  final double width;
 
   /// Kept on the cell itself, where tests and the fuzzer find it.
   final Key? boxKey;
@@ -1496,21 +1602,26 @@ class _RoundCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final mark = this.mark;
     if (mark == null) {
-      return SizedBox(width: _columnWidth(context, RosterColumns.round));
+      return SizedBox(width: _columnWidth(context, width));
     }
     return SizedBox(
       key: boxKey,
-      width: _columnWidth(context, RosterColumns.round),
+      width: _columnWidth(context, width),
       child: boxes.isEmpty
           ? Tooltip(
               message: tip,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text(
-                  mark,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                // On one line however narrow the column: a bye's mark is four
+                // characters.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    mark,
+                    softWrap: false,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ),
@@ -1568,12 +1679,10 @@ class _CellBox extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 2),
               // The ring is a pixel thicker and takes it from the padding.
               padding: EdgeInsets.symmetric(vertical: focused ? 3 : 4),
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: focused ? colors.primary : colors.outline,
-                  width: focused ? 2 : 1,
-                ),
-                borderRadius: BorderRadius.circular(4),
+              decoration: scoreBoxLook(
+                colors,
+                waiting: !g.outcome.resolved,
+                focused: focused,
               ),
               child: Text(
                 scoreMark(g.outcome, white: scoresAsWhite(g, p.id)).isEmpty

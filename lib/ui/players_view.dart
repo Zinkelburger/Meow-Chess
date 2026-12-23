@@ -37,7 +37,9 @@ import 'results_view_model.dart' show oneResultChanged;
 import 'select.dart';
 
 import 'fide_list_panel.dart';
+import 'score_box_look.dart';
 import 'side_panel.dart';
+import 'sticky_table.dart';
 import 'player_format.dart';
 import 'player_panel.dart';
 import 'paste_roster_panel.dart';
@@ -68,6 +70,9 @@ class PlayersView extends StatefulWidget {
     this.standingsOnly = false,
     this.onPlayer,
     this.standingsLayout,
+    this.standingsRoom,
+    this.standingsRound,
+    this.standingsNarrow = false,
     super.key,
   });
   final TournamentController controller;
@@ -94,6 +99,18 @@ class PlayersView extends StatefulWidget {
   /// Allows Pairings to align headings, toolbars, and tables in shared rows.
   final Widget Function(Widget heading, Widget toolbar, Widget table)?
   standingsLayout;
+
+  /// How wide the crosstable may be, before text scaling. Rounds there is no
+  /// room for are left out, the latest shown first.
+  final double? standingsRoom;
+
+  /// The round picked beside the crosstable, which it then shows too; null
+  /// for the current one.
+  final int? standingsRound;
+
+  /// Beside the boards on a laptop: a heading of two short lines, and tools
+  /// that fit one row.
+  final bool standingsNarrow;
   @override
   State<PlayersView> createState() => _PlayersViewState();
 }
@@ -244,18 +261,34 @@ class _PlayersViewState extends State<PlayersView> {
   void focusStanding(Game game, String player) {
     entryOrder ??= order.map((p) => p.id).toList();
     activeResult = cellKey(game.id, player);
+    // Onto a round there was no room for: page to it, and the cursor lands
+    // once its cells are drawn.
+    final round = c.pairingEvent
+        .sectionOf(player)
+        ?.rounds
+        .where((r) => r.games.any((g) => g.id == game.id))
+        .firstOrNull;
+    if ((round, widget.standingsRoom) case (final round?, final room?)) {
+      if (columns.fromFor(round.number, room) case final from?) {
+        setState(() => columnsFrom = from);
+      }
+    }
     remember();
     final node = standingFocus(game, player)..requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (node.context case final context? when context.mounted) {
-        Scrollable.ensureVisible(
-          context,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        );
+        revealFully(context);
       }
     });
   }
+
+  /// The column the director paged a crosstable short of room to; null while
+  /// it follows the round being played.
+  int? columnsFrom;
+
+  /// The rounds played when last drawn: a new one brings its column back.
+  int playedRounds = 0;
 
   /// The games each listed player has a score cell for, rounds left to
   /// right: where Left and Right move.
@@ -596,6 +629,7 @@ class _PlayersViewState extends State<PlayersView> {
   @override
   void didUpdateWidget(covariant PlayersView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.standingsRound != oldWidget.standingsRound) columnsFrom = null;
     if (widget.newSectionRequested && !oldWidget.newSectionRequested) {
       WidgetsBinding.instance.addPostFrameCallback((_) => answerNewSection());
     }
@@ -988,9 +1022,6 @@ class _PlayersViewState extends State<PlayersView> {
       for (final MapEntry(key: player, value: games) in cellGames.entries)
         for (final g in games) cellKey(g.id, player),
     });
-    entryCell = widget.standingsOnly
-        ? entryCellFor(order, cellGames, activeResult)
-        : null;
     // Before pairing, anyone listed with both an entered rating and a US
     // Chess supplement rating can be switched between them in the table.
     ratingChoices = widget.standingsOnly
@@ -1016,6 +1047,25 @@ class _PlayersViewState extends State<PlayersView> {
       rounds: layout.rounds,
       tiebreaks: layout.tiebreakColumns,
     );
+    final played = [
+      for (final (s, _) in layout.groups) s?.rounds.length ?? 0,
+    ].fold(0, math.max);
+    if (played != playedRounds) {
+      playedRounds = played;
+      columnsFrom = null;
+    }
+    if (widget.standingsRoom case final room? when widget.standingsOnly) {
+      columns = columns.fitted(
+        room,
+        current: played,
+        round: widget.standingsRound,
+        from: columnsFrom,
+        doubleGames: layout.groups.any((g) => g.$1?.doubleGames ?? false),
+      );
+    }
+    entryCell = widget.standingsOnly
+        ? entryCellFor(order, _cellsShown(), activeResult)
+        : null;
     final items = <Widget>[
       for (final (s, players) in layout.groups) ...[
         if (!widget.standingsOnly || widget.sectionId == null)
@@ -1101,6 +1151,10 @@ class _PlayersViewState extends State<PlayersView> {
           .firstOrNull;
       final heading = _CrosstableHeading(
         matchScore: match == null ? null : scheveningenScoreLine(e, match),
+        columns: columns,
+        narrow: widget.standingsNarrow,
+        room: widget.standingsRoom,
+        onPage: (from) => setState(() => columnsFrom = from),
       );
       final toolbar = _CrosstableToolbar(
         search: search,
@@ -1127,6 +1181,7 @@ class _PlayersViewState extends State<PlayersView> {
         onOrder: sortCrosstable,
         tiebreakColumns: columns.tiebreaks,
         invalidKey: invalidKey,
+        room: widget.standingsNarrow ? widget.standingsRoom : null,
       );
       return _detailsLayout(
         panel: panelWidget,
@@ -1206,6 +1261,26 @@ class _PlayersViewState extends State<PlayersView> {
     );
   }
 
+  /// [cellGames] without the rounds that have no column on screen, so Tab
+  /// never enters the crosstable at a cell that is not there.
+  Map<String, List<Game>> _cellsShown() {
+    if (columns.window == null) return cellGames;
+    final rounds = {...columns.shownRounds};
+    final shown = {
+      for (final s in c.pairingEvent.sections)
+        for (final r in s.rounds)
+          if (rounds.contains(r.number))
+            for (final g in r.games) g.id,
+    };
+    return {
+      for (final MapEntry(:key, :value) in cellGames.entries)
+        key: [
+          for (final g in value)
+            if (shown.contains(g.id)) g,
+        ],
+    };
+  }
+
   /// One player's row, with what it does when clicked, ticked, keyed or
   /// right-clicked.
   Widget _row(String number, Player p, Section? s, Standing? standing) {
@@ -1237,9 +1312,7 @@ class _PlayersViewState extends State<PlayersView> {
       onChoose: openChoices.contains(p.id)
           ? (supplement) => chooseRatings([p.id], supplement)
           : null,
-      roundCells: [
-        for (var r = 1; r <= columns.rounds; r++) _roundCell(p, s, r),
-      ],
+      roundCells: [for (final r in columns.shownRounds) _roundCell(p, s, r)],
       onMenu: menu,
       onRemove: () => removeFromKey(p.id),
       onOpen: () => openPlayer(p.id),
@@ -1258,9 +1331,14 @@ class _PlayersViewState extends State<PlayersView> {
       open == p.id && shownSide == PlayersSide.player,
       columns.checkbox,
       columns.scores,
-      columns.rounds,
-      for (final m in columns.tiebreaks) ...[m, standing?.tiebreak(m)?.text],
-      for (var r = 1; r <= columns.rounds; r++) ...[
+      columns.number,
+      columns.roundWidth,
+      for (final m in columns.shownTiebreaks) ...[
+        m,
+        standing?.tiebreak(m)?.text,
+      ],
+      for (final r in columns.shownRounds) ...[
+        r,
         roundCellText(c.event!, p, s, r),
         if (s != null)
           for (final g in gamesOf(s, r, p.id)) ...[
@@ -1285,10 +1363,13 @@ class _PlayersViewState extends State<PlayersView> {
   /// [p]'s cell for round [r]: a score box for each game, focused and keyed
   /// here, or a bye mark.
   Widget _roundCell(Player p, Section? s, int r) {
-    if (s != null && r > s.plannedRounds) return const _RoundCell.blank();
+    if (s != null && r > s.plannedRounds) {
+      return _RoundCell.blank(width: columns.roundWidth);
+    }
     final (mark, tip) = roundCellText(c.event!, p, s, r);
     final games = s == null ? const <Game>[] : gamesOf(s, r, p.id);
     return _RoundCell(
+      width: columns.roundWidth,
       boxKey: ValueKey('round-${p.id}-$r'),
       mark: mark,
       tip: tip,

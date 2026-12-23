@@ -467,6 +467,48 @@ abstract final class RosterColumns {
       round = 40.0,
       points = 40.0,
       tiebreak = 56.0;
+
+  /// A crosstable short of room: the least a name gets, and a round's column
+  /// (one game to a round).
+  static const shortName = 150.0, shortRound = 32.0;
+}
+
+/// Which of a row of columns, by their [widths], show in [room]: the first
+/// and the last. [startingAt] begins with one column and [endingAt] ends with
+/// it; room left over at the table's edge goes to the columns before or
+/// after. One column always shows.
+abstract final class ColumnWindow {
+  static (int, int) startingAt(List<double> widths, double room, int from) =>
+      _grow(widths, room, from.clamp(0, widths.length - 1), forward: true);
+
+  static (int, int) endingAt(List<double> widths, double room, int to) =>
+      _grow(widths, room, to.clamp(0, widths.length - 1), forward: false);
+
+  static (int, int) _grow(
+    List<double> widths,
+    double room,
+    int at, {
+    required bool forward,
+  }) {
+    var first = at, last = at, left = room - widths[at];
+    void after() {
+      while (last + 1 < widths.length && widths[last + 1] <= left) {
+        left -= widths[++last];
+      }
+    }
+
+    void before() {
+      while (first > 0 && widths[first - 1] <= left) {
+        left -= widths[--first];
+      }
+    }
+
+    forward ? after() : before();
+    // Only at the edge: elsewhere the leftover belongs to the names.
+    if (forward && last == widths.length - 1) before();
+    if (!forward && first == 0) after();
+    return (first, last);
+  }
 }
 
 /// Which columns the players table or crosstable shows, worked out once a
@@ -487,6 +529,9 @@ final class ShownColumns {
     required this.note,
     required this.rounds,
     required this.tiebreaks,
+    this.number = true,
+    this.roundWidth = RosterColumns.round,
+    this.window,
   });
 
   /// The columns of the crosstable ([standingsOnly]) or the Players page.
@@ -564,12 +609,143 @@ final class ShownColumns {
   final int rounds;
   final List<TiebreakMethod> tiebreaks;
 
+  /// The pairing number, left out of a crosstable short of room.
+  final bool number;
+
+  /// The width of a round's column.
+  final double roundWidth;
+
+  /// The first and last shown of the rounds and then the tie-breaks, counted
+  /// together from 0, where there is no room for them all.
+  final (int, int)? window;
+
+  bool _shown(int column) => switch (window) {
+    null => true,
+    (final first, final last) => column >= first && column <= last,
+  };
+
+  /// The rounds and the tie-breaks with a column on screen.
+  List<int> get shownRounds => [
+    for (var r = 1; r <= rounds; r++)
+      if (_shown(r - 1)) r,
+  ];
+  List<TiebreakMethod> get shownTiebreaks => [
+    for (final (i, m) in tiebreaks.indexed)
+      if (_shown(rounds + i)) m,
+  ];
+
+  /// Whether columns are left out before those shown, or after.
+  bool get earlier => switch (window) {
+    null => false,
+    (final first, _) => first > 0,
+  };
+  bool get later => switch (window) {
+    null => false,
+    (_, final last) => last < rounds + tiebreaks.length - 1,
+  };
+
+  /// What the window shows, in words; null when nothing is left out.
+  String? get windowText {
+    if (!earlier && !later) return null;
+    final shown = shownRounds;
+    if (shown.isEmpty) return 'Tie-breaks';
+    final what = shown.length == 1
+        ? 'Round ${shown.single} of $rounds'
+        : 'Rounds ${shown.first}–${shown.last} of $rounds';
+    return shownTiebreaks.isEmpty ? what : '$what, tie-breaks';
+  }
+
+  /// These columns in a crosstable [room] wide, before text scaling. When
+  /// they do not all fit, the pairing number goes and the rounds narrow; when
+  /// that is not enough only the latest rounds show, up to [current], the one
+  /// being played. The points always do. [round] is one the director asked to
+  /// see; [from] the column they paged to. With [doubleGames] a round's cell
+  /// holds two boxes, so it cannot narrow.
+  ShownColumns fitted(
+    double room, {
+    required int current,
+    int? round,
+    int? from,
+    bool doubleGames = false,
+  }) {
+    if (width <= room || rounds == 0) return this;
+    final roundWidth = doubleGames
+        ? RosterColumns.round
+        : RosterColumns.shortRound;
+    ShownColumns sized((int, int)? window) => ShownColumns(
+      checkbox: checkbox,
+      scores: scores,
+      wideName: wideName,
+      ids: ids,
+      rating: rating,
+      fide: fide,
+      review: review,
+      choice: choice,
+      ratingPreview: ratingPreview,
+      membership: membership,
+      note: note,
+      rounds: rounds,
+      tiebreaks: tiebreaks,
+      number: false,
+      roundWidth: roundWidth,
+      window: window,
+    );
+    final all = sized(null);
+    if (all.width <= room) return all;
+    final widths = all._widths, free = all._roomFor(room);
+    if (from != null) {
+      return sized(ColumnWindow.startingAt(widths, free, from));
+    }
+    final latest = ColumnWindow.endingAt(
+      widths,
+      free,
+      current.clamp(1, rounds) - 1,
+    );
+    return sized(
+      round != null && round - 1 < latest.$1
+          ? ColumnWindow.startingAt(widths, free, round - 1)
+          : latest,
+    );
+  }
+
+  /// The column [fitted] pages from for those before the ones shown, for
+  /// those after, and to bring [round] on screen (null when it is).
+  int earlierFrom(double room) =>
+      ColumnWindow.endingAt(_widths, _roomFor(room), window!.$1 - 1).$1;
+  int get laterFrom => window!.$2 + 1;
+  int? fromFor(int round, double room) => switch (window) {
+    (final first, _) when round - 1 < first => round - 1,
+    (_, final last) when round - 1 > last => ColumnWindow.endingAt(
+      _widths,
+      _roomFor(room),
+      round - 1,
+    ).$1,
+    _ => null,
+  };
+
+  /// The width of every round's and tie-break's column, shown or not.
+  List<double> get _widths => [
+    for (var r = 0; r < rounds; r++) roundWidth,
+    for (final _ in tiebreaks) RosterColumns.tiebreak,
+  ];
+
+  /// What the other columns leave of [room] for the rounds and tie-breaks.
+  double _roomFor(double room) =>
+      room -
+      (width -
+          shownRounds.length * roundWidth -
+          shownTiebreaks.length * RosterColumns.tiebreak);
+
   /// The table's width before text scaling.
   double get width =>
       (checkbox ? RosterColumns.check : 0) +
       (scores ? RosterColumns.rank : 0) +
-      RosterColumns.number +
-      (wideName ? RosterColumns.name : 160) +
+      (number ? RosterColumns.number : 0) +
+      (wideName
+          ? RosterColumns.name
+          : number
+          ? 160
+          : RosterColumns.shortName) +
       (ids ? RosterColumns.id : 0) +
       (rating ? RosterColumns.rating : 0) +
       (fide ? RosterColumns.id + RosterColumns.rating : 0) +
@@ -578,9 +754,9 @@ final class ShownColumns {
       (ratingPreview ? RosterColumns.preview : 0) +
       (membership ? RosterColumns.membership : 0) +
       (note ? RosterColumns.note : 0) +
-      rounds * RosterColumns.round +
+      shownRounds.length * roundWidth +
       (scores ? RosterColumns.points : 0) +
-      tiebreaks.length * RosterColumns.tiebreak +
+      shownTiebreaks.length * RosterColumns.tiebreak +
       28;
 }
 
