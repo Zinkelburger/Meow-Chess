@@ -286,9 +286,10 @@ void main() {
       files.update(c.event!);
       expect(swissSys(), contains('Quad 2.S1A'));
       final [first, second] = c.event!.sections;
-      c.combineSections([second.id], first.id);
+      // Everyone is paired again in the section that stays.
+      await c.combineSections([second.id], first.id);
       files.update(c.event!);
-      expect(swissSys(), ['Quad 1.S0C']);
+      expect(swissSys(), ['Quad 1.S0C', 'Quad 1.S1A']);
     });
 
     test(

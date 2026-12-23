@@ -661,8 +661,8 @@ CheckLine _memberIds(
       if (missing.isNotEmpty)
         CheckFinding(
           CheckLevel.look,
-          'No valid US Chess ID for ${missing.take(8).map(name).join(', ')}'
-          '${missing.length > 8 ? ', and ${missing.length - 8} more' : ''}. '
+          'No valid US Chess ID for ${missing.take(8).map(name).join('; ')}'
+          '${missing.length > 8 ? '; and ${missing.length - 8} more' : ''}. '
           'The rating report needs one for every player.',
           players: missing,
         ),

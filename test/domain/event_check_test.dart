@@ -648,7 +648,10 @@ void main() {
       players: 2,
       roster: [
         for (final (i, name) in ['Ames, Lee', 'Birch, Dana'].indexed)
-          player(i, memberId: '1234567$i').copy(name: name),
+          player(
+            i,
+            memberId: '1234567$i',
+          ).copy(name: name, membershipEvidence: const {}),
       ],
     );
     final found = checkEvent(e).checks.expand((l) => l.findings);

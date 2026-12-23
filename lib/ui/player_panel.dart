@@ -1379,9 +1379,11 @@ class PlayerPanelState extends State<PlayerPanel> with SavesOnLeave {
                   ),
                 )
               else
-                TextButton(
-                  onPressed: draft.dirty ? discardDraft : null,
-                  child: const Text('Discard draft'),
+                Flexible(
+                  child: TextButton(
+                    onPressed: draft.dirty ? discardDraft : null,
+                    child: const Text('Discard draft'),
+                  ),
                 ),
             ],
           ),

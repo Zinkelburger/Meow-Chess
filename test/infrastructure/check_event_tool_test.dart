@@ -44,7 +44,7 @@ void main() {
     final noId = {
       'level': 'look',
       'message':
-          'No valid US Chess ID for ${four.map((p) => p.name).join(', ')}. '
+          'No valid US Chess ID for ${four.map((p) => p.name).join('; ')}. '
           'The rating report needs one for every player.',
       'players': [for (final p in four) p.id],
     };
