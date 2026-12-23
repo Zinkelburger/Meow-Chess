@@ -116,6 +116,9 @@ class _HistoryPanelState extends State<HistoryPanel> {
   final rowKeys = <int, GlobalKey>{};
   final expandedLists = <String>{};
   var allPoints = false, pointsOpen = false;
+
+  /// Whether a chosen step also lists how far each section had got.
+  var standingOpen = false;
   int? selected;
   int? shownHead;
 
@@ -180,7 +183,8 @@ class _HistoryPanelState extends State<HistoryPanel> {
     WidgetsBinding.instance.addPostFrameCallback((_) => reveal(id));
   }
 
-  /// Scrolls [id]'s row into view. The list builds rows lazily, so a row far
+  /// Scrolls [id]'s row into view with its details: the button to press is
+  /// among them. Its start wins when they are taller than the panel. The list builds rows lazily, so a row far
   /// down may not exist yet: jump toward where it should be and look again
   /// on the next frame, a few times, as row heights become known.
   void reveal(int id, [int tries = 4]) {
@@ -189,11 +193,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
     if (rowContext != null) {
       Scrollable.ensureVisible(
         rowContext,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       );
       Scrollable.ensureVisible(
         rowContext,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
       );
       return;
     }
@@ -271,8 +275,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
       case LogicalKeyboardKey.arrowDown
           when index >= 0 && index < rows.length - 1:
         select(rows[index + 1]);
+      // Enter on a button inside a row is that button's.
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
-          when selected != null && selected != c.graph.head:
+          when focus.hasPrimaryFocus &&
+              selected != null &&
+              selected != c.graph.head:
         moveTo(selected!);
       case LogicalKeyboardKey.escape:
         if (selected != null) {
@@ -572,6 +579,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     final ringed =
         focus.hasPrimaryFocus && (selected == null ? isHead : isSelected);
     return Material(
+      key: rowKeys.putIfAbsent(id, () => GlobalKey()),
       color: isSelected ? colors.surfaceContainerHigh : Colors.transparent,
       child: CustomPaint(
         foregroundPainter: ringed ? _FocusRing(focusRing(colors)) : null,
@@ -608,7 +616,6 @@ class _HistoryPanelState extends State<HistoryPanel> {
                   key: ValueKey('history-$id'),
                   onTap: () => select(isSelected ? null : id),
                   child: Container(
-                    key: rowKeys.putIfAbsent(id, () => GlobalKey()),
                     padding: const EdgeInsets.fromLTRB(
                       0,
                       _rowPadding,
@@ -623,7 +630,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
                           children: [
                             Expanded(
                               child: Text(
-                                step.title,
+                                _wholeScores(step.title),
                                 maxLines: isSelected ? null : 2,
                                 overflow: isSelected
                                     ? null
@@ -768,44 +775,33 @@ class _HistoryPanelState extends State<HistoryPanel> {
             icon: const Icon(Icons.restore),
             label: Text(moveLabel),
           );
+    final step = summary(id);
+    final told = [
+      for (final item in items)
+        if (!_inRow(item, step)) item,
+    ];
     return Padding(
       key: ValueKey('history-details-$id'),
       padding: const EdgeInsets.fromLTRB(0, 0, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final item in items)
-            // A one-line step already reads in full in its title.
-            if (items.length > 1 ||
-                item.toLowerCase() != summary(id).title.toLowerCase())
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(item, style: small),
-              ),
-          if (id == graph.head)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('The event is here now.', style: muted),
-            )
-          else ...[
-            heading('At this point'),
-            for (final line in stateSummary(snapshot(id)))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Text(line, style: small),
-              ),
-            ...changes('Undoes', path.undo),
-            ...changes('Brings back', path.apply),
+          // What to press, under anything that must be read first. What the
+          // step did and what going there undoes can be as long as they like
+          // below without pushing the button out of view.
+          if (id != graph.head) ...[
             if (lost.isNotEmpty) ...[
-              const SizedBox(height: 16),
               _Warning(
                 title: 'Removes recorded play',
-                lines: lost,
+                lines: [
+                  ...lost.take(6),
+                  if (lost.length > 6) 'and ${lost.length - 6} more rounds',
+                ],
                 note: 'Printed or shared copies stay as they are.',
               ),
+              const SizedBox(height: 12),
             ],
             if (dependent && fix == null) ...[
-              const SizedBox(height: 16),
               _Warning(
                 title:
                     'An earlier result changes while later rounds stay paired',
@@ -813,8 +809,8 @@ class _HistoryPanelState extends State<HistoryPanel> {
                 note:
                     'To choose what happens to those rounds, use Correct a result in Pairings instead.',
               ),
+              const SizedBox(height: 12),
             ],
-            const SizedBox(height: 16),
             if (fix != null) ...[
               FilledButton.icon(
                 key: const ValueKey('history-undo-result'),
@@ -849,10 +845,51 @@ class _HistoryPanelState extends State<HistoryPanel> {
                 ),
               ),
           ],
+          if (id == graph.head) Text('The event is here now.', style: muted),
+          if (told.isNotEmpty) ...[
+            heading('What changed'),
+            for (final item in told)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(item, style: small),
+              ),
+          ],
+          if (id != graph.head) ...[
+            ...changes('Undoes', path.undo),
+            ...changes('Brings back', path.apply),
+            const SizedBox(height: 8),
+            DisclosureGroup(
+              nested: true,
+              headerKey: const ValueKey('history-standing'),
+              title: 'At this point',
+              open: standingOpen,
+              onToggle: () => setState(() => standingOpen = !standingOpen),
+              children: [
+                for (final line in stateSummary(snapshot(id)))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(line, style: small),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+/// [title] with its score kept on one line: a dash is a place to break, and
+/// "0–1" was cut in two at the edge of the panel.
+String _wholeScores(String title) =>
+    title.replaceAllMapped(RegExp(r'(?<=\S)–(?=\S)'), (_) => '–\u2060');
+
+/// Whether the row's own two lines already say [item]: a one-line change is
+/// its title, and a result's players, score, round and board are both lines.
+bool _inRow(String item, HistoryStep step) {
+  if (item.toLowerCase() == step.title.toLowerCase()) return true;
+  final players = step.title.split(RegExp('  |: result cleared')).first;
+  return players != step.title && item.contains(' $players: ');
 }
 
 /// Consequences worth reading before acting, marked by an icon and a title

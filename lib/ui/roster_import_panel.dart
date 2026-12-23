@@ -114,6 +114,9 @@ const _fieldLabels = {
 /// Standard separators, as a spreadsheet's text import offers them.
 const _separators = {',': 'Comma', '\t': 'Tab', ';': 'Semicolon', ' ': 'Space'};
 
+/// A row's status: two lines of it fit the row with room above and below.
+const _twoLines = TextStyle(fontSize: 13, height: 1.25);
+
 /// File interpretation stays local until the reviewed rows are imported.
 class RosterImportDialog extends StatefulWidget {
   const RosterImportDialog({
@@ -319,38 +322,56 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
               Divider(height: 1, color: colors.outlineVariant),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                child: Wrap(
-                  spacing: 16,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Choose what each column holds',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(
-                      'Columns set to Don’t import are left out',
-                      style: muted,
-                    ),
-                    if (invalid + noted > 0)
-                      SegmentedButton<bool>(
-                        key: const ValueKey('import-row-filter'),
-                        showSelectedIcon: false,
-                        segments: [
-                          ButtonSegment(
-                            value: false,
-                            label: Text('All rows ${rows.length}'),
+                // The filter ends where the rows end, in a line that keeps
+                // its height when there is nothing to filter.
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: MediaQuery.textScalerOf(
+                      context,
+                    ).scale(controlHeight),
+                  ),
+                  child: Wrap(
+                    spacing: 16,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    runAlignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Wrap(
+                        spacing: 16,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Choose what each column holds',
+                            style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          ButtonSegment(
-                            value: true,
-                            label: Text('Worth a look ${invalid + noted}'),
+                          Text(
+                            'Columns set to Don’t import are left out',
+                            style: muted,
                           ),
                         ],
-                        selected: {onlyProblems},
-                        onSelectionChanged: (v) =>
-                            setState(() => onlyProblems = v.first),
                       ),
-                  ],
+                      if (invalid + noted > 0)
+                        SegmentedButton<bool>(
+                          key: const ValueKey('import-row-filter'),
+                          showSelectedIcon: false,
+                          segments: [
+                            ButtonSegment(
+                              value: false,
+                              label: Text('All rows (${rows.length})'),
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              label: Text('Worth a look (${invalid + noted})'),
+                            ),
+                          ],
+                          selected: {onlyProblems},
+                          onSelectionChanged: (v) =>
+                              setState(() => onlyProblems = v.first),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               if (plan.creates.isNotEmpty) _newSections(context),
@@ -609,7 +630,7 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
           RosterField.memberId => 128,
           RosterField.rating || RosterField.state => 96,
           RosterField.byes => 120,
-          RosterField.expiration => 176,
+          RosterField.expiration => 200,
           RosterField.registrationNote => 224,
           null => 144,
         };
@@ -655,7 +676,7 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
             Expanded(
               child: Text(
                 error,
-                style: TextStyle(color: colors.error, fontSize: 13),
+                style: _twoLines.copyWith(color: colors.error),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -683,7 +704,7 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
                   ['New player', ?placed?.text, note].join(' · '),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, color: attentionColor(colors)),
+                  style: _twoLines.copyWith(color: attentionColor(colors)),
                 ),
               ),
             ],
@@ -694,8 +715,7 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
         [skipped ?? 'New player', ?placed?.text].join(' · '),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 13,
+        style: _twoLines.copyWith(
           color: skipped != null ? colors.onSurfaceVariant : colors.onSurface,
         ),
       );
@@ -810,7 +830,9 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
                                 controller: down,
                                 key: const ValueKey('import-rows'),
                                 itemCount: lines.length,
-                                itemExtent: 32 * scale + 4,
+                                itemExtent: 40 * scale,
+                                // Room for the scrollbar under the last row.
+                                padding: const EdgeInsets.only(bottom: 12),
                                 itemBuilder: (context, index) {
                                   final line = lines[index];
                                   final cells = line - 1 < table.rows.length

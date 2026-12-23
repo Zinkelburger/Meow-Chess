@@ -14,59 +14,50 @@ import 'select.dart';
 import 'side_panel.dart';
 import 'theme.dart';
 
-/// Rules 32–33: the announced prize table of one section, edited in place.
-/// Every change applies at once as its own undoable step.
-class PrizeTablePanel extends StatelessWidget {
+/// Rules 32–33: the announced prize table of one section, edited in place:
+/// fund, terms and one row per prize, with the summary and the prize report
+/// at the end. Every change applies at once as its own undoable step, and
+/// the footer says so. Opened from Awards and from the section's settings.
+class PrizeTablePanel extends StatefulWidget {
   const PrizeTablePanel({
     required this.controller,
     required this.sectionId,
     required this.onClose,
+    this.backLabel,
     super.key,
   });
   final TournamentController controller;
   final String sectionId;
   final VoidCallback onClose;
 
+  /// Set when the panel was opened from another one, which Done returns to.
+  final String? backLabel;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    builder: (context, _) {
-      final s = controller.event?.sections
-          .where((s) => s.id == sectionId)
-          .firstOrNull;
-      return SidePanel(
-        key: ValueKey('prizes-$sectionId'),
-        title: s == null ? 'Section removed' : '${s.name} prizes',
-        onClose: onClose,
-        children: [
-          PrizeTableEditor(controller: controller, sectionId: sectionId),
-        ],
-      );
-    },
-  );
+  State<PrizeTablePanel> createState() => _PrizeTablePanelState();
 }
 
-/// The prize table itself: fund, terms and one row per prize, with the
-/// summary and the prize report at the end. Lives in the section panel's
-/// Prizes group and in [PrizeTablePanel].
-class PrizeTableEditor extends StatefulWidget {
-  const PrizeTableEditor({
-    required this.controller,
-    required this.sectionId,
-    super.key,
-  });
-  final TournamentController controller;
-  final String sectionId;
-  @override
-  State<PrizeTableEditor> createState() => _PrizeTableEditorState();
-}
-
-class _PrizeTableEditorState extends State<PrizeTableEditor>
-    with ListensToController<PrizeTableEditor> {
+class _PrizeTablePanelState extends State<PrizeTablePanel>
+    with ListensToController<PrizeTablePanel> {
   String? error;
 
+  /// The prize just added, whose cash field takes the cursor as it appears.
+  String? added;
+
   @override
-  Listenable controllerOf(PrizeTableEditor widget) => widget.controller;
+  Listenable controllerOf(PrizeTablePanel widget) => widget.controller;
+
+  /// Done, the close button and Esc. The field being typed in saves first;
+  /// if it cannot, the panel stays once to say why.
+  void close() {
+    final before = error, typing = FocusManager.instance.primaryFocus;
+    typing?.unfocus();
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    if (error != null && error != before) {
+      typing?.requestFocus();
+      return;
+    }
+    widget.onClose();
+  }
 
   Section? get section => widget.controller.event?.sections
       .where((s) => s.id == widget.sectionId)
@@ -154,21 +145,32 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
   void addPrize() {
     final s = section;
     if (s == null) return;
-    final added = Prize(id: widget.controller.newId());
+    final prize = Prize(id: widget.controller.newId());
+    added = prize.id;
     apply(
       (t) => t.copy(
         list: [
           ...t.list,
-          added.copy(place: nextPrizePlace(added, t.list)),
+          prize.copy(place: nextPrizePlace(prize, t.list)),
         ],
       ),
     );
+    // Only this once: Redo bringing the row back leaves the cursor alone.
+    WidgetsBinding.instance.addPostFrameCallback((_) => added = null);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = section, colors = Theme.of(context).colorScheme;
-    if (s == null) return const Text('This section no longer exists.');
+    if (s == null) {
+      return SidePanel(
+        key: ValueKey('prizes-${widget.sectionId}'),
+        title: 'Section removed',
+        onClose: widget.onClose,
+        backLabel: widget.backLabel,
+        children: const [Text('This section no longer exists.')],
+      );
+    }
     final table = s.prizes;
     final muted = TextStyle(color: colors.onSurfaceVariant, fontSize: 13);
     // How many entrants could win each prize; nothing to count before
@@ -176,25 +178,55 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
     final canWin = s.players.isEmpty || table.isEmpty
         ? const <String, int>{}
         : allocatePrizes(widget.controller.event!, s).eligible;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SidePanel(
+      key: ValueKey('prizes-${s.id}'),
+      // The kind of panel first: a long section name is cut at its end.
+      title: 'Prizes · ${s.name}',
+      onClose: close,
+      backLabel: widget.backLabel,
+      // Nothing here waits for a Save, so there is none to press.
+      footer: [
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                error!,
+                key: const ValueKey('prize-error'),
+                style: TextStyle(color: colors.error),
+              ),
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(child: Text('Each change saves at once.', style: muted)),
+            const SizedBox(width: 12),
+            OutlinedButton(
+              key: const ValueKey('prizes-done'),
+              onPressed: close,
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ],
       children: [
         Text(
           'The prizes as announced. Tied cash prizes pool and split; '
-          'a trophy, medal or other award goes by tie-breaks. Changes apply '
-          'at once.',
+          'a trophy, medal or other award goes by tie-breaks.',
           style: muted,
         ),
         const SizedBox(height: 16),
         // A line each: side by side the panel cut the label short.
         _CommitField(
           key: const ValueKey('prize-based-on'),
+          takesCursor: true,
           label: 'Based on this many entries',
           hint: '0 = guaranteed',
           value: table.basedOn == 0 ? '' : '${table.basedOn}',
           onCommit: (v) => apply((t) => t.copy(basedOn: _whole(v, 'Based on'))),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         _CommitField(
           key: const ValueKey('prize-fund'),
           label: 'Announced fund \$',
@@ -202,7 +234,7 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
           onCommit: (v) =>
               apply((t) => t.copy(fundCents: _cents(v, 'Announced fund'))),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         _CommitField(
           key: const ValueKey('prize-unrated-cap'),
           label: 'Most an unrated player may win \$',
@@ -217,7 +249,7 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
           value: table.withdrawnEligible,
           onChanged: (v) => apply((t) => t.copy(withdrawnEligible: v)),
         ),
-        const Divider(),
+        const SizedBox(height: 12),
         if (table.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -247,25 +279,17 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
               ),
           ],
         ),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              error!,
-              key: const ValueKey('prize-error'),
-              style: TextStyle(color: colors.error),
-            ),
-          ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        // The button at the edge, where a growing total does not push it.
+        Row(
           children: [
-            Text(
-              '${table.list.length} ${table.list.length == 1 ? 'prize' : 'prizes'}'
-              ' · ${dollars(table.list.fold(0, (sum, p) => sum + p.cents))} in cash',
-              key: const ValueKey('prize-summary'),
-              style: muted,
+            Expanded(
+              child: Text(
+                '${table.list.length} ${table.list.length == 1 ? 'prize' : 'prizes'}'
+                ' · ${dollars(table.list.fold(0, (sum, p) => sum + p.cents))} in cash',
+                key: const ValueKey('prize-summary'),
+                style: muted,
+              ),
             ),
             TextButton(
               key: const ValueKey('prize-report'),
@@ -295,7 +319,7 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
     return Container(
       key: ValueKey('prize-${p.id}'),
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(10, 6, 4, 8),
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
       decoration: BoxDecoration(
         border: Border.all(color: colors.outlineVariant),
         borderRadius: BorderRadius.circular(4),
@@ -330,7 +354,7 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -364,7 +388,7 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
           if (p.kind == PrizeKind.classRange ||
               p.kind == PrizeKind.under ||
               p.kind == PrizeKind.points) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             Row(
               children: [
                 if (p.kind == PrizeKind.classRange) ...[
@@ -397,7 +421,6 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
                     child: _CommitField(
                       key: ValueKey('prize-max-${p.id}'),
                       label: 'Under rating',
-                      hint: 'e.g. 1800',
                       value: p.max == 0 ? '' : '${p.max}',
                       onCommit: (v) => editPrize(
                         p.id,
@@ -410,7 +433,6 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
                     child: _CommitField(
                       key: ValueKey('prize-points-${p.id}'),
                       label: 'Points scored',
-                      hint: 'e.g. 4.5',
                       value: p.points == 0 ? '' : scoreText(p.points),
                       onCommit: (v) =>
                           editPrize(p.id, (x) => x.copy(points: _halves(v))),
@@ -419,7 +441,7 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
               ],
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Row(
             children: [
               SizedBox(
@@ -427,6 +449,7 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
                 child: _CommitField(
                   key: ValueKey('prize-cents-${p.id}'),
                   label: 'Cash \$',
+                  takesCursor: p.id == added,
                   value: _money(p.cents),
                   onCommit: (v) =>
                       editPrize(p.id, (x) => x.copy(cents: _cents(v, 'Cash'))),
@@ -436,7 +459,8 @@ class _PrizeTableEditorState extends State<PrizeTableEditor>
               Expanded(
                 child: _CommitField(
                   key: ValueKey('prize-award-${p.id}'),
-                  label: 'Award (blank = cash only)',
+                  label: 'Award',
+                  hint: 'cash only',
                   value: p.award,
                   onCommit: (v) => editPrize(
                     p.id,
@@ -553,8 +577,12 @@ class _CommitField extends StatefulWidget {
     required this.value,
     required this.onCommit,
     this.hint,
+    this.takesCursor = false,
     super.key,
   });
+
+  /// Whether the cursor goes here as the field appears.
+  final bool takesCursor;
   final String label, value;
   final String? hint;
   final ValueChanged<String> onCommit;
@@ -573,6 +601,17 @@ class _CommitFieldState extends State<_CommitField> {
     committed = widget.value;
     focus.addListener(() {
       if (!focus.hasFocus) commit();
+    });
+    if (!widget.takesCursor) return;
+    // Asked for once laid out: the page takes the focus on any click.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      focus.requestFocus();
+      // With the rest of its row and the button that adds the next one.
+      final box = context.findRenderObject()! as RenderBox;
+      box.showOnScreen(
+        rect: Rect.fromLTWH(0, 0, box.size.width, box.size.height + 140),
+      );
     });
   }
 

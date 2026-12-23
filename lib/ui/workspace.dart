@@ -590,17 +590,16 @@ class _WorkspaceState extends State<Workspace> {
     eventOpen = dock.id == 'event';
     c.workspaceState.write('historyPanel', historyOpen ? 'open' : 'closed');
     refresh();
-    if (dock.id != null) {
-      WidgetsBinding.instance.endOfFrame.then((_) {
-        if (!mounted || dock.id == null) return;
-        FocusManager.instance.applyFocusChangesIfNeeded();
-        // Removing an editor can leave focus on the route outside our shortcuts.
-        // Keep existing field focus; restore the workspace only when it lost it.
-        if (!workspaceFocus.hasFocus) {
-          workspaceFocus.requestFocus();
-        }
-      });
-    }
+    WidgetsBinding.instance.endOfFrame.then((_) {
+      if (!mounted) return;
+      FocusManager.instance.applyFocusChangesIfNeeded();
+      // Removing an editor can leave focus on the route outside our shortcuts,
+      // and closing a panel a menu opened returns it to that closed menu.
+      // Keep existing field focus; restore the workspace only when it lost it.
+      if (!workspaceFocus.hasFocus) {
+        workspaceFocus.requestFocus();
+      }
+    });
   }
 
   void printCurrent() {

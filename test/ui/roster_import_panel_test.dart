@@ -142,7 +142,7 @@ void main() {
       expect(enabled(tester), true);
       // What could not be kept is said on the row.
       expect(find.textContaining('Rating'), findsWidgets);
-      await tester.tap(find.text('Worth a look 2'));
+      await tester.tap(find.text('Worth a look (2)'));
       await tester.pumpAndSettle();
       expect(find.text('Ada'), findsNothing);
       expect(find.text('Bo'), findsOneWidget);
@@ -158,6 +158,46 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('the filter ends where the rows end, and its line keeps its '
+      'height without it', (tester) async {
+    tester.view.physicalSize = const Size(1366, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final c = fixture(count: 4);
+    addTearDown(c.dispose);
+    await open(tester, c, 'Name,Rating\nAda,1500\nBo,bad');
+    final filter = find.byKey(const ValueKey('import-row-filter'));
+    expect(
+      tester.getRect(filter).right,
+      closeTo(tester.getRect(importButton).right, 1),
+    );
+    final head = tester.getRect(column(0));
+    // Without the rating there is nothing left to look at.
+    await chooseOption(tester, column(1), 'Don’t import');
+    expect(filter, findsNothing);
+    expect(tester.getRect(column(0)).topLeft, head.topLeft);
+  });
+
+  testWidgets('a two-line status has room above and below in its row', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1366, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final c = fixture(count: 4);
+    addTearDown(c.dispose);
+    await open(tester, c, 'Name,Rating\nAda,1500\nBo,bad');
+    final status = find.textContaining('is not a number');
+    final list = tester.widget<ListView>(
+      find.byKey(const ValueKey('import-rows')),
+    );
+    expect(tester.getSize(status).height, lessThan(list.itemExtent! - 4));
+    // The sideways scrollbar has its own room under the last row.
+    expect(list.padding!.resolve(TextDirection.ltr).bottom, 12);
+  });
 
   testWidgets('Cancel changes nothing', (tester) async {
     tester.view.physicalSize = const Size(1280, 850);

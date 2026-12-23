@@ -8,6 +8,7 @@ import '../application/failures.dart';
 import '../application/tournament_controller.dart';
 import 'fide_mode.dart';
 import 'pane_controls.dart';
+import 'rating_settings.dart';
 import 'side_panel.dart';
 import 'theme.dart';
 
@@ -256,7 +257,7 @@ const helpArticles = [
       ),
       (
         'Monthly versus latest',
-        'Refresh uses the newest dated monthly supplement. Event details → Data sources holds the global default category and optional API key.',
+        'Refresh uses the newest dated monthly supplement. Which rating it takes by default is set in Help, under Settings for every event.',
       ),
       (
         'Between-round rating estimates',
@@ -341,7 +342,29 @@ const helpArticles = [
       ),
     ],
   ),
+  // Last, so a search for a subject opens the article about it first. Its
+  // controls stand under their headings: see [_HelpPanelState.control].
+  HelpArticle(
+    settingsArticle,
+    'Settings for every event',
+    'Default rating type, US Chess API key and FIDE features.',
+    [
+      (
+        dataSources,
+        'Kept on this computer, not in the event file. The API key is optional: without one, ratings and IDs come from the public US Chess service, which may change.',
+      ),
+      (
+        fideFeatures,
+        'Off, only US Chess choices are offered. Sections already FIDE rated keep working.',
+      ),
+    ],
+  ),
 ];
+
+/// The article that holds the app's own settings, and its headings.
+const settingsArticle = 'settings',
+    dataSources = 'Data sources',
+    fideFeatures = 'FIDE features';
 
 /// Where anyone can report a problem or ask a question.
 const issuesPage = 'https://github.com/Zinkelburger/Meow-Chess/issues';
@@ -417,6 +440,37 @@ class _HelpPanelState extends State<HelpPanel> {
     }
   }
 
+  Widget? fideSwitch(BuildContext context) => switch (FideMode.maybeOf(
+    context,
+  )) {
+    null => null,
+    final mode => PlainCheckRow(
+      key: const ValueKey('fide-mode'),
+      title: const Text('FIDE features'),
+      subtitle: const Text(
+        'Off, only US Chess choices are offered. Sections already FIDE rated keep working. Applies to every event on this computer.',
+      ),
+      value: mode.on,
+      onChanged: mode.onChanged,
+    ),
+  };
+
+  /// What is set under a heading of the settings article.
+  List<Widget> controls(BuildContext context, String heading) => [
+    const SizedBox(height: 12),
+    if (heading == dataSources) ...const [
+      RatingSettings(),
+      SizedBox(height: 16),
+      ApiKeyField(),
+    ] else if (FideMode.maybeOf(context) case final mode?)
+      PlainCheckRow(
+        key: const ValueKey('fide-mode'),
+        title: const Text('Offer FIDE features'),
+        value: mode.on,
+        onChanged: mode.onChanged,
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final article = helpArticles.where((a) => a.id == active).firstOrNull;
@@ -482,22 +536,13 @@ class _HelpPanelState extends State<HelpPanel> {
           Text(article.title, style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 8),
           Text(article.summary),
-          if (article.id == 'fide')
-            if (FideMode.maybeOf(context) case final mode?)
-              PlainCheckRow(
-                key: const ValueKey('fide-mode'),
-                title: const Text('FIDE features'),
-                subtitle: const Text(
-                  'Off, only US Chess choices are offered. Sections already FIDE rated keep working. Applies to every event on this computer.',
-                ),
-                value: mode.on,
-                onChanged: mode.onChanged,
-              ),
+          if (article.id == 'fide') ?fideSwitch(context),
           for (final (heading, text) in article.sections) ...[
             const SizedBox(height: 24),
             Text(heading, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             SelectableText(text, style: const TextStyle(height: 1.5)),
+            if (article.id == settingsArticle) ...controls(context, heading),
           ],
         ],
         const Divider(height: 40),

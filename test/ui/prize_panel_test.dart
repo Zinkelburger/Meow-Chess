@@ -98,6 +98,79 @@ void main() {
     expect(table().list, isEmpty);
   });
 
+  testWidgets(
+    'the cursor waits in the first field, then in each new prize, and '
+    'Done stays once for an amount it cannot save',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final c = fixture(count: 4);
+      addTearDown(c.dispose);
+      var closed = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: meowTheme(Brightness.light),
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: PrizeTablePanel(
+                controller: c,
+                sectionId: c.event!.sections.first.id,
+                onClose: () => closed++,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      PrizeTable table() => c.event!.sections.first.prizes;
+      tester.testTextInput.enterText('20');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(table().basedOn, 20);
+      final add = find.byKey(const ValueKey('add-prize'));
+      for (final cash in ['100', '50']) {
+        await tester.ensureVisible(add);
+        await tester.pumpAndSettle();
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        // The next one can be added without scrolling.
+        expect(add.hitTestable(), findsOneWidget);
+        tester.testTextInput.enterText(cash);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+      }
+      expect([for (final p in table().list) p.cents], [10000, 5000]);
+      // Redo brings a prize back without taking the cursor to it.
+      final last = table().list.last.id;
+      c
+        ..undo()
+        ..undo();
+      await tester.pumpAndSettle();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      c.redo();
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('prize-cents-$last')), findsOneWidget);
+      expect(tester.testTextInput.hasAnyClients, isFalse);
+
+      final done = find.byKey(const ValueKey('prizes-done'));
+      await tester.enterText(find.byKey(ValueKey('prize-cents-$last')), 'lots');
+      await tester.tap(done);
+      await tester.pumpAndSettle();
+      expect(closed, 0);
+      expect(
+        find.byKey(const ValueKey('prize-error')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(done);
+      await tester.pumpAndSettle();
+      expect(closed, 1);
+      expect(table().list.last.cents, 0);
+    },
+  );
+
   testWidgets('class prizes are numbered in their own class', (tester) async {
     tester.view.physicalSize = const Size(1200, 1400);
     tester.view.devicePixelRatio = 1;

@@ -209,7 +209,7 @@ void main() {
       expect(find.byKey(const ValueKey('field-format')), findsNothing);
       expect(find.byKey(const ValueKey('field-format-locked')), findsOneWidget);
       expect(find.text('Set before round 1'), findsWidgets);
-      expect(find.text('Top settings'), findsOneWidget);
+      expect(find.text('Settings · Top'), findsOneWidget);
     });
   });
 

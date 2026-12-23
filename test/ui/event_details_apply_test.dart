@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/ui/event_panel.dart';
+import 'package:meow_chess/ui/theme.dart';
 
 import '../support.dart';
 import 'workspace_host.dart';
@@ -89,9 +90,17 @@ void main() {
             .hitTestable(),
         findsOneWidget,
       );
+      // Half a row is too narrow for the sentence: the field turns red and
+      // the sentence stands under the row.
       expect(
-        tester.widget<TextField>(field('endDate')).decoration!.errorText,
+        tester.widget<TextField>(field('endDate')).decoration!.error,
         isNotNull,
+      );
+      final sentence = find.byKey(const ValueKey('event-endDate-problem'));
+      expect(sentence.hitTestable(), findsOneWidget);
+      expect(
+        tester.getTopLeft(sentence).dy,
+        greaterThan(tester.getBottomLeft(field('endDate')).dy),
       );
       expect(
         tester.widget<TextField>(field('name')).decoration!.errorText,
@@ -126,6 +135,132 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.event!.name, 'Winter Open');
     expect(find.byType(EventPanel), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('short fields share a row, and typing moves nothing', (
+    tester,
+  ) async {
+    final c = fixture(format: Format.swiss);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c);
+    await openDetails(tester);
+    Rect at(String key) => tester.getRect(field(key));
+    for (final row in [
+      ['date', 'endDate'],
+      ['city', 'state', 'zip'],
+    ]) {
+      expect({for (final key in row) at(key).top}, hasLength(1));
+      expect(at(row.first).left, at('name').left);
+      expect(at(row.last).right, at('name').right);
+    }
+    // A time control goes from unreadable to one without a delay to a whole
+    // one as it is typed; the fields under it stay where they are.
+    final venue = at('venue');
+    for (final typed in ['', 'G', 'G/60', 'G/60 d5']) {
+      await type(tester, 'time', typed);
+      expect(at('venue'), venue, reason: typed);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('at large text the short fields stand under each other', (
+    tester,
+  ) async {
+    final c = fixture(format: Format.swiss);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c, scale: 1.5);
+    await openDetails(tester);
+    expect(
+      tester.getRect(field('state')).top,
+      greaterThan(tester.getRect(field('city')).top),
+    );
+    expect(
+      tester.getRect(field('state')).width,
+      tester.getRect(field('name')).width,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an export fix lands on what it names, inside a group too', (
+    tester,
+  ) async {
+    final c = fixture(count: 4, format: Format.swiss);
+    addTearDown(c.dispose);
+    final s = c.event!.sections.single;
+    c.change(
+      'FIDE',
+      c.event!.copy(sections: [s.copy(fideRated: true, unrated: false)]),
+    );
+    tester.view.physicalSize = const Size(400, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final (asked, key) in [
+      ('zip', 'event-zip'),
+      ('affiliate', 'event-affiliate'),
+      ('deputies', 'event-deputy1'),
+      ('tiebreaks', 'event-group-tiebreaks'),
+      ('online', 'event-online'),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: meowTheme(Brightness.light),
+          home: Scaffold(
+            body: EventPanel(
+              key: ValueKey(asked),
+              controller: c,
+              initialField: asked,
+              onClose: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final target = find.byKey(ValueKey(key));
+      expect(target.hitTestable(), findsOneWidget, reason: asked);
+      final cursor = FocusManager.instance.primaryFocus!.context! as Element;
+      var inside = false;
+      cursor.visitAncestorElements((e) {
+        if (e.widget.key == ValueKey(key)) inside = true;
+        return !inside;
+      });
+      expect(inside, isTrue, reason: asked);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the settings for every event are in Help, one press away', (
+    tester,
+  ) async {
+    final c = fixture(format: Format.swiss);
+    addTearDown(c.dispose);
+    await mountWorkspace(tester, c);
+    await openDetails(tester);
+    expect(find.byKey(const ValueKey('api-key')), findsNothing);
+    await type(tester, 'venue', 'Hall');
+    final settings = find.byKey(const ValueKey('event-settings'));
+    await tester.ensureVisible(settings);
+    await tester.pumpAndSettle();
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    // Like any other way out, it saves what was typed.
+    expect(c.event!.venue, 'Hall');
+    expect(find.byType(EventPanel), findsNothing);
+    expect(find.text('Settings for every event'), findsOneWidget);
+    expect(find.text('Default rating category'), findsOneWidget);
+    expect(find.byKey(const ValueKey('api-key')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    // Typed in the search box, it is the first thing found.
+    await tester.tap(find.byKey(const ValueKey('help')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('help-search')),
+      'api key',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('api-key')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

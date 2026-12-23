@@ -15,12 +15,12 @@ import '../domain/us_chess.dart';
 import 'pane_controls.dart';
 import 'dialogs.dart' show FieldSpec, showFailure;
 import 'drafts.dart';
-import 'event_panel.dart' show eventPanelFocusKey;
+import 'event_panel.dart' show eventPanelFocusKey, timeControlNote;
 import 'format_extensions.dart';
 import 'membership_style.dart' show attentionColor;
 import 'fide_mode.dart';
 import 'panels.dart' show Dock, HeldOpenNote, SavesOnLeave, revealKey;
-import 'prize_panel.dart' show PrizeTableEditor;
+import 'prize_panel.dart' show PrizeTablePanel;
 import 'select.dart';
 import 'side_panel.dart';
 import 'theme.dart';
@@ -493,6 +493,8 @@ class SectionFormFields extends StatefulWidget {
     this.nameAutofocus = false,
     this.whoGoesIn,
     this.allowHolland = false,
+    this.onPrizes,
+    this.prizesLink,
     super.key,
   });
   final TournamentController controller;
@@ -500,6 +502,11 @@ class SectionFormFields extends StatefulWidget {
   /// Offers "Holland system" under Other format: New section only, since
   /// it creates several prelims rather than describing one section.
   final bool allowHolland;
+
+  /// Opens the section's prizes as a panel of their own: they save as they
+  /// are typed, and this form does not. [prizesLink] is that line's focus.
+  final VoidCallback? onPrizes;
+  final FocusNode? prizesLink;
 
   /// The section being edited, or null for one not created yet.
   final Section? current;
@@ -757,31 +764,12 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
   Widget checkbox(String key, String label, {bool? on, VoidCallback? toggle}) {
     final checked = on ?? flag(key);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: toggle ?? () => set(key, '${!checked}'),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: PlainCheckbox(
-                key: k(key),
-                label: label,
-                value: checked,
-                onChanged: (_) => (toggle ?? () => set(key, '${!checked}'))(),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Text(label),
-              ),
-            ),
-          ],
-        ),
+      padding: const EdgeInsets.only(bottom: 4),
+      child: PlainCheckRow(
+        key: k(key),
+        title: Text(label),
+        value: checked,
+        onChanged: (_) => (toggle ?? () => set(key, '${!checked}'))(),
       ),
     );
   }
@@ -1049,24 +1037,16 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
         ? '$count players: ${count.isOdd ? count : count - 1} rounds'
         : null;
     final control = value('timeControl').trim();
-    String? category;
+    var note = timeControlNote(control);
     if (control.isEmpty) {
-      category = 'Event default · ${e.timeControl}';
+      note = 'Event default · ${e.timeControl}';
       try {
         final cat = TimeControl.parse(e.timeControl).category;
-        if (cat != null) category = '$category · ${cat.label.split(' ').first}';
+        if (cat != null) note = '$note · ${cat.label.split(' ').first}';
       } on TournamentException {
         // The event's control is checked where it is entered.
       }
-    } else {
-      try {
-        final cat = TimeControl.parse(control).category;
-        category = cat == null ? 'Not a ratable time control' : cat.label;
-      } on TournamentException {
-        category = null;
-      }
     }
-    final hint = delayHint(control);
     final stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
     // Side by side, the fields are too narrow for a sentence: a problem
     // with either is written under the pair, the width of the panel.
@@ -1106,15 +1086,15 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
           ?problemLine('rounds'),
           ?problemLine('timeControl'),
         ],
-        if (category != null || hint != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              [?category, ?hint].join('\n'),
-              key: k('time-control-note'),
-              style: muted.copyWith(fontSize: 12),
-            ),
+        // Always a line here, so typing a time control moves nothing.
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            note,
+            key: k('time-control-note'),
+            style: muted.copyWith(fontSize: 12),
           ),
+        ),
         // Only an event of several days has a day for a section to differ
         // by; a new section starts with the event's.
         if (widget.current case final s?
@@ -1638,7 +1618,7 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
             final prefix = widget.keyPrefix;
             Dock.maybeOf(context)?.detour(
               'event',
-              backLabel: s == null ? 'New section' : '${s.name} settings',
+              backLabel: s == null ? 'New section' : 'Section settings',
               onBack: () => c.workspaceState.write(_tiebreakReturnKey, prefix),
             );
           },
@@ -1648,25 +1628,27 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
     ];
   }
 
-  List<Widget> prizesFields(TextStyle muted) {
-    final s = widget.current;
-    if (s == null) {
-      return [
-        const SizedBox(height: 4),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            'Add prizes once the section exists: open its settings from the section tab.',
-            style: muted,
+  /// A new section has no prizes to open yet, only a word on when.
+  Widget prizesRow(TextStyle muted) => widget.onPrizes == null
+      ? group('prizes', 'Prizes', [
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(
+              'Add prizes once the section exists: open its settings from the section tab.',
+              style: muted,
+            ),
           ),
-        ),
-      ];
-    }
-    return [
-      const SizedBox(height: 4),
-      PrizeTableEditor(controller: c, sectionId: s.id),
-    ];
-  }
+        ], summary: prizesSummary)
+      : DisclosureGroup(
+          key: const ValueKey('section-disclosure-prizes'),
+          headerKey: const ValueKey('section-group-prizes'),
+          focusNode: widget.prizesLink,
+          title: 'Prizes',
+          open: false,
+          onToggle: widget.onPrizes!,
+          summary: prizesSummary,
+          children: const [],
+        );
 
   List<Widget> teamsFields(TextStyle muted) {
     final on = TeamScoring.values.any((m) => m.code == value('teamMethod'));
@@ -1753,6 +1735,7 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
         helper:
             'Players outside the range are flagged on the Players page; '
             'you can allow one in with a reason.',
+        helperLines: 4,
       ),
     ),
   ];
@@ -1806,7 +1789,7 @@ class _SectionFormFieldsState extends State<SectionFormFields> {
           summary: pairingSummary,
           locked: locked,
         ),
-        group('prizes', 'Prizes', prizesFields(muted), summary: prizesSummary),
+        prizesRow(muted),
         group('players', 'Players', playersFields(), summary: playersSummary),
         if (offersTeams)
           group(
@@ -1856,6 +1839,18 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel>
   final problems = <String, String>{};
   String? error;
 
+  /// The prizes stand in front of the form, which waits behind them as it
+  /// was, with what is typed in it and where it was scrolled to.
+  bool prizesOpen = false;
+  final prizesLink = FocusNode(debugLabel: 'section-prizes');
+
+  void closePrizes() {
+    setState(() => prizesOpen = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) prizesLink.requestFocus();
+    });
+  }
+
   TournamentController get c => widget.controller;
   Section? get section =>
       c.event?.sections.where((s) => s.id == widget.sectionId).firstOrNull;
@@ -1883,6 +1878,7 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel>
 
   @override
   void dispose() {
+    prizesLink.dispose();
     draft.dispose();
     for (final t in text.values) {
       t.dispose();
@@ -1969,6 +1965,7 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel>
       return true;
     } on SectionFieldProblem catch (e) {
       setState(() {
+        prizesOpen = false;
         error = null;
         problems
           ..clear()
@@ -1978,6 +1975,7 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel>
       return false;
     } catch (e) {
       setState(() {
+        prizesOpen = false;
         problems.clear();
         error = plainMessage(e);
       });
@@ -2010,9 +2008,10 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel>
         children: const [Text('This section no longer exists.')],
       );
     }
-    return SidePanel(
+    final form = SidePanel(
       key: ValueKey('section-settings-${widget.sectionId}'),
-      title: '${s.name} settings',
+      // The kind of panel first: a long section name is cut at its end.
+      title: 'Settings · ${s.name}',
       onClose: close,
       footer: [
         // Down here beside Save, so typing never pushes the form down.
@@ -2056,6 +2055,8 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel>
           problems: problems,
           playerCount: s.players.length,
           nameAutofocus: true,
+          onPrizes: () => setState(() => prizesOpen = true),
+          prizesLink: prizesLink,
           onChanged: () => setState(() {
             heldOpen = false;
             error = null;
@@ -2063,6 +2064,22 @@ class _SectionSettingsPanelState extends State<SectionSettingsPanel>
           }),
           onSubmit: save,
         ),
+      ],
+    );
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Offstage(
+          offstage: prizesOpen,
+          child: ExcludeFocus(excluding: prizesOpen, child: form),
+        ),
+        if (prizesOpen)
+          PrizeTablePanel(
+            controller: c,
+            sectionId: s.id,
+            backLabel: 'Section settings',
+            onClose: closePrizes,
+          ),
       ],
     );
   }
