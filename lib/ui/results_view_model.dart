@@ -174,6 +174,24 @@ final class SheetHeading extends SheetItem {
   final Round round;
 }
 
+/// The score heading above each board that has one, by section and round.
+typedef ScoreHeadings = Map<(String, int), Map<int, int>>;
+
+/// The headings [layout] shows: kept while pairings are swapped, so a player
+/// changing score group moves no board.
+ScoreHeadings scoreHeadings(SheetLayout layout) {
+  final found = <(String, int), Map<int, int>>{};
+  int? points;
+  for (final item in layout.items) {
+    if (item case SheetBoard(:final row) when points != null) {
+      (found[(row.section.id, row.round.number)] ??= {})[row.game.board] =
+          points;
+    }
+    points = item is SheetScoreGroup ? item.points : null;
+  }
+  return found;
+}
+
 /// The score the boards below it start from.
 final class SheetScoreGroup extends SheetItem {
   const SheetScoreGroup(this.points);
@@ -212,6 +230,8 @@ class SheetLayout {
 /// when [everySection] is on screen or every round of it is, split into
 /// score groups once a Swiss round has scores, then the byes that match the
 /// search [query] (none under [missingOnly]).
+///
+/// [headings] are the score headings to keep, whatever the boards are now.
 SheetLayout layoutSheet({
   required Event event,
   required List<(Section, Round)> shown,
@@ -220,6 +240,7 @@ SheetLayout layoutSheet({
   required bool everySection,
   required bool missingOnly,
   required String query,
+  ScoreHeadings? headings,
 }) {
   final bySection = <(String, int), List<BoardRow>>{};
   for (final r in visible) {
@@ -250,12 +271,19 @@ SheetLayout layoutSheet({
         ? scoresBefore(event, s, r.number)
         : null;
     int group(Game g) => math.max(before?[g.white] ?? 0, before?[g.black] ?? 0);
+    final held = headings?[(s.id, r.number)];
     final grouped =
-        before != null && boards.map((b) => group(b.game)).toSet().length > 1;
+        before != null &&
+        (headings != null
+            ? held != null
+            : boards.map((b) => group(b.game)).toSet().length > 1);
     int? last;
     for (final row in boards) {
-      if (grouped && group(row.game) != last) {
-        final points = last = group(row.game);
+      final points = headings != null
+          ? held?[row.game.board] ?? last
+          : group(row.game);
+      if (grouped && points != null && points != last) {
+        last = points;
         items.add(SheetScoreGroup(points));
       }
       itemOf[row.game.id] = items.length;

@@ -11,6 +11,8 @@ import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/ui/workspace.dart';
 import '../test/support.dart';
 
+import 'scroll_to.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('inline feedback survives desktop themes and large text', (
@@ -82,10 +84,10 @@ void main() {
     dark.value = true;
     await tester.binding.setSurfaceSize(const Size(960, 700));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(
+    await scrollTo(
+      tester,
       find.byKey(ValueKey('withdraw-${game.id}-${game.black}')),
     );
-    await tester.pumpAndSettle();
     await capture('inline-forfeit-dark-200');
     await tester.tap(find.byKey(ValueKey('withdraw-${game.id}-${game.black}')));
     await tester.pumpAndSettle();

@@ -190,6 +190,9 @@ class ResultsViewState extends State<ResultsView> {
 
   /// Editing pairings: two clicked players swap places.
   bool swapping = false;
+
+  /// The score headings as swapping found them.
+  ScoreHeadings _headings = const {};
   String? swapPick;
 
   /// Why the last swap was refused, until the next click.
@@ -197,6 +200,7 @@ class ResultsViewState extends State<ResultsView> {
 
   void startSwapping() => setState(() {
     swapping = true;
+    _headings = scoreHeadings(_sheet);
     swapPick = swapProblem = null;
   });
 
@@ -1394,6 +1398,7 @@ class ResultsViewState extends State<ResultsView> {
       everySection: everySection,
       missingOnly: missingOnly,
       query: jump.text,
+      headings: swapping ? _headings : null,
     );
     // Builders, not rows: the list makes only the rows on screen.
     final items = <WidgetBuilder>[

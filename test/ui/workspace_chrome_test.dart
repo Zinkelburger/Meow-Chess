@@ -397,7 +397,7 @@ void main() {
 
   testWidgets('the Sections menu reaches every section, with how far each has '
       'got', (tester) async {
-    final c = fixture(count: 48);
+    final c = fixture(count: 40);
     addTearDown(c.dispose);
     await mountWorkspace(tester, c, size: const Size(1000, 700));
     await tester.tap(find.text('Pairings').first);

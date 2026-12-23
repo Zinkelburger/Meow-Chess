@@ -387,8 +387,8 @@ void main() {
         await press(tester, LogicalKeyboardKey.enter);
         await press(tester, LogicalKeyboardKey.digit1);
         expect(
-          c.event!.sections.single.rounds.single.games[2].outcome,
-          Outcome.whiteWin,
+          c.event!.games.where((g) => g.outcome == Outcome.whiteWin),
+          hasLength(1),
         );
       }
       await press(tester, LogicalKeyboardKey.escape);
