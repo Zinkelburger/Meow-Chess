@@ -312,7 +312,10 @@ class _MeowAppState extends State<MeowApp> {
         if (mounted && controller == null) setState(_readRecentStamps);
       },
       onExitRequested: () async {
+        if (!_mayLeave()) return AppExitResponse.cancel;
         _closeForExit();
+        // A frame drawn before the program ends must not ask the closed event.
+        if (mounted) setState(() {});
         return AppExitResponse.exit;
       },
     );
@@ -326,6 +329,7 @@ class _MeowAppState extends State<MeowApp> {
   /// screen, so they are closed before switching to another one.
   void openFromDesktop(String filename) {
     if (path != null && _samePath(filename, path!)) return;
+    if (!_mayLeave()) return;
     navigator.currentState?.popUntil((route) => route.isFirst);
     open(filename);
     if (error != null && controller != null) {
@@ -337,6 +341,15 @@ class _MeowAppState extends State<MeowApp> {
       if (context != null) showFailure(context, message);
     }
   }
+
+  /// Whether the open event may close now: what is typed in an open form is
+  /// saved first. The event stays when a value cannot be saved, and goes at
+  /// the second try.
+  bool _mayLeave() => switch (controller) {
+    null => true,
+    final c =>
+      GlobalObjectKey<WorkspaceState>(c).currentState?.canLeave() ?? true,
+  };
 
   @override
   void dispose() {
@@ -775,7 +788,7 @@ class _MeowAppState extends State<MeowApp> {
     ),
     home: controller != null
         ? Workspace(
-            key: ValueKey(path),
+            key: GlobalObjectKey<WorkspaceState>(controller!),
             controller: controller!,
             path: path!,
             onClose: close,

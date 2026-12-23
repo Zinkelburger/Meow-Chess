@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../application/diagnostics.dart';
 import '../application/event_repository.dart';
 import '../application/member_lookup.dart';
 import '../application/tournament_controller.dart';
@@ -83,10 +84,10 @@ class Workspace extends StatefulWidget {
   /// The printing service for direct prints; tests pass their own.
   final RememberedPrinting? printing;
   @override
-  State<Workspace> createState() => _WorkspaceState();
+  State<Workspace> createState() => WorkspaceState();
 }
 
-class _WorkspaceState extends State<Workspace> {
+class WorkspaceState extends State<Workspace> {
   String? sectionId;
   TaskView view = TaskView.players;
   bool pairing = false;
@@ -169,8 +170,8 @@ class _WorkspaceState extends State<Workspace> {
   // New settings from the app, or new code while developing, reach every
   // region.
   @override
-  void didUpdateWidget(Workspace old) {
-    super.didUpdateWidget(old);
+  void didUpdateWidget(Workspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
     _kept.clear();
   }
 
@@ -584,6 +585,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   void dockChanged() {
+    _refused = false;
     historyOpen = dock.id == 'history';
     if (!historyOpen) {
       historyReview = null;
@@ -631,6 +633,31 @@ class _WorkspaceState extends State<Workspace> {
       dock: dock,
       printing: widget.printing,
     );
+  }
+
+  /// Whether the last try to leave the event was refused.
+  bool _refused = false;
+
+  /// Asks what is open to save what is typed in it before the window closes
+  /// or another event opens. False when it cannot: it stays open, showing
+  /// why. The second try in a row is let go, so nobody is trapped; what was
+  /// typed is kept as a draft in the event.
+  bool canLeave() {
+    var saved = false;
+    try {
+      saved = dock.canLeave();
+    } catch (error, stack) {
+      Diagnostics.record(
+        'save open form',
+        'failed',
+        error: error,
+        stack: stack,
+      );
+      if (mounted) showFailure(context, error);
+    }
+    final leave = saved || _refused;
+    _refused = !leave;
+    return leave;
   }
 
   /// Close event, after the open panel has saved what it holds.
