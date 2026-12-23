@@ -348,12 +348,18 @@ class _WorkspaceState extends State<Workspace> {
   bool newSectionRequested = false;
 
   void newSection() {
+    sectionFrom = view;
     if (view != TaskView.players && !go(TaskView.players)) return;
     setState(() => newSectionRequested = true);
   }
 
-  void sectionsCreated(List<String> ids) =>
-      pickSection(ids.length == 1 ? ids.single : null, next: TaskView.players);
+  /// The page New section was asked for on, where its sections then show.
+  TaskView sectionFrom = TaskView.players;
+
+  void sectionsCreated(List<String> ids) {
+    pickSection(ids.length == 1 ? ids.single : null, next: sectionFrom);
+    sectionFrom = TaskView.players;
+  }
 
   void refreshRoster() {
     final had = {for (final s in c.event!.sections) s.id};

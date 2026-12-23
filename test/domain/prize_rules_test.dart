@@ -245,4 +245,28 @@ void main() {
       expect(points(false).firstWhere((p) => p.$1 == 'B').$2, 4);
     });
   });
+
+  group('a trophy for a later place', () {
+    test('is not for the winner when the places before it are cash only', () {
+      final e = fixture(
+        [('1', 2100, 6), ('2', 1700, 4), ('3', 2000, 2), ('4', 1500, 0)],
+        [place(1, 100), place(2, 50), place(3, 0, trophy: true)],
+      );
+      final a = run(e);
+      expect(cash(a), {'1': 100, '2': 50});
+      expect(trophies(a), {
+        '3': ['p3'],
+      });
+    });
+
+    test('counts places within its class', () {
+      final e = fixture(
+        [('1', 2100, 6), ('2', 1700, 4), ('3', 1650, 2)],
+        [under('u1', 1800, 50), under('u2', 1800, 0, place: 2, trophy: true)],
+      );
+      expect(trophies(run(e)), {
+        '3': ['u2'],
+      });
+    });
+  });
 }

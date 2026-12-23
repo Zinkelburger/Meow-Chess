@@ -435,4 +435,26 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('All rounds brings the board with the cursor into view', (
+    tester,
+  ) async {
+    final c = await paired(tester, n: 30);
+    for (var round = 1; round <= 2; round++) {
+      for (final g in c.event!.sections.single.rounds.last.games) {
+        c.recordResult(g.id, Outcome.draw);
+      }
+      c.post((await tester.runAsync(() => c.propose()))!);
+    }
+    await openPairings(tester, c);
+    await tester.tap(find.byKey(const ValueKey('all-rounds')));
+    await tester.pumpAndSettle();
+    final first = c.event!.sections.single.rounds.last.games.first;
+    expect(focused(), box(first));
+    expect(
+      find.byKey(ValueKey('score-${first.id}-w')).hitTestable(),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 }

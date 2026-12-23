@@ -100,6 +100,8 @@ From a review in which mock directors ran whole events and tried to break them.
   - Tied players share a place on screen as on paper ("T-3").
   - Pooled prizes show as one payment with each player's share, and class
     prizes are numbered within their class.
+  - A trophy for 3rd place goes to the third finisher, also when 1st and 2nd
+    are cash only. It used to go to the winner.
   - A tied group takes a class prize whenever dividing it pays more than an
     equal share of the pool. In rare ties with a class prize, they used to
     get a different amount. When a share is capped, the report says where the
@@ -129,6 +131,8 @@ From a review in which mock directors ran whole events and tried to break them.
     list.
   - An event with no players says what each way of adding them is for, and what
     comes next.
+  - Players pasted or imported into an event with no section lead straight to
+    **New section**, and a section made from Pairings shows there.
 
 - **The top of the window.**
   - **Players**, **Pairings** and **Export** are in the top bar, so the boards

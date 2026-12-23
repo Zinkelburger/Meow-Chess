@@ -349,7 +349,9 @@ class SectionTabs extends StatelessWidget {
         .expand((r) => r.games)
         .where((g) => !g.outcome.resolved)
         .length;
-    return missing == 0 ? 'All results in' : '$missing missing';
+    return missing == 0
+        ? 'All results in'
+        : '$missing ${missing == 1 ? 'result' : 'results'} missing';
   }
 
   /// A section tab's second line: players, then the latest round's state,
@@ -393,7 +395,11 @@ class SectionTabs extends StatelessWidget {
     );
     final lines = [subtitle];
     if (section == null) {
-      lines.addAll(['${event.players.length} players', 'All results in']);
+      lines.addAll([
+        '${event.players.length} players',
+        'All results in',
+        '${event.players.length ~/ 2} results missing',
+      ]);
     }
     if (section != null && !section.sideGames) {
       final last = math.max(section.plannedRounds, section.rounds.length);
@@ -615,7 +621,7 @@ class SectionTabs extends StatelessWidget {
           child: Text(
             section.rounds.isEmpty
                 ? 'Delete section'
-                : 'Delete unavailable after pairings',
+                : 'Paired, so it can\'t be deleted',
           ),
         ),
       ],

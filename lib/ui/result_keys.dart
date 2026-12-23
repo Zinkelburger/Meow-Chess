@@ -112,14 +112,14 @@ bool isDrawAttempt(KeyEvent event) {
 
 /// What the keys do on a forfeit board, from the focused player's side.
 String forfeitKeyHint(Outcome current, {required bool white}) {
-  const played = '1, 0 or D enters a played game';
+  const played = '1, 0 or D: a played game';
   if (current == Outcome.doubleForfeit) {
-    return 'Double forfeit · F takes this player\'s no-show back · $played';
+    return 'Double forfeit · F takes this no-show back · $played';
   }
   final forfeited =
       current == (white ? Outcome.blackForfeit : Outcome.whiteForfeit);
   return forfeited
-      ? 'No-show · F takes it back · F on the other player makes it a double forfeit · $played'
+      ? 'No-show · F takes it back · F on the other player: double forfeit · $played'
       : 'Won by forfeit · F here makes it a double forfeit · $played';
 }
 
@@ -132,11 +132,10 @@ String longestForfeitKeyHint() => [
 const resultKeyHint =
     '1 / W win · 0 / L loss · D draw · F no-show (F on both: double forfeit)';
 
-/// The other result keys, shown when a key that is not a result is typed.
-const moreResultKeys = 'P playing · ? disputed · Delete or Backspace clears';
+/// Every result key, shown when a key that is not one is typed.
+const wrongKeyHint =
+    'Not a result key. 1, 0, D or F · P playing · ? disputed · '
+    'Delete or Backspace clears';
 
 /// Said first when a key that looks like half a point is typed.
 const drawKeyHint = 'Draw is D. 5, = and the decimal point are not result keys';
-
-/// Moving and acting in the results grid.
-const gridKeyHint = 'Enter skip · F2 correct · Space player details';

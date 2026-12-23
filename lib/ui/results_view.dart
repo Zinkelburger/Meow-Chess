@@ -1224,7 +1224,11 @@ class ResultsViewState extends State<ResultsView> {
       selectedRound: selection.selectedRound,
       showAllRounds: selection.showAllRounds,
       onPickRound: (n) => pickRound(n, roundNumbers.last),
-      onShowAll: () => setState(selection.showAll),
+      onShowAll: () {
+        setState(selection.showAll);
+        // The cursor may be on a board now far down the page: bring it up.
+        WidgetsBinding.instance.addPostFrameCallback((_) => focusFirst());
+      },
     );
     // Always present, so the boards start at the same height in every
     // section whether or not it has pairings yet.

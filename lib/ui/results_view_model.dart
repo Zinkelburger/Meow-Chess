@@ -544,7 +544,7 @@ String readOnlyText(
         : 'Round ${r.number} is read-only';
   }
   return showAllRounds
-      ? 'Earlier rounds are read-only'
+      ? 'Earlier: read-only'
       : '${locked.length} sections are read-only';
 }
 
