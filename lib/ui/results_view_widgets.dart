@@ -172,7 +172,16 @@ class _PairingsLayout extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (docked) SizedBox(width: boardsWidth, child: legend),
+                  if (docked)
+                    SizedBox(
+                      width: boardsWidth,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: pageGutter,
+                        ),
+                        child: legend,
+                      ),
+                    ),
                 ],
               );
             }

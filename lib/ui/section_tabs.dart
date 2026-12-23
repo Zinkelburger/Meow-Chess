@@ -128,11 +128,11 @@ class SectionTabs extends StatelessWidget {
           ),
       ];
       final strip = _strip(context, [
-        // For quads the place is empty until the last result, so it lies
-        // before the button rather than leave a hole at the edge.
-        ...pairs ? sections : step,
+        // The step's place is often empty, so it lies before the buttons,
+        // which keep the corner they have on Players.
+        ...step,
         if (!ownLine) const SizedBox(width: _gap),
-        ...pairs ? step : sections,
+        ...sections,
       ]);
       if (!ownLine) return strip;
       return Column(

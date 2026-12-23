@@ -207,7 +207,7 @@ void main() {
   });
 
   testWidgets('Tab goes from the name to the pages, then the tools, then the '
-      'section tabs and the next step', (tester) async {
+      'section tabs, the next step and Sections', (tester) async {
     final c = swiss(['Open']);
     addTearDown(c.dispose);
     await mountWorkspace(tester, c, size: const Size(1366, 768));
@@ -219,8 +219,8 @@ void main() {
       'close-event',
       'section-chip-all',
       'section-chip-s0',
-      'sections-menu',
       'pair-next-round',
+      'sections-menu',
     ];
     await tabTo(tester, k(order.first));
     final seen = <String>[order.first];
@@ -273,9 +273,14 @@ void main() {
         expect(tester.takeException(), isNull, reason: when);
       }
 
-      // Ready to pair: blue, at the page's right edge.
+      // Ready to pair: blue, right before Sections in its corner, or at the
+      // page's edge on a line of its own.
+      expect(at(tester, 'sections-menu').right, size.width - pageGutter);
+      final stepEnd = ownLine
+          ? size.width - pageGutter
+          : at(tester, 'sections-menu').left - 12;
       expect(tester.widget<FilledButton>(k('pair-next-round')).enabled, isTrue);
-      expect(at(tester, 'pair-next-round').right, size.width - pageGutter);
+      expect(at(tester, 'pair-next-round').right, stepEnd);
       if (!ownLine) {
         expect(
           at(
@@ -304,7 +309,7 @@ void main() {
       final finish = find.widgetWithText(FilledButton, 'Finish & export');
       expect(finish, findsOneWidget);
       expect(find.text('All rounds played'), findsOneWidget);
-      expect(tester.getRect(finish).right, size.width - pageGutter);
+      expect(tester.getRect(finish).right, stepEnd);
       await tester.pumpWidget(const SizedBox());
     });
   }
