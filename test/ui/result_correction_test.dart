@@ -267,9 +267,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('history-$resultNode')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('→'), findsWidgets);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('history-undo-result')),
+      // The button to press is in view as the step opens, without scrolling.
+      expect(
+        find.byKey(const ValueKey('history-undo-result')).hitTestable(),
+        findsOneWidget,
       );
       await tester.tap(find.byKey(const ValueKey('history-undo-result')));
       await tester.pumpAndSettle();
