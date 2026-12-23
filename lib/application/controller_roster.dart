@@ -22,8 +22,9 @@ mixin _RosterCommands on _CommandContext {
         )
         .firstOrNull;
     if (duplicate == null) return;
+    final section = e.sectionOf(duplicate.id);
     throw TournamentException(
-      'The US Chess ID ${player.memberId} belongs to ${duplicate.name}. Resolve the identity before adding another entry.',
+      'The US Chess ID ${player.memberId} belongs to ${duplicate.name}, who is already in ${section?.name ?? 'this event'}. Check the ID.',
     );
   }
 
