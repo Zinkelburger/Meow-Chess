@@ -4,7 +4,7 @@ Downloads for each version are on
 [Releases](https://github.com/Zinkelburger/Meow-Chess/releases); the browser
 version at https://chessautoprep.com/meow-chess/ follows the latest release.
 
-## Unreleased
+## 1.7.0 — December 23, 2026
 
 From a review in which mock directors ran whole events and tried to break them.
 
