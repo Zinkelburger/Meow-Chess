@@ -55,6 +55,12 @@ bool enabled(WidgetTester tester) =>
 String summary(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(const ValueKey('import-summary'))).data!;
 
+/// Opens the separator settings, which a detected separator keeps closed.
+Future<void> adjust(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('import-change-separator')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(loadInter);
 
@@ -97,7 +103,7 @@ void main() {
       'Registrant;Seed;Member\n"Lee; Morgan";1600;00123456',
     );
     // A semicolon inside quotes stays in the name.
-    expect(find.text('Detected semicolon'), findsOneWidget);
+    expect(find.text('Separated by semicolon ·'), findsOneWidget);
     expect(find.text('Lee; Morgan'), findsOneWidget);
     // Unknown headings read as a player until the TD says otherwise.
     await tester.tap(find.byKey(const ValueKey('import-header')));
@@ -216,6 +222,34 @@ void main() {
     expect(c.event!.players.length, 4);
   });
 
+  testWidgets('a detected separator takes one line until Change', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1366, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final c = fixture(count: 4);
+    addTearDown(c.dispose);
+    await open(tester, c, 'Name\tRating\nAda\t1500\nBo\t1400');
+    final header = find.byKey(const ValueKey('import-header'));
+    final at = tester.getRect(header);
+    final closed = tester.getRect(column(0)).top;
+    expect(find.text('Separated by tab ·'), findsOneWidget);
+    for (final key in ['separator-tab', 'import-quote', 'import-merge']) {
+      expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
+    }
+    await adjust(tester);
+    for (final key in ['separator-tab', 'import-quote', 'import-merge']) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    expect(find.text('Separated by tab ·'), findsNothing);
+    expect(find.text('Detected tab'), findsOneWidget);
+    // They open under the line, whose own box stays, and over the rows.
+    expect(tester.getRect(header), at);
+    expect(tester.getRect(column(0)).top, greaterThan(closed + 60));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('any typed separator, and repeated spaces as one', (
     tester,
   ) async {
@@ -316,6 +350,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('import-header')));
     await tester.pumpAndSettle();
     expect(summary(tester), '1 new player');
+    await adjust(tester);
     await tester.enterText(
       find.byKey(const ValueKey('import-other-separator')),
       '~',
@@ -342,6 +377,8 @@ void main() {
     final c = fixture(count: 4);
     addTearDown(c.dispose);
     await open(tester, c, 'Name|Rating\nAda|1500\nBo|1400');
+    expect(find.text('Separated by | ·'), findsOneWidget);
+    await adjust(tester);
     expect(find.text('Detected |'), findsOneWidget);
     final other = find.byKey(const ValueKey('import-other-separator'));
     expect(tester.widget<TextField>(other).controller!.text, '|');
@@ -365,7 +402,9 @@ void main() {
     await open(tester, c, 'Smith, John\nGarcia, Maria\nLee, Ann');
     expect(find.text('Smith, John'), findsOneWidget);
     expect(find.text('Smith'), findsNothing);
-    expect(find.text('Detected ,'), findsNothing);
+    expect(find.text('Separated by comma ·'), findsNothing);
+    // Nothing was detected, so the settings show from the start.
+    expect(find.byKey(const ValueKey('separator-comma')), findsOneWidget);
   });
 
   testWidgets('the Section column places entries and can start sections, '

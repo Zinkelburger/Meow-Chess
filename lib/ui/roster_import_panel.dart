@@ -142,6 +142,10 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
 
   /// What auto-detection picked, kept in view while the TD adjusts it.
   late final String? detected;
+
+  /// Whether the separator settings show. A detected separator is nearly
+  /// always right, so they wait behind Change.
+  late bool adjusting;
   late RosterTable table;
   late bool hasHeader;
   late Map<RosterField, int> columns;
@@ -158,6 +162,7 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
   void initState() {
     super.initState();
     detected = detectSeparator(widget.source);
+    adjusting = detected == null;
     // None detected means one column (a list of names, or "Last, First"
     // lines). One without its own checkbox (a pipe) goes in Other, where the
     // TD can see and clear it.
@@ -450,6 +455,7 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
   Widget _options(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final muted = TextStyle(fontSize: 13, color: colors.onSurfaceVariant);
+    String named(String ch) => _separators[ch]?.toLowerCase() ?? ch;
     Widget label(String text) => SizedBox(
       width: 112,
       child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -460,78 +466,12 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // First, so it stays where it is when the settings open under it.
           Wrap(
             spacing: 16,
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              label('Separated by'),
-              for (final MapEntry(key: ch, value: name) in _separators.entries)
-                _check(
-                  'separator-${name.toLowerCase()}',
-                  name,
-                  separators.contains(ch),
-                  (v) => settings(
-                    () => v ? separators.add(ch) : separators.remove(ch),
-                  ),
-                ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Other'),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 72,
-                    height: controlHeight,
-                    child: TextField(
-                      key: const ValueKey('import-other-separator'),
-                      controller: other,
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 8,
-                        ),
-                      ),
-                      style: const TextStyle(fontFamily: 'SourceCodePro'),
-                      onChanged: (_) => settings(() {}),
-                    ),
-                  ),
-                ],
-              ),
-              if (detected case final ch?)
-                Text(
-                  'Detected ${_separators[ch]?.toLowerCase() ?? ch}',
-                  key: const ValueKey('import-detected'),
-                  style: muted,
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 16,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              label('Text in quotes'),
-              SegmentedButton<String>(
-                key: const ValueKey('import-quote'),
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: '"', label: Text('"  Double')),
-                  ButtonSegment(value: "'", label: Text("'  Single")),
-                  ButtonSegment(value: '', label: Text('None')),
-                ],
-                selected: {quote ?? ''},
-                onSelectionChanged: (v) =>
-                    settings(() => quote = v.first.isEmpty ? null : v.first),
-              ),
-              _check(
-                'import-merge',
-                'Merge repeated separators',
-                merge,
-                (v) => settings(() => merge = v),
-              ),
               _check(
                 'import-header',
                 'First row is column names',
@@ -542,8 +482,102 @@ class _RosterImportDialogState extends State<RosterImportDialog> {
                   columnsChosen ? interpret() : suggestColumns();
                 }),
               ),
+              if (detected case final ch? when !adjusting)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Separated by ${named(ch)} ·'),
+                    TextButton(
+                      key: const ValueKey('import-change-separator'),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        minimumSize: Size.zero,
+                      ),
+                      onPressed: () => setState(() => adjusting = true),
+                      child: const Text('Change'),
+                    ),
+                  ],
+                ),
             ],
           ),
+          if (adjusting) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                label('Separated by'),
+                for (final MapEntry(key: ch, value: name)
+                    in _separators.entries)
+                  _check(
+                    'separator-${name.toLowerCase()}',
+                    name,
+                    separators.contains(ch),
+                    (v) => settings(
+                      () => v ? separators.add(ch) : separators.remove(ch),
+                    ),
+                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Other'),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 72,
+                      height: controlHeight,
+                      child: TextField(
+                        key: const ValueKey('import-other-separator'),
+                        controller: other,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
+                        ),
+                        style: const TextStyle(fontFamily: 'SourceCodePro'),
+                        onChanged: (_) => settings(() {}),
+                      ),
+                    ),
+                  ],
+                ),
+                if (detected case final ch?)
+                  Text(
+                    'Detected ${named(ch)}',
+                    key: const ValueKey('import-detected'),
+                    style: muted,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                label('Text in quotes'),
+                SegmentedButton<String>(
+                  key: const ValueKey('import-quote'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: '"', label: Text('"  Double')),
+                    ButtonSegment(value: "'", label: Text("'  Single")),
+                    ButtonSegment(value: '', label: Text('None')),
+                  ],
+                  selected: {quote ?? ''},
+                  onSelectionChanged: (v) =>
+                      settings(() => quote = v.first.isEmpty ? null : v.first),
+                ),
+                _check(
+                  'import-merge',
+                  'Merge repeated separators',
+                  merge,
+                  (v) => settings(() => merge = v),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
