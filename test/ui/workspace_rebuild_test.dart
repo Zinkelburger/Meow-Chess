@@ -2,10 +2,12 @@
 // others alone: a typed result does not rebuild the top bar, and opening a
 // panel does not rebuild the section tabs or the page's next step.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
+import 'package:meow_chess/ui/results_view.dart';
 import 'package:meow_chess/ui/section_tabs.dart';
 import 'package:meow_chess/ui/workspace_pages.dart';
 import 'package:meow_chess/ui/workspace_status.dart';
@@ -118,5 +120,39 @@ void main() {
       tester.widget<IconButton>(find.byKey(const ValueKey('redo'))).onPressed,
       isNotNull,
     );
+  });
+
+  testWidgets('a typed result redraws the page once, and Undo only what it '
+      'takes back', (tester) async {
+    final c = await onPairings(tester);
+    final games = c.event!.sections.single.rounds.last.games;
+    await tester.tap(find.byKey(ValueKey('score-${games[0].id}-w')));
+    await tester.pumpAndSettle();
+    var boards = 0, pages = 0;
+    Future<void> count(Future<void> Function() act) async {
+      boards = pages = 0;
+      debugOnRebuildDirtyWidget = (e, _) {
+        if (e.widget is ResultsView) pages++;
+        if ('${e.widget.runtimeType}' == '_GameRow') boards++;
+      };
+      try {
+        await act();
+        await tester.pumpAndSettle();
+      } finally {
+        debugOnRebuildDirtyWidget = null;
+      }
+    }
+
+    await count(() => tester.sendKeyEvent(LogicalKeyboardKey.digit1));
+    expect(c.event!.games.first.outcome, Outcome.whiteWin);
+    debugPrint('result: $pages pages, $boards boards');
+    expect(pages, lessThanOrEqualTo(1));
+    expect(boards, lessThanOrEqualTo(2), reason: 'the board and the next');
+    final untouched = c.event!.games.skip(1).toList();
+    await count(() async => c.undo());
+    expect(c.event!.games.first.outcome, Outcome.unreported);
+    debugPrint('undo: $pages pages, $boards boards');
+    expect(boards, lessThanOrEqualTo(2));
+    expect(c.event!.games.skip(1), orderedEquals(untouched));
   });
 }
