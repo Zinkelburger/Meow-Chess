@@ -1267,6 +1267,7 @@ class _PrintPanelState extends State<PrintPanel> {
       final what = switch (widget.kind) {
         ReportKind.sections => 'player-list',
         ReportKind.packet || ReportKind.pairings => 'pairing-sheets',
+        ReportKind.slips => 'result-slips',
         ReportKind.standings => 'standings',
         ReportKind.crosstable => 'crosstable',
         ReportKind.wallChart => 'wall-chart',
@@ -1422,6 +1423,7 @@ class _PrintPanelState extends State<PrintPanel> {
     final what = switch (widget.kind) {
       ReportKind.sections => 'Player list',
       ReportKind.packet || ReportKind.pairings => 'Pairing sheets',
+      ReportKind.slips => 'Result slips',
       ReportKind.standings => 'Standings',
       ReportKind.crosstable => 'Crosstable',
       ReportKind.wallChart => 'Wall chart',
@@ -1435,12 +1437,43 @@ class _PrintPanelState extends State<PrintPanel> {
         widget.kind == ReportKind.prizes;
     final pairingSheet =
         widget.kind == ReportKind.packet || widget.kind == ReportKind.pairings;
+    final slips = widget.kind == ReportKind.slips;
+    // Each sheet is a whole word on its own chip, and the chips wrap: equal
+    // segments in one row broke "Crosstable" across two lines in this
+    // column.
+    Widget kinds(Key key, List<(ReportKind, String)> choices) => Wrap(
+      key: key,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (kind, label) in choices)
+          ChoiceChip(
+            key: ValueKey('print-kind-${kind.name}'),
+            chipAnimationStyle: noChipAnimation,
+            label: Text(label, softWrap: false),
+            selected: widget.kind == kind,
+            onSelected: (_) {
+              if (kind == widget.kind) return;
+              showPrint(
+                context,
+                widget.controller?.event ?? snapshot,
+                sectionId: widget.sectionId,
+                roundNumber: ranking ? null : widget.roundNumber,
+                ceiling: widget.ceiling,
+                forPrizes: widget.forPrizes,
+                kind: kind,
+                printing: widget.printing,
+              );
+            },
+          ),
+      ],
+    );
     String scopeLabel(Section s) {
       if (widget.kind == ReportKind.conditions) return 'Whole event';
       if (widget.kind == ReportKind.sections) {
         return '${s.players.length} ${s.players.length == 1 ? 'player' : 'players'}';
       }
-      if (pairingSheet && hasFixedSchedule(s) && !s.sideGames) {
+      if ((pairingSheet || slips) && hasFixedSchedule(s) && !s.sideGames) {
         return 'All rounds';
       }
       final number =
@@ -1473,7 +1506,7 @@ class _PrintPanelState extends State<PrintPanel> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: layout.maxHeight * 0.5),
+                constraints: BoxConstraints(maxHeight: layout.maxHeight * 0.6),
                 child: SingleChildScrollView(
                   child: Padding(
                     padding: const EdgeInsets.all(12),
@@ -1481,39 +1514,21 @@ class _PrintPanelState extends State<PrintPanel> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (ranking) ...[
-                          // Each sheet is a whole word on its own chip, and
-                          // the chips wrap: equal segments in one row broke
-                          // "Crosstable" across two lines in this column.
-                          Wrap(
-                            key: const ValueKey('print-ranking-kind'),
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final (kind, label) in const [
-                                (ReportKind.standings, 'Standings'),
-                                (ReportKind.crosstable, 'Crosstable'),
-                                (ReportKind.wallChart, 'Wall chart'),
-                                (ReportKind.prizes, 'Prizes'),
-                              ])
-                                ChoiceChip(
-                                  key: ValueKey('print-kind-${kind.name}'),
-                                  chipAnimationStyle: noChipAnimation,
-                                  label: Text(label, softWrap: false),
-                                  selected: widget.kind == kind,
-                                  onSelected: (_) {
-                                    if (kind == widget.kind) return;
-                                    showPrint(
-                                      context,
-                                      widget.controller?.event ?? snapshot,
-                                      sectionId: widget.sectionId,
-                                      ceiling: widget.ceiling,
-                                      forPrizes: widget.forPrizes,
-                                      kind: kind,
-                                    );
-                                  },
-                                ),
-                            ],
-                          ),
+                          kinds(const ValueKey('print-ranking-kind'), const [
+                            (ReportKind.standings, 'Standings'),
+                            (ReportKind.crosstable, 'Crosstable'),
+                            (ReportKind.wallChart, 'Wall chart'),
+                            (ReportKind.prizes, 'Prizes'),
+                          ]),
+                          const SizedBox(height: 8),
+                        ] else if (pairingSheet || slips) ...[
+                          kinds(const ValueKey('print-pairing-kind'), [
+                            (
+                              slips ? ReportKind.packet : widget.kind,
+                              'Pairing sheets',
+                            ),
+                            (ReportKind.slips, 'Result slips'),
+                          ]),
                           const SizedBox(height: 8),
                         ],
                         // What is on the paper, per section when rounds differ.
@@ -1526,6 +1541,12 @@ class _PrintPanelState extends State<PrintPanel> {
                                 ].join('\n'),
                           key: const ValueKey('print-scope'),
                         ),
+                        if (slips)
+                          const Text(
+                            'One slip for each board without a result, ten '
+                            'to a page. Players mark it, sign and hand it in.',
+                            key: ValueKey('print-slips-note'),
+                          ),
                         if (leftOut.isNotEmpty)
                           Text(
                             'Not on these sheets, with no round '

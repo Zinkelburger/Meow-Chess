@@ -209,7 +209,16 @@ void main() {
     late RememberedPrinting service;
     // The paper the plugin reports for the job; the request's when null.
     PdfPageFormat? tray;
+    // Room for the panel's buttons in the test font, twice as wide as the
+    // app's; a test about a window's size sets its own.
     setUp(() {
+      final view = TestWidgetsFlutterBinding.ensureInitialized()
+          .platformDispatcher
+          .views
+          .first;
+      view.physicalSize = const Size(1200, 1400);
+      view.devicePixelRatio = 1;
+      addTearDown(view.reset);
       dir = Directory.systemTemp.createTempSync('meow-print-panel-');
       addTearDown(() {
         // A save started under the test's fake clock may still hold a file
