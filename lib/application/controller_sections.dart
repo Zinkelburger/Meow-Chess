@@ -768,11 +768,6 @@ mixin _SectionCommands on _CommandContext {
         when problems.isNotEmpty) {
       throw TournamentException(problems.join(' '));
     }
-    if (affected.any((s) => s.rounds.length != target.rounds.length)) {
-      throw TournamentException(
-        'These sections have played different numbers of rounds (${[for (final s in affected) '${s.name} ${s.rounds.length}'].join(', ')}), so players cannot move between them.',
-      );
-    }
     if (affected.any((s) => s.rounds.isNotEmpty) && reason.trim().isEmpty) {
       throw const TournamentException(
         'Say why the players are moving. Games already played stay with the section they were played in, on the wall chart and in the rating report.',

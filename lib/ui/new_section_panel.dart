@@ -387,10 +387,15 @@ class _NewSectionPanelState extends State<NewSectionPanel> {
         '${pools.withdrawnTicked} withdrawn ${pools.withdrawnTicked == 1 ? 'is' : 'are'} left out',
     ].join(' · ');
     // Why nothing can be created yet, beside the grey button.
+    final staying = [
+      if (pools.startedTicked > 0)
+        'their sections have ${holland ? 'been paired' : 'started'}',
+      if (pools.withdrawnTicked > 0) 'they have withdrawn',
+    ].join(' or ');
     final waits = pool == null
         ? 'Choose who goes in the section'
         : nobodyTicked(pools)
-        ? 'None of the ticked players can go in'
+        ? 'None of the ticked players can go in: $staying'
         : quads && groups == null
         ? 'Quads need at least four players'
         : holland && (groups?.isEmpty ?? true)

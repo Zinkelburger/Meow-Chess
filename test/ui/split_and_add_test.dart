@@ -104,7 +104,12 @@ void main() {
       await tick(tester, a.players.first);
       await press(tester, k('selection-new-section'));
       expect(enabled(tester), isFalse);
-      expect(find.text('None of the ticked players can go in'), findsOneWidget);
+      expect(
+        find.text(
+          'None of the ticked players can go in: their sections have started',
+        ),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
     });
 
