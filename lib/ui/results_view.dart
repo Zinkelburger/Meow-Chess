@@ -330,6 +330,12 @@ class ResultsViewState extends State<ResultsView> {
       allEntered = invalidKey = false;
       activeBox = _aim = null;
       jump.clear();
+      // Missing only was for the round just finished: in the new one each
+      // board would vanish as it is typed.
+      int paired(Event e) => e.sections.fold(0, (n, s) => n + s.rounds.length);
+      if (paired(c.pairingEvent) > paired(seen)) {
+        c.workspaceState.write('pairings-missing-only', 'false');
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (scroll.hasClients) scroll.jumpTo(0);
