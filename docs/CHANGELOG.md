@@ -58,9 +58,9 @@ From a review in which mock directors ran whole events and tried to break them.
   - A person entered twice can be marked a duplicate after pairing and stays
     out of the rating report.
   - Boards stay numbered from 1 when a section grows, and Swiss pairing
-    numbers follow rating until round 1 is posted. A late entry who adds no
-    game moves no section to other boards, and a section that has to move says
-    where.
+    numbers follow rating until round 1 is posted. An odd section has room for
+    one more player, and a paired section moves to other boards only when its
+    games need boards another section has. It then says where.
   - **Combine sections** is one step with its button always in view, and one
     **Undo** takes back both the merge and the new pairings. It says at once
     what stands in the way and which prizes are not carried over. The caution
