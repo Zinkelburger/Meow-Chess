@@ -468,12 +468,23 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
               style: muted,
             ),
             const SizedBox(height: 4),
-            Text(
-              '$white – $black',
-              style: Theme.of(context).textTheme.titleMedium,
+            // Up here, always there: on a small window what is below the
+            // choices is behind the rounds pinned at the foot.
+            _ScoreChange(
+              rows: [
+                for (final (color, player, score) in [
+                  ('White', white, (Outcome o) => o.whiteScore),
+                  ('Black', black, (Outcome o) => o.blackScore),
+                ])
+                  (
+                    color,
+                    player,
+                    g.outcome.resolved ? scoreText(score(g.outcome)) : '–',
+                    chosen.resolved ? scoreText(score(chosen)) : '–',
+                  ),
+              ],
+              changed: chosen != g.outcome,
             ),
-            const SizedBox(height: 4),
-            Text('White – Black', style: muted),
             if (!widget.white) ...[
               const SizedBox(height: 4),
               Text(
@@ -521,13 +532,6 @@ class _ResultCorrectionPanelState extends State<ResultCorrectionPanel> {
             ),
             if (!pinned) ...rounds,
             if (chosen != g.outcome) ...[
-              const SizedBox(height: 8),
-              _ScoreChange(
-                rows: [
-                  (white, g.outcome.whiteScore, chosen.whiteScore),
-                  (black, g.outcome.blackScore, chosen.blackScore),
-                ],
-              ),
               const SizedBox(height: 8),
               Text(
                 chosen.resolved
@@ -843,10 +847,14 @@ class _Choice extends StatelessWidget {
   }
 }
 
-/// Each player's points before and after, in tabular figures.
+/// The two players with the points recorded for each and, once another
+/// result is chosen, what they become. The same height either way.
 class _ScoreChange extends StatelessWidget {
-  const _ScoreChange({required this.rows});
-  final List<(String, int, int)> rows;
+  const _ScoreChange({required this.rows, required this.changed});
+
+  /// Colour, name, points before and points after.
+  final List<(String, String, String, String)> rows;
+  final bool changed;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -860,29 +868,44 @@ class _ScoreChange extends StatelessWidget {
       ),
       child: Column(
         children: [
-          for (final (name, before, after) in rows)
+          for (final (color, name, before, after) in rows)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      name,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '$color  ',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          TextSpan(
+                            text: name,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  Text(
-                    '${scoreText(before)} → ',
-                    style: TextStyle(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: figures,
+                  if (changed)
+                    Text(
+                      '$before → ',
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: figures,
+                      ),
                     ),
-                  ),
                   SizedBox(
                     width: 28,
                     child: Text(
-                      scoreText(after),
+                      after,
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         fontWeight: before == after
