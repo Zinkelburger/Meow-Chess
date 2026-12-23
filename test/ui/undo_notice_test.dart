@@ -163,9 +163,14 @@ void main() {
       await mountWorkspace(tester, c, size: size);
       await pairings(tester);
       final g = c.event!.sections.first.rounds.last.games.first;
-      c.recordResult(g.id, Outcome.whiteWin);
+      final box = find.byKey(ValueKey('score-${g.id}-w'));
+      await tester.tap(box);
+      // A typed result may scroll a low window to the boards that follow;
+      // from there on, only the notice is new.
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(ValueKey('score-${g.id}-w')));
+      expect(notice, findsNothing);
+      await tester.tap(box);
       await tester.pumpAndSettle();
       Map<String, Rect> places() => {
         for (final key in [
@@ -191,9 +196,11 @@ void main() {
       expect(at.width, greaterThan(200));
       expect((Offset.zero & size).contains(at.bottomRight), isTrue);
       for (final MapEntry(:key, :value) in before.entries) {
-        // In a window this low the page scrolls to the board being entered,
-        // and its heading passes under the notice like any scrolled text.
-        if (key == 'round-line' && size.height < 600) continue;
+        // Scrolled off the page's top, the heading is not there to cover.
+        if (key == 'round-line' &&
+            value.top < before['section-chip-all']!.bottom) {
+          continue;
+        }
         expect(at.overlaps(value), isFalse, reason: key);
       }
       expect(tester.takeException(), isNull);
