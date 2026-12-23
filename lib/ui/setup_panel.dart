@@ -5,6 +5,7 @@ import '../application/tournament_controller.dart';
 import '../domain/announcement.dart';
 import '../domain/eligibility.dart';
 import '../domain/model.dart';
+import '../domain/section_placement.dart' show movedOut;
 import '../domain/us_chess.dart';
 import 'pane_controls.dart';
 import 'drafts.dart';
@@ -43,9 +44,10 @@ class SetupPanel extends StatefulWidget {
 }
 
 /// The sections Set up lists: every one but side games, which have no
-/// rounds of their own.
-List<Section> setupSections(Event e) =>
-    e.sections.where((s) => !s.sideGames).toList();
+/// rounds of their own, and those everyone has moved out of.
+List<Section> setupSections(Event e) => e.sections.where(_listed).toList();
+
+bool _listed(Section s) => !s.sideGames && !movedOut(s);
 
 /// The saved values of [e] as Set up's fields hold them.
 Map<String, String> setupValues(Event e) => {
@@ -244,7 +246,7 @@ class _SetupPanelState extends State<SetupPanel> with SavesOnLeave {
       }
       final sections = <Section>[];
       for (final s in e.sections) {
-        if (s.sideGames) {
+        if (!_listed(s)) {
           sections.add(s);
           continue;
         }

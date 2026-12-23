@@ -1,4 +1,5 @@
 import 'model.dart';
+import 'section_placement.dart' show movedOut;
 
 /// [section]'s announced rating range in words, as it completes "for
 /// players rated …": `800–1999`, `under 1000`, `800 and over`. Empty when
@@ -30,11 +31,25 @@ String? ratingRangeProblem(Player player, Section section) {
 
 /// The section one step down from [section] by announced rating cap: the
 /// capped section with the highest ceiling below [section]'s own, or below
-/// an open section, any capped one. Null when [section] is the lowest.
+/// the open section at the top, any capped one. The top is the first section
+/// without a cap; another without one, as a "Lower" split off, is beside the
+/// ladder and has nothing below it. Null when [section] is the lowest. A
+/// section everyone has moved out of is no step.
 Section? sectionBelow(Event event, Section section) {
+  if (section.ratingCeiling == 0 &&
+      section.id !=
+          event.sections
+              .where(
+                (s) => s.ratingCeiling == 0 && !s.sideGames && !movedOut(s),
+              )
+              .firstOrNull
+              ?.id) {
+    return null;
+  }
   Section? below;
   for (final s in event.sections) {
     if (s.id == section.id || s.sideGames || s.ratingCeiling == 0) continue;
+    if (movedOut(s)) continue;
     if (section.ratingCeiling > 0 && s.ratingCeiling >= section.ratingCeiling) {
       continue;
     }
@@ -96,6 +111,7 @@ Section? sectionByRating(Event event, Player player) {
   final fits = [
     for (final s in event.sections)
       if (!s.sideGames &&
+          !movedOut(s) &&
           s.id != current?.id &&
           eligibilityProblem(
                 event,

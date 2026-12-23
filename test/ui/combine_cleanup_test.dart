@@ -196,22 +196,26 @@ void main() {
   testWidgets(
     'the preview counts players too low to play up into the section',
     (tester) async {
-      final c = fixture(format: Format.swiss);
+      final c = fixture(count: 12, format: Format.swiss);
       addTearDown(c.dispose);
-      // p4–p7 (1800–1650) under 1900. Playing up into the Open takes 1700.
+      // p4–p7 (1800–1650) under 1950. With them in the Open, U1900 is the
+      // step below it: playing up takes 1700.
       c.change(
         'Name the sections',
         c.event!.copy(
           playUpLimit: 200,
           sections: [
             c.event!.sections[0].copy(name: 'Open'),
-            c.event!.sections[1].copy(name: 'U1900', ratingCeiling: 1900),
+            c.event!.sections[1].copy(name: 'U1950', ratingCeiling: 1950),
+            c.event!.sections[2].copy(name: 'U1900', ratingCeiling: 1900),
           ],
         ),
       );
-      final [open, u1900] = c.event!.sections;
+      final [open, u1950, _] = c.event!.sections;
       await mountWorkspace(tester, c);
-      await tabMenu(tester, u1900.id, 'Combine sections…');
+      await tabMenu(tester, u1950.id, 'Combine sections…');
+      await tester.tap(find.byKey(ValueKey('combine-pick-${open.id}')));
+      await tester.pump();
       await tester.tap(find.byKey(ValueKey('combine-into-${open.id}')));
       await tester.pump();
       expect(preview(tester), contains('1 is rated outside what Open takes.'));

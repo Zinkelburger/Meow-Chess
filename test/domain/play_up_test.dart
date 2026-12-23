@@ -71,6 +71,38 @@ void main() {
     expect(playUpFloor(tuesday(playUp: 0), s('open')), 0);
   });
 
+  test('only the first section without a cap stands above the others', () {
+    final e = tuesday();
+    final lower = Section(id: 'lower', name: 'Lower', players: const ['p']);
+    final split = e.copy(
+      players: [rated(1200)],
+      sections: [...e.sections, lower],
+    );
+    expect(sectionBelow(split, lower), isNull);
+    expect(eventRangeProblems(split), isEmpty);
+    expect(playUpFloor(split, split.sections.first), 1710);
+  });
+
+  test('a section everyone has moved out of is no step', () {
+    final e = tuesday(players: [rated(1400)]);
+    final merged = e.copy(
+      sections: [
+        for (final s in e.sections)
+          s.id == 'u1910'
+              ? s.copy(rounds: [Round(number: 1, games: const [])])
+              : s,
+      ],
+    );
+    expect(sectionBelow(merged, merged.sections.first)!.id, 'u1510');
+    expect(playUpFloor(merged, merged.sections.first), 1310);
+    expect(sectionByRating(merged, merged.players.single)!.id, 'u1510');
+    expect(
+      sectionByRating(merged.copy(players: [rated(1600)]), rated(1600)),
+      isNull,
+      reason: 'the only capped section that would take them has gone',
+    );
+  });
+
   test('playing up takes a rating within the limit of the cap below', () {
     final e = tuesday();
     final open = e.sections.first;

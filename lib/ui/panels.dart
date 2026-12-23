@@ -670,13 +670,26 @@ class _CombinePanelState extends State<CombinePanel> {
 
   /// How many players of the other [picked] sections [into] would not
   /// take: rated outside its announced range, or too low to play up into
-  /// it. Set up lists the same players under Players to check.
-  static int outOfRange(Event e, List<Section> picked, Section into) => [
-    for (final s in picked)
-      if (s.id != into.id)
-        for (final id in s.players)
-          if (eligibilityProblem(e, e.player(id), into) != null) id,
-  ].length;
+  /// it. Set up lists the same players under Players to check. The others
+  /// are left out of the ladder that rule reads, as they are once combined.
+  static int outOfRange(Event e, List<Section> picked, Section into) {
+    final gone = {
+      for (final s in picked)
+        if (s.id != into.id) s.id,
+    };
+    final after = e.copy(
+      sections: [
+        for (final s in e.sections)
+          if (!gone.contains(s.id)) s,
+      ],
+    );
+    return [
+      for (final s in picked)
+        if (s.id != into.id)
+          for (final id in s.players)
+            if (eligibilityProblem(after, e.player(id), into) != null) id,
+    ].length;
+  }
 
   /// The way to combine that the panel offers first: into the section
   /// whose rating range takes the most of the others' players (an Open
