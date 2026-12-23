@@ -407,7 +407,8 @@ class SectionTabs extends StatelessWidget {
       ? _resultsIn(_games(e, s))
       : s.sideGames
       ? '${counted(s.players.length, 'player')} · Side games'
-      : s.rounds.isEmpty
+      // A ladder plays no rounds: its games come one at a time.
+      : s.rounds.isEmpty || s.format == Format.ladder
       ? counted(s.players.length, 'player')
       : 'Round ${s.rounds.length} · ${s.rounds.last.complete ? 'Complete' : '${s.rounds.last.games.where((g) => !g.outcome.resolved).length} missing'}';
 
