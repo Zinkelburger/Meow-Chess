@@ -271,16 +271,18 @@ SheetLayout layoutSheet({
         ? scoresBefore(event, s, r.number)
         : null;
     int group(Game g) => math.max(before?[g.white] ?? 0, before?[g.black] ?? 0);
-    final held = headings?[(s.id, r.number)];
+    final held = headings == null
+        ? null
+        : headings[(s.id, r.number)] ?? const <int, int>{};
     final grouped =
         before != null &&
-        (headings != null
-            ? held != null
+        (held != null
+            ? held.isNotEmpty
             : boards.map((b) => group(b.game)).toSet().length > 1);
     int? last;
     for (final row in boards) {
-      final points = headings != null
-          ? held?[row.game.board] ?? last
+      final points = held != null
+          ? (held[row.game.board] ?? last)
           : group(row.game);
       if (grouped && points != null && points != last) {
         last = points;
