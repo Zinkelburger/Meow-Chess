@@ -14,6 +14,8 @@ import 'package:meow_chess/ui/theme.dart';
 import 'package:meow_chess/ui/workspace.dart';
 import 'package:meow_chess/ui/workspace_toolbar.dart'
     show keyboardHelpShortcut, macShortcuts;
+
+import 'scroll_to.dart';
 import '../test/support.dart';
 
 /// The workspace's shortcut modifier: Cmd on a Mac, Ctrl elsewhere.
@@ -63,8 +65,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       Future<void> click(Finder finder) async {
-        await tester.ensureVisible(finder);
-        await tester.pumpAndSettle();
+        await scrollTo(tester, finder);
         await tester.tap(finder);
         await tester.pumpAndSettle();
       }

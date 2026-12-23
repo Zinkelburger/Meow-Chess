@@ -19,6 +19,8 @@ import 'package:meow_chess/ui/workspace.dart';
 import 'package:meow_chess/ui/workspace_toolbar.dart' show macShortcuts;
 import 'package:pdf/widgets.dart' as pw;
 
+import 'scroll_to.dart';
+
 /// The workspace's shortcut modifier: Cmd on a Mac, Ctrl elsewhere.
 LogicalKeyboardKey get commandKey =>
     macShortcuts ? LogicalKeyboardKey.meta : LogicalKeyboardKey.control;
@@ -164,8 +166,7 @@ void main() {
             // Select the intended round explicitly: quads show future rounds
             // too, and keyboard advance may move into the next one.
             final score = find.byKey(ValueKey('score-${game.id}-w'));
-            await tester.ensureVisible(score);
-            await tester.pumpAndSettle();
+            await scrollTo(tester, score);
             await tester.tap(score);
             await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
             await tester.pumpAndSettle();

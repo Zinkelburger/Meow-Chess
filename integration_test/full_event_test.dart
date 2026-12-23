@@ -10,6 +10,7 @@ import 'package:meow_chess/domain/standings.dart';
 import 'package:meow_chess/infrastructure/dbf_export.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 
+import 'scroll_to.dart';
 import '../test/dbf_reader.dart';
 import '../test/ui/workspace_host.dart';
 
@@ -34,8 +35,7 @@ void main() {
 
     Finder k(String key) => find.byKey(ValueKey(key));
     Future<void> tap(Finder f) async {
-      await tester.ensureVisible(f.first);
-      await tester.pumpAndSettle();
+      await scrollTo(tester, f.first);
       await tester.tap(f.first);
       await tester.pumpAndSettle();
     }
