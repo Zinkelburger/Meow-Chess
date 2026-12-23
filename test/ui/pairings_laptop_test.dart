@@ -88,7 +88,7 @@ void main() {
         'result-legend',
         'board-search',
         'player-search',
-        'round-line',
+        'change-pairings',
       ])
         keyed(key),
     ];
@@ -371,5 +371,50 @@ void main() {
         ),
       );
     }
+  });
+
+  testWidgets('only a typed result scrolls the boards ahead of the cursor', (
+    tester,
+  ) async {
+    // Low and stacked: the first boards are near the foot of the page.
+    final c = await event(tester, players: 40);
+    await open(tester, c, size: const Size(1024, 640));
+    final games = boards(c);
+    final foot = tester.getRect(keyed('result-legend')).top;
+    final first = keyed('score-${games.first.id}-w');
+    expect(tester.getRect(first).bottom, lessThanOrEqualTo(foot));
+    final search = tester.getRect(keyed('board-search'));
+    // The arrows bring in one row at a time, and only at the edge.
+    var last = 0;
+    while (tester.getRect(keyed('score-${games[last + 1].id}-w')).bottom <=
+        foot) {
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      last++;
+      expect(tester.getRect(keyed('board-search')), search);
+    }
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(
+      tester.getRect(keyed('score-${games[last + 1].id}-w')).bottom,
+      closeTo(foot, 1),
+    );
+    // A typed result shows the boards after the next one as well.
+    await press(tester, LogicalKeyboardKey.digit1);
+    expect(
+      tester.getRect(keyed('score-${games[last + 4].id}-w')).bottom,
+      lessThanOrEqualTo(foot + 12),
+    );
+  });
+
+  testWidgets('a click whose row is gone before it counts does nothing', (
+    tester,
+  ) async {
+    final c = await event(tester);
+    await open(tester, c);
+    final g = boards(c).first;
+    await tester.tap(keyed('round-player-${g.id}-${g.white}'));
+    // Still waiting to see whether it is the first of two.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.takeException(), isNull);
   });
 }

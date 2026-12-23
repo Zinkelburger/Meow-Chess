@@ -523,6 +523,7 @@ class _BriefRound extends StatelessWidget {
     );
     final advice = past?.advice;
     return Column(
+      key: const ValueKey('round-line'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -548,7 +549,6 @@ class _BriefRound extends StatelessWidget {
         ),
         Text(
           advice ?? facts.join('  ·  '),
-          key: const ValueKey('round-line'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: advice == null
