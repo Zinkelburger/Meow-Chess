@@ -652,7 +652,9 @@ List<String> describeChanges(
   for (final s in after.sections) {
     final o = oldSections[s.id];
     if (o == null) {
-      out.add('Created section ${s.name} (${s.players.length} players)');
+      out.add(
+        'Created section ${s.name} (${counted(s.players.length, 'player')})',
+      );
       continue;
     }
     final label = s.name;
@@ -772,7 +774,7 @@ List<String> describeChanges(
           continue;
         }
         out.add(
-          '$label round ${r.number} paired (${r.games.length} boards${r.byes.isEmpty ? '' : ', ${r.byes.length} byes'})',
+          '$label round ${r.number} paired (${counted(r.games.length, 'board')}${r.byes.isEmpty ? '' : ', ${counted(r.byes.length, 'bye')}'})',
         );
         continue;
       }

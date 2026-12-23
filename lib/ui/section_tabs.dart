@@ -170,8 +170,11 @@ class SectionTabs extends StatelessWidget {
   /// stands beside them may use its full words.
   static const _roomyTabs = 600.0;
 
-  /// A tab's padding and its menu button.
-  static const _tabPadding = 12.0, _tabChrome = 2 * _tabPadding + 36;
+  static const _tabPadding = 12.0, _tabChrome = 2 * _tabPadding;
+
+  /// A tab's menu button stands beside its name, over the end of the line
+  /// below, so it adds no width of its own to most tabs.
+  static const _menuSize = 28.0, _menuInset = 4.0;
 
   /// The room an outlined button with an icon takes.
   static double _outlinedWidth(BuildContext context, String label) =>
@@ -343,7 +346,7 @@ class SectionTabs extends StatelessWidget {
         if (!s.sideGames && s.rounds.isNotEmpty) s.rounds.last,
     ];
     if (latest.isEmpty) {
-      return '${e.players.length} ${e.players.length == 1 ? 'player' : 'players'}';
+      return counted(e.players.length, 'player');
     }
     final missing = latest
         .expand((r) => r.games)
@@ -358,12 +361,15 @@ class SectionTabs extends StatelessWidget {
       s.fideRated ? 'FIDE · ${_progress(s)}' : _progress(s);
 
   static String _progress(Section s) => s.sideGames
-      ? '${s.players.length} players · Side games'
+      ? '${counted(s.players.length, 'player')} · Side games'
       : s.rounds.isEmpty
-      ? '${s.players.length} players'
+      ? counted(s.players.length, 'player')
       : 'Round ${s.rounds.length} · ${s.rounds.last.complete ? 'Complete' : '${s.rounds.last.games.where((g) => !g.outcome.resolved).length} missing'}';
 
   static const _widestName = 320.0;
+
+  /// Half the height of a tab's name, which starts 8 down.
+  static const _nameMiddle = 9.0;
 
   static TextStyle _subtitleStyle(ColorScheme? colors) => TextStyle(
     fontSize: 12,
@@ -375,22 +381,29 @@ class SectionTabs extends StatelessWidget {
   /// page's.
   static final _tabText = buttonTextOf(14);
 
-  /// The widest a tab's text gets: [label] in bold (up to the cut), and
-  /// [subtitle] or any progress line [section] can show later.
+  /// The widest a tab's text gets: [label] in bold (up to the cut) with the
+  /// menu button beside it, and [subtitle] or any progress line [section] can
+  /// show later.
   double _reservedWidth(
     BuildContext context,
     String label,
     String subtitle,
     Section? section,
   ) {
-    final name = math.min(
-      textWidth(
-        context,
-        label,
-        const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-      ),
-      MediaQuery.textScalerOf(context).scale(_widestName),
-    );
+    final name =
+        math.min(
+          textWidth(
+            context,
+            label,
+            const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          MediaQuery.textScalerOf(context).scale(_widestName),
+        ) +
+        // The menu button reaches into the padding at the end.
+        _menuSize +
+        _menuInset +
+        2 -
+        _tabPadding;
     final lines = [subtitle];
     if (section == null) {
       lines.addAll(['${event.players.length} players', 'All results in']);
@@ -432,8 +445,7 @@ class SectionTabs extends StatelessWidget {
             ),
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Stack(
           children: [
             // One node: the tab's name and whether it is the current tab,
             // not an unnamed "selected" wrapper around a separate button.
@@ -496,13 +508,16 @@ class SectionTabs extends StatelessWidget {
               ),
             ),
             // Every tab keeps room for the menu button, so choosing a tab
-            // never shifts the tabs after it.
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: active
-                  ? _menuButton(colors, label, id, section)
-                  : const SizedBox(width: 32, height: 32),
-            ),
+            // never shifts the tabs after it. Level with the name.
+            if (active)
+              Positioned(
+                top:
+                    MediaQuery.textScalerOf(context).scale(_nameMiddle) +
+                    8 -
+                    _menuSize / 2,
+                right: _menuInset,
+                child: _menuButton(colors, label, id, section),
+              ),
           ],
         ),
       ),
@@ -560,8 +575,11 @@ class SectionTabs extends StatelessWidget {
             ),
             color: colors.onSurfaceVariant,
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            // Compact would make it 24 wide, and the chosen tab narrower.
+            constraints: const BoxConstraints.tightFor(
+              width: _menuSize,
+              height: _menuSize,
+            ),
+            // Compact would make it smaller still.
             visualDensity: VisualDensity.standard,
           ),
         ),

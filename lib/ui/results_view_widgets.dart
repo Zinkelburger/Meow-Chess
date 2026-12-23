@@ -458,7 +458,7 @@ class _RoundLine extends StatelessWidget {
           heading([
             for (final f in facts)
               f.replaceFirstMapped(
-                RegExp(r'^(?:All|\d+ of) (\d+) results in$'),
+                RegExp(r'^(?:All |\d+ of )?(\d+) results? in$'),
                 (m) {
                   final n = math.max(mostBoards, int.parse(m[1]!));
                   return '$n of $n results in';

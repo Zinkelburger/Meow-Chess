@@ -603,7 +603,9 @@ int mostBoards(Iterable<Section> sections) {
     else ...[
       if (showAllRounds) '${numbers.length} rounds',
       complete
-          ? 'All ${all.length} results in'
+          ? all.length == 1
+                ? '1 result in'
+                : 'All ${all.length} results in'
           : '$done of ${all.length} results in',
     ],
   ];
