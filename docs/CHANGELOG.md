@@ -24,8 +24,8 @@ From a review in which mock directors ran whole events and tried to break them.
     a forfeit, so the next slip can't go in reversed. **Undo** puts it on the
     board that was undone, and closing a panel or changing page never leaves
     it on a finished board. **Enter** goes to the next board without a result.
-  - The message about a change sits beside the page buttons, covers nothing,
-    and leaves after ten seconds, at the next change, or when the event
+  - The message about a change sits at the right of the status bar, covers no
+    button, and leaves after ten seconds, at the next change, or when the event
     closes. Its **Undo** always takes back the change it names.
   - **Undo** takes back a quad round's first result like any other.
   - A recorded result can be marked adjudicated or given a note. The choices
@@ -91,13 +91,38 @@ From a review in which mock directors ran whole events and tried to break them.
   checked. A section can have its own first and last day.
 
 - **The start screen.**
+  - The start buttons are beside the logo, so recent events show without
+    scrolling on a laptop.
+  - **New tournament** is now **New event**, and its form's button says
+    **Create event**. The form opens where the buttons were, with the cursor in
+    **Event name**. Nothing below it moves, and Esc brings the buttons back.
   - **New event like…** is now **Duplicate event…**, and each recent event has
     a button for it. It copies the set-up, never players or results.
-  - Recent events no longer have an X, except one whose file is gone.
-  - **New tournament** opens its form where the buttons were, with the cursor
-    in **Event name**. Nothing below it moves, and Esc brings the buttons back.
+  - Recent events are one list: the event's name, when it last changed, and its
+    folder only when that helps. Only one whose file is gone has an X.
+  - An event that can't be opened says so beside the logo, without moving the
+    list.
+  - An event with no players says what each way of adding them is for, and what
+    comes next.
 
-  - Recent events are listed by the event's name instead of its file's.
+- **The top of the window.**
+  - **Players**, **Pairings** and **Export** are in the top bar, so the boards
+    start a row higher.
+  - **Create pairings**, or what it waits for, and **Finish & export** stay in
+    one place beside the section tabs. On Pairings, **Set up** and **New
+    section** are under **Sections** when room is short.
+  - **Rulings**, **Check event**, **Scoreboard** and **Close event** show their
+    names when there is room.
+
+- **Side panels.**
+  - **Event details** is in short groups, with dates, and city, state and ZIP,
+    sharing rows. The default rating type and US Chess API key are in **Help**,
+    under **Settings for every event**.
+  - Prizes open in their own panel, where each change saves at once.
+  - **History** shows the button to press as soon as a step opens, and Enter on
+    a button there presses that button.
+  - Keyboard shortcuts work again after closing settings opened from a
+    section's menu.
 
 - **The cursor and the page stay put.**
   - **Enter** in a form keeps the cursor in the field. If something is
