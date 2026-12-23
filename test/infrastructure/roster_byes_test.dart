@@ -44,4 +44,20 @@ void main() {
       expect(di.noteWaiting, isTrue);
     },
   );
+
+  test('a lone number under Bye rounds is a round', () {
+    for (final (heading, byes, note) in [
+      ('Bye rounds', {1: 1}, 'Byes: 1'),
+      ('Bye round(s)', {1: 1}, 'Byes: 1'),
+      ('Byes', <int, int>{}, 'Byes: 1'),
+      ('Requested byes', <int, int>{}, 'Byes: 1'),
+    ]) {
+      final ann = parseRoster(
+        'Name,Rating,$heading\nAnn Lee,1500,1\n',
+      ).single.player!;
+      expect(ann.byes, byes, reason: heading);
+      expect(ann.registrationNote, note, reason: heading);
+      expect(ann.noteWaiting, byes.isEmpty, reason: heading);
+    }
+  });
 }

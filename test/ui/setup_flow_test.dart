@@ -257,6 +257,7 @@ void main() {
     // page's size that is quoted.
     expect(
       postState(c.event!, null).caution,
+      '2 registration notes not reviewed. '
       'U1800 has 4 players for 4 rounds, so some will meet twice.',
     );
     expect(

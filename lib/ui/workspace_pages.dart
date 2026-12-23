@@ -6,6 +6,7 @@ import '../domain/eligibility.dart';
 import '../domain/model.dart';
 import '../domain/pairing.dart';
 import 'membership_style.dart' show attentionColor;
+import 'notes_panel.dart' show waitingNotes;
 import 'pane_controls.dart' show textWidth;
 import 'theme.dart' show buttonTextOf, controlHeight;
 
@@ -68,8 +69,9 @@ class PageTabs extends StatelessWidget {
 /// What Create pairings would do: its [label], [why] it is held back,
 /// whether every round has been played ([complete]), and whether a section
 /// in scope still needs its rounds set ([setUp]). [caution] is said with a
-/// warning mark beside the button, never instead of it: a section about to
-/// be paired for round 1 with too few players ([tooFewPlayers]).
+/// warning mark beside the button, never instead of it: registration notes
+/// nobody has dealt with, or a section about to be paired for round 1 with
+/// too few players ([tooFewPlayers]).
 typedef PostState = ({
   String? label,
   String? why,
@@ -563,11 +565,20 @@ PostState postState(Event e, Section? section) {
     for (final s in ready)
       if (s.rounds.isEmpty) ?tooFewPlayers(e, s),
   ];
-  final caution = few.isEmpty
-      ? null
-      : few.length == 1
-      ? few.single
-      : '${few.length} sections have too few players.';
+  // A note may ask for a bye in the round about to be paired.
+  final notes = [
+    for (final p in waitingNotes(e))
+      if (ready.any((s) => s.players.contains(p.id))) p,
+  ].length;
+  final cautions = [
+    if (notes > 0)
+      '$notes registration ${notes == 1 ? 'note' : 'notes'} not reviewed.',
+    if (few.length == 1)
+      few.single
+    else if (few.isNotEmpty)
+      '${few.length} sections have too few players.',
+  ];
+  final caution = cautions.isEmpty ? null : cautions.join(' ');
   final numbers = ready.map((s) => s.rounds.length + 1).toSet();
   if (section != null) {
     return (
