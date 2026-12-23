@@ -268,7 +268,7 @@ String? tooFewPlayers(Event event, Section section) {
   if (pairingFormat(section) == Format.swiss &&
       !section.roundsUnset &&
       rounds > (n.isEven ? n - 1 : n)) {
-    return '${section.name} has $n players for $rounds rounds, so some '
+    return '${section.name} has $n players for $rounds rounds: some '
         'will meet twice.';
   }
   final merge = Announcement.of(event)?.mergeBelow ?? 0;

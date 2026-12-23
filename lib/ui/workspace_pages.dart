@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../domain/eligibility.dart';
 import '../domain/model.dart';
 import '../domain/pairing.dart';
+import '../domain/section_placement.dart' show movedOut;
 import 'membership_style.dart' show attentionColor;
 import 'pane_controls.dart' show textWidth;
 import 'theme.dart' show buttonTextOf, controlHeight;
@@ -68,14 +69,14 @@ class PageTabs extends StatelessWidget {
 /// What Create pairings would do: its [label], [why] it is held back,
 /// whether every round has been played ([complete]), and whether a section
 /// in scope still needs its rounds set ([setUp]). [caution] is said with a
-/// warning mark beside the button, never instead of it: a section about to
-/// be paired for round 1 with too few players ([tooFewPlayers]).
+/// warning mark beside the button, never instead of it: the sections about
+/// to be paired for round 1 with too few players ([tooFewPlayers]).
 typedef PostState = ({
   String? label,
   String? why,
   bool complete,
   bool setUp,
-  String? caution,
+  ({String text, List<Section> sections})? caution,
 });
 
 /// What [PairingControl] shows for one choice of section.
@@ -154,6 +155,7 @@ class PairingControl extends StatelessWidget {
     required this.onPairSideGame,
     required this.onFinish,
     required this.onSetUp,
+    required this.onCombine,
     super.key,
   });
 
@@ -170,6 +172,9 @@ class PairingControl extends StatelessWidget {
 
   /// Opens Set up, where a section's rounds are set.
   final VoidCallback onSetUp;
+
+  /// Opens Combine with the sections of these IDs ticked.
+  final ValueChanged<List<String>> onCombine;
   final ValueChanged<String> onPairSideGame;
 
   @override
@@ -288,7 +293,14 @@ class PairingControl extends StatelessWidget {
     final label = state.label;
     // The caution leads: it is the one to read before pressing.
     final caution = state.caution;
-    final note = [?caution, ?state.why].join(' ');
+    final note = [?caution?.text, ?state.why].join(' ');
+    // Combining is the usual answer to it, where there is another section.
+    final combine =
+        caution == null || event.sections.where((s) => !movedOut(s)).length < 2
+        ? null
+        : caution.sections.length == 1
+        ? 'Combine ${caution.sections.single.name}…'
+        : 'Combine sections…';
     final scale = MediaQuery.textScalerOf(context).scale(1);
     final small = label != null && room < _tight * scale;
     final beside =
@@ -317,25 +329,35 @@ class PairingControl extends StatelessWidget {
                   Flexible(
                     // Its lines may not hold it all; hovering does.
                     child: Tooltip(
-                      message: note,
+                      message: [?combine, note].join('\n'),
                       excludeFromSemantics: true,
-                      child: Text(
-                        note,
-                        key: const ValueKey('post-blocked'),
-                        style:
-                            (caution == null
-                                    ? muted
-                                    : TextStyle(color: colors.onSurface))
-                                .copyWith(
-                                  fontSize: small ? 12 : 13,
-                                  height: _noteLeading,
-                                ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: small ? 3 : 2,
-                        // Beside its mark, the words start at it.
-                        textAlign: caution == null
-                            ? TextAlign.right
-                            : TextAlign.left,
+                      child: _cautioned(
+                        combine,
+                        fontSize: small ? 12 : 13,
+                        // Of three or more it is not known which belong
+                        // together.
+                        onPressed: () => onCombine([
+                          if (caution!.sections.length <= 2)
+                            for (final s in caution.sections) s.id,
+                        ]),
+                        Text(
+                          note,
+                          key: const ValueKey('post-blocked'),
+                          style:
+                              (caution == null
+                                      ? muted
+                                      : TextStyle(color: colors.onSurface))
+                                  .copyWith(
+                                    fontSize: small ? 12 : 13,
+                                    height: _noteLeading,
+                                  ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: (small ? 3 : 2) - (combine == null ? 0 : 1),
+                          // Beside its mark, the words start at it.
+                          textAlign: caution == null
+                              ? TextAlign.right
+                              : TextAlign.left,
+                        ),
                       ),
                     ),
                   ),
@@ -389,6 +411,38 @@ class PairingControl extends StatelessWidget {
       ],
     );
   }
+
+  /// The [note] under [combine], a link worded as what it does, with the
+  /// two pressed as one. Only the note when there is nothing to combine.
+  Widget _cautioned(
+    String? combine,
+    Text note, {
+    required double fontSize,
+    required VoidCallback onPressed,
+  }) => combine == null
+      ? note
+      : TextButton(
+          key: const ValueKey('post-combine'),
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                combine,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: fontSize, height: _noteLeading),
+              ),
+              note,
+            ],
+          ),
+        );
 
   /// "Create pairings · Open · Round 2" with a long section name cut short
   /// in the middle of the label, so the round is always in view.
@@ -445,6 +499,8 @@ PostState postState(Event e, Section? section) {
       label: null,
       why: section == null
           ? 'Move players into a section first.'
+          : movedOut(section)
+          ? 'The players of ${section.name} are in another section now.'
           : 'Move players into ${section.name} first.',
       complete: false,
       setUp: false,
@@ -539,13 +595,17 @@ PostState postState(Event e, Section? section) {
   // section with too few players, which Combine or fewer rounds answers.
   final few = [
     for (final s in ready)
-      if (s.rounds.isEmpty) ?tooFewPlayers(e, s),
+      if (s.rounds.isEmpty && tooFewPlayers(e, s) != null) s,
   ];
   final caution = few.isEmpty
       ? null
-      : few.length == 1
-      ? few.single
-      : '${few.length} sections have too few players.';
+      : (
+          text: few.length == 1
+              ? tooFewPlayers(e, few.single)!
+              : '${nameList([for (final s in few) s.name])} have too few '
+                    'players.',
+          sections: few,
+        );
   final numbers = ready.map((s) => s.rounds.length + 1).toSet();
   if (section != null) {
     return (

@@ -828,6 +828,7 @@ class _WorkspaceState extends State<Workspace> {
                                       onPairSideGame: pairSideGame,
                                       onFinish: () => go(TaskView.reports),
                                       onSetUp: setUp,
+                                      onCombine: combine,
                                     ),
                             ),
                           ),

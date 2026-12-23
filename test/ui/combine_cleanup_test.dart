@@ -487,6 +487,63 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a section with too few players leads straight to Combine', (
+    tester,
+  ) async {
+    final c = fixture(count: 12, format: Format.swiss);
+    addTearDown(c.dispose);
+    final [q1, q2, q3] = c.event!.sections;
+    c.change(
+      'Five rounds for four players',
+      c.event!.copy(
+        sections: [q1, q2.copy(plannedRounds: 5), q3.copy(plannedRounds: 5)],
+      ),
+    );
+    await mountWorkspace(tester, c, size: const Size(1366, 768));
+    await tester.tap(find.byKey(const ValueKey('page-results')));
+    await tester.pumpAndSettle();
+    final offer = find.byKey(const ValueKey('post-combine'));
+    List<bool> ticked() => [
+      for (final s in [q1, q2, q3])
+        tester
+            .widget<PlainCheckRow>(find.byKey(ValueKey('combine-pick-${s.id}')))
+            .value,
+    ];
+    // On All sections both are named, and both are ticked.
+    expect(find.text('Combine sections…'), findsOneWidget);
+    expect(
+      find.text('${q2.name} and ${q3.name} have too few players.'),
+      findsOneWidget,
+    );
+    await tester.tap(offer);
+    await tester.pumpAndSettle();
+    expect(ticked(), [false, true, true]);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(c.event!.sections.map((s) => s.players.length), [4, 8]);
+    // Still on All sections, with nothing left to caution.
+    expect(find.byKey(const ValueKey('section-menu-all')), findsOneWidget);
+    expect(offer, findsNothing);
+    c.undo();
+    await tester.pumpAndSettle();
+
+    await pickTab(tester, q2.id);
+    expect(find.text('Combine ${q2.name}…'), findsOneWidget);
+    await tester.tap(offer);
+    await tester.pumpAndSettle();
+    expect(ticked(), [false, true, false]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // And from the Sections menu, whatever is chosen.
+    await pickTab(tester, 'all');
+    await tester.tap(find.byKey(const ValueKey('sections-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('combine-sections')));
+    await tester.pumpAndSettle();
+    expect(ticked(), [false, false, false]);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
 
 /// Pairing never works out.

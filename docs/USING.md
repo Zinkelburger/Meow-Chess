@@ -395,8 +395,8 @@ under the table opens Combine for any of them.
 A section with too few players is not marked here. Before round 1, a caution
 triangle beside **Create pairings** names it: a single player, a Swiss with
 more rounds than its players can play without meeting twice, or fewer
-players than the event page says may be merged. You can still pair; Combine
-or fewer rounds is the usual answer.
+players than the event page says may be merged. You can still pair. **Combine
+U1200…** over the caution opens Combine with that section ticked.
 
 With a play-up limit of 200 and a U1800 section, the Open takes players rated
 1600 and over; unrated players may enter any section. **Players to check**,
@@ -409,17 +409,30 @@ with **Move to U1800** and **Keep in Open**; the section's row counts them
 Nothing is read out of a note for you. The list is also under **Player
 tools**.
 
-**Combine** makes one section of two or more. Open it from a section tab's
-menu, or from **Combine…** on a section marked for merging in Set up. With two
-sections the panel asks only **Which way**: "U1800 into Open" or "Open into
-U1800". The section the players go into keeps its name,
-format and rounds; under each choice are those settings and how many players
-would be outside its rating range, and the way that fits everyone's rating is
-chosen to start with. With three or more sections, tick the ones to combine
-first; any number can become one. The button names the outcome ("Combine into
-Open · 18 players"). If the round is already paired but no result is in,
-those pairings are discarded and the combined section is paired again with
-everyone; **Undo** takes back the pairings, and again the combine.
+**Combine** makes one section of two or more. Open it from the caution beside
+**Create pairings**, a section tab's menu, the **Sections** menu on Pairings, or
+**Combine sections…** in Set up. With two sections the panel asks only **Which
+way**: "U1800 into Open" or "Open into U1800". The section the players go into
+keeps its name, format and rounds; under each choice are those settings and how
+many players would be outside its rating range, and the way that fits everyone's
+rating is chosen to start with. With three or more sections, tick the ones to
+combine first; any number can become one.
+
+The button names the outcome ("Combine into Open · 18 players"), and the lines
+over it say what else happens: a round to be paired again, or prizes that are
+not carried over. When the sections cannot be combined yet, because a result is
+missing or they have played different numbers of rounds, those lines say so and
+the button waits.
+
+If the round is already paired but no result is in, those pairings are discarded
+and the combined section is paired again with everyone. One **Undo** takes back
+the pairings and the combine together.
+
+Sections can also be combined between rounds, once they have played the same
+number and every result is in. Everyone keeps their points, the crosstable shows
+the games they played before, and the rating report includes them. The section
+they left has no tab any more. Its boards are on **All sections** under the
+number of their round, and in the **Sections** menu, and can be corrected there.
 
 ## US Chess identity checks
 

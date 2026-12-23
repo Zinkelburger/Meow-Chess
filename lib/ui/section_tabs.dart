@@ -276,6 +276,14 @@ class SectionTabs extends StatelessWidget {
         onPressed: onNewSection,
         child: const Text('New section'),
       ),
+      if (event.sections.where((s) => !movedOut(s)).length > 1)
+        MenuItemButton(
+          key: const ValueKey('combine-sections'),
+          leadingIcon: const Icon(Icons.merge, size: 18),
+          onPressed: () =>
+              onMenu(context, SectionMenuAction.combine, sectionId),
+          child: const Text('Combine sections…'),
+        ),
       if (_hasQuads)
         MenuItemButton(
           key: const ValueKey('edit-quad-pairings'),
