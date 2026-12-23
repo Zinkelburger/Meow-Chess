@@ -1508,7 +1508,7 @@ Future<Uint8List> reportPdf(
                 reportName(w.name),
                 _halves(w.points),
                 w.cents > 0 ? dollars(w.cents) : '',
-                w.trophies.map((t) => t.title).join(', '),
+                w.trophies.map((t) => t.awardTitle).join(', '),
               ],
             ['Total', '', dollars(a.paidCents), ''],
           ],

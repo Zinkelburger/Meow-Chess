@@ -396,7 +396,7 @@ void main() {
         expect(cash(a), {'1': 100, '2': 40});
         final b = a.lines.firstWhere((l) => l.prize.id == 'b');
         expect(b.cash, isEmpty);
-        expect(b.note, 'No eligible player (32C3)');
+        expect(b.note, 'No eligible player');
       },
     );
 
