@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meow_chess/application/tournament_controller.dart';
+import 'package:meow_chess/domain/history.dart' show describeChanges;
 import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/ui/history_panel.dart';
 import 'package:meow_chess/ui/theme.dart';
@@ -547,5 +548,72 @@ void main() {
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a recovery point offers only the way back to it', (
+    tester,
+  ) async {
+    final c = fixture(count: 9, format: Format.swiss);
+    addTearDown(c.dispose);
+    for (var round = 0; round < 2; round++) {
+      c.post((await tester.runAsync(() => c.propose()))!);
+      for (final s in c.event!.sections) {
+        for (final g in s.rounds.last.games) {
+          c.recordResult(g.id, Outcome.whiteWin);
+        }
+      }
+    }
+    await mount(tester, c);
+    await tester.tap(find.byTooltip('History (Ctrl+H)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('history-points')));
+    await tester.pumpAndSettle();
+    final point = c.recoveryPoints().firstWhere((p) => p.mark.round == 2);
+    await tester.tap(
+      find.byKey(ValueKey('history-point-${point.node}-${point.mark.title}')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Removes recorded play'), findsOneWidget);
+    expect(find.text('Fix this result'), findsNothing);
+    final back = find.byKey(const ValueKey('history-restore'));
+    expect(tester.widget(back), isA<FilledButton>());
+
+    // Chosen as a change, the same row still offers to fix its result, and
+    // the warning stands with the button it is about.
+    await tester.tap(find.byKey(ValueKey('history-${point.node}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('history-${point.node}')));
+    await tester.pumpAndSettle();
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    expect(
+      top(find.text('Fix this result')),
+      lessThan(top(find.text('Removes recorded play'))),
+    );
+    expect(top(find.text('Removes recorded play')), lessThan(top(back)));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 500));
+  });
+
+  test('one board and one bye are not counted as several', () {
+    final c = fixture(count: 4, format: Format.swiss);
+    addTearDown(c.dispose);
+    final e = c.event!, s = e.sections.single;
+    final after = e.copy(
+      sections: [
+        s.copy(
+          rounds: [
+            Round(
+              number: 1,
+              games: [Game(id: 'g', white: 'p0', black: 'p1', board: 1)],
+              byes: const [ByeAward('p2', 2, 'Bye')],
+            ),
+          ],
+        ),
+      ],
+    );
+    expect(
+      describeChanges(e, after),
+      contains('${s.name} round 1 paired (1 board, 1 bye)'),
+    );
   });
 }

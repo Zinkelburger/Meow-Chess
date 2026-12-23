@@ -109,12 +109,30 @@ enum PairingOffer {
   if (section?.sideGames == true) {
     return (offer: PairingOffer.sideGame, state: null);
   }
+  // A ladder has no rounds to pair and no last one: it neither asks for
+  // pairings nor counts as played out.
+  if (section?.format == Format.ladder) {
+    return (offer: PairingOffer.none, state: null);
+  }
+  if (event.sections.any((s) => s.format == Format.ladder)) {
+    Event withoutLadders(Event e) => e.copy(
+      sections: [
+        for (final s in e.sections)
+          if (s.format != Format.ladder) s,
+      ],
+    );
+    event = withoutLadders(event);
+    pairingEvent = withoutLadders(pairingEvent);
+    if (event.sections.every((s) => s.sideGames)) {
+      return (offer: PairingOffer.none, state: null);
+    }
+  }
   // Completion includes fixed quad schedules even though they need no
   // button. A finished Swiss must not hide an unfinished quad in this event.
   final overall = postState(pairingEvent, null);
   if (overall.complete) return (offer: PairingOffer.eventComplete, state: null);
   if (section != null) {
-    if (hasFixedQuadSchedule(section) || section.format == Format.ladder) {
+    if (hasFixedQuadSchedule(section)) {
       return (offer: PairingOffer.none, state: null);
     }
     final state = postState(event, section);

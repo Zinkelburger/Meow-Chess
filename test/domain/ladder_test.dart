@@ -17,7 +17,6 @@ void main() {
         name: 'Club Ladder',
         players: order,
         format: Format.ladder,
-        plannedRounds: ladderDefaultBatches,
       );
   Game game(
     String challenger,

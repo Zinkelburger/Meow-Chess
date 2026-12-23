@@ -53,11 +53,6 @@ extension LadderCommands on TournamentControllerCore {
             g.black,
           ].any((id) => id == challengerId || id == defenderId),
         );
-    if (!append && s.rounds.length >= s.plannedRounds) {
-      throw TournamentException(
-        '${s.name} holds its ${s.plannedRounds} batches of challenge games. Raise the planned rounds in Section settings to record more.',
-      );
-    }
     final game = ladderGame(
       id: newId(),
       challenger: challengerId,
@@ -91,7 +86,15 @@ extension LadderCommands on TournamentControllerCore {
       e.copy(
         sections: [
           for (final x in e.sections)
-            x.id == s.id ? x.copy(players: order, rounds: rounds) : x,
+            x.id == s.id
+                ? x.copy(
+                    players: order,
+                    rounds: rounds,
+                    // A ladder has no plan to run out of. Tables and reports
+                    // are as wide as the plan, so it grows with the games.
+                    plannedRounds: max(s.plannedRounds, rounds.length),
+                  )
+                : x,
         ],
       ),
     );

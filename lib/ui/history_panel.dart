@@ -120,6 +120,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
   /// Whether a chosen step also lists how far each section had got.
   var standingOpen = false;
   int? selected;
+
+  /// Whether [selected] was chosen as a recovery point, to go back to, and
+  /// not as a change to look at.
+  bool toPoint = false;
   int? shownHead;
 
   // Saved states are immutable. Only visible operations need to be read.
@@ -169,7 +173,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     super.dispose();
   }
 
-  void select(int? id) {
+  void select(int? id, {bool point = false}) {
     // A change kept aside opens its group so the selection is visible.
     final graph = c.graph;
     if (id != null && graph.style(id) == NodeStyle.branch) {
@@ -177,7 +181,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
         if (entry.value.contains(id)) openAsides.add(entry.key);
       }
     }
-    setState(() => selected = id);
+    setState(() {
+      selected = id;
+      toPoint = point;
+    });
     focus.requestFocus();
     if (id == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => reveal(id));
@@ -465,7 +472,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
             for (final p in shown)
               InkWell(
                 key: ValueKey('history-point-${p.node}-${p.mark.title}'),
-                onTap: () => select(p.node),
+                onTap: () => select(p.node, point: true),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(
@@ -705,7 +712,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
       items = parent == null
           ? []
           : describeChanges(snapshot(parent), snapshot(id), wholeNotes: true);
-      fix = parent == null
+      fix = parent == null || toPoint
           ? null
           : reversibleResult(snapshot(parent), snapshot(id), c.event!);
       lost = id == graph.head ? [] : playLost(c.event!, snapshot(id));
@@ -790,17 +797,6 @@ class _HistoryPanelState extends State<HistoryPanel> {
           // step did and what going there undoes can be as long as they like
           // below without pushing the button out of view.
           if (id != graph.head) ...[
-            if (lost.isNotEmpty) ...[
-              _Warning(
-                title: 'Removes recorded play',
-                lines: [
-                  ...lost.take(6),
-                  if (lost.length > 6) 'and ${lost.length - 6} more rounds',
-                ],
-                note: 'Printed or shared copies stay as they are.',
-              ),
-              const SizedBox(height: 12),
-            ],
             if (dependent && fix == null) ...[
               _Warning(
                 title:
@@ -834,6 +830,18 @@ class _HistoryPanelState extends State<HistoryPanel> {
                   style: muted,
                 ),
               ),
+            ],
+            // Said right above the button it is about.
+            if (lost.isNotEmpty) ...[
+              _Warning(
+                title: 'Removes recorded play',
+                lines: [
+                  ...lost.take(6),
+                  if (lost.length > 6) 'and ${lost.length - 6} more rounds',
+                ],
+                note: 'Printed or shared copies stay as they are.',
+              ),
+              const SizedBox(height: 12),
             ],
             move,
             if (path.undo.length + path.apply.length > 1 || fix != null)

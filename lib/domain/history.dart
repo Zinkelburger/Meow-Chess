@@ -652,7 +652,9 @@ List<String> describeChanges(
   for (final s in after.sections) {
     final o = oldSections[s.id];
     if (o == null) {
-      out.add('Created section ${s.name} (${s.players.length} players)');
+      out.add(
+        'Created section ${s.name} (${s.players.length} ${s.players.length == 1 ? 'player' : 'players'})',
+      );
       continue;
     }
     final label = s.name;
@@ -664,7 +666,7 @@ List<String> describeChanges(
         'rounds set to ${s.plannedRounds}'
       else if (!o.roundsUnset && s.roundsUnset)
         'number of rounds not set'
-      else if (o.plannedRounds != s.plannedRounds)
+      else if (o.plannedRounds != s.plannedRounds && s.format != Format.ladder)
         'rounds ${value(o.plannedRounds, s.plannedRounds)}',
       if (o.boardStart != s.boardStart)
         'first board ${value(o.boardStart, s.boardStart)}',
@@ -763,6 +765,9 @@ List<String> describeChanges(
     for (final r in o.rounds.skip(s.rounds.length)) {
       out.add('$label round ${r.number} removed');
     }
+    String count(int n, String thing) => '$n $thing${n == 1 ? '' : 's'}';
+    String challenge(Game g) =>
+        '$label challenge ${name(g.white)} – ${name(g.black)}: ${g.outcome.label}';
     for (final r in s.rounds) {
       final prefix = '$label round ${r.number}';
       final old = _roundBefore(o, s, r);
@@ -771,8 +776,13 @@ List<String> describeChanges(
         if (s.rounds.any((x) => _entered(x) && _onlyScheduled(o, s, x))) {
           continue;
         }
+        // A ladder pairs no rounds: its games come one at a time.
+        if (s.format == Format.ladder) {
+          out.addAll(r.games.map(challenge));
+          continue;
+        }
         out.add(
-          '$label round ${r.number} paired (${r.games.length} boards${r.byes.isEmpty ? '' : ', ${r.byes.length} byes'})',
+          '$label round ${r.number} paired (${count(r.games.length, 'board')}${r.byes.isEmpty ? '' : ', ${count(r.byes.length, 'bye')}'})',
         );
         continue;
       }
@@ -799,7 +809,11 @@ List<String> describeChanges(
         final x = oldGames[g.id];
         final pairing = '${name(g.white)} – ${name(g.black)}';
         if (x == null) {
-          repaired++;
+          if (s.format == Format.ladder) {
+            out.add(challenge(g));
+          } else {
+            repaired++;
+          }
           continue;
         }
         if (x.white != g.white || x.black != g.black) {
@@ -915,6 +929,7 @@ typedef HistoryStep = ({String title, String context});
 HistoryStep summarizeStep(Event before, Event after) {
   final items = describeChanges(before, after, includePrevious: false);
   final results = <(Section, Round, Game, Game)>[];
+  final challenges = <(Section, Game)>[];
   var reopenedFrom = 0;
   for (final s in after.sections) {
     final o = before.sections.where((x) => x.id == s.id).firstOrNull;
@@ -926,6 +941,7 @@ HistoryStep summarizeStep(Event before, Event after) {
       for (final g in r.games) {
         final x = games[g.id];
         if (x != null && x.outcome != g.outcome) results.add((s, r, x, g));
+        if (x == null && s.format == Format.ladder) challenges.add((s, g));
       }
     }
   }
@@ -943,6 +959,14 @@ HistoryStep summarizeStep(Event before, Event after) {
           'was ${x.outcome.label}',
         if (reopenedFrom > 0) 'round $reopenedFrom onward unpaired',
       ].join(' · '),
+    );
+  }
+  if (results.isEmpty && challenges.length == 1) {
+    final (s, g) = challenges.single;
+    return (
+      title:
+          '${_name(before, after, g.white)} – ${_name(before, after, g.black)}  ${g.outcome.label}',
+      context: '${s.name} · Challenge',
     );
   }
   if (items.isEmpty) return (title: 'No visible change', context: '');

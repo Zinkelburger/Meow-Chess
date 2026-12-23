@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert' show utf8;
 import 'dart:io' show Directory, File, FileSystemException, Platform;
 import 'dart:isolate';
-import 'dart:math' show Random;
+import 'dart:math' show Random, max;
 
 import 'full_path.dart';
 import 'headless_foundation.dart';
