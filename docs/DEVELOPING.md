@@ -41,7 +41,9 @@ git tag v1.7.0 && git push origin main v1.7.0
 The lint refuses a tag that does not match the package version. Pushing the
 tag runs [release.yml](../.github/workflows/release.yml): the CI gate, then a
 GitHub Release with a Windows setup `.exe` and portable zip, Linux `.deb`,
-`.rpm`, `.flatpak` and portable zip, and a Mac zip, plus checksums. A tag with
+`.rpm`, `.flatpak` and portable zip, plus checksums. The Mac zip has its own
+checks and joins the release when they pass; if GitHub had no Mac free, use
+Re-run failed jobs on the release run. A tag with
 a dash (`v1.3.1-rc1`) is published as a pre-release. The Windows and Mac builds
 can each be tried alone from Actions → Windows build or macOS build → Run
 workflow.

@@ -5,6 +5,11 @@
 # Linux: portable zip, .deb, .rpm and .flatpak. Windows: portable zip and a
 # setup .exe. macOS: the app in a zip. All downloads and checksums are
 # published without a description.
+#
+# Linux and Windows are published as soon as their own checks pass. The Mac's
+# checks and build run beside them, and its download joins the release when they
+# pass: GitHub is at times out of Macs for hours. Its cancelled job is retried
+# with Re-run failed jobs, which leaves the rest of the release alone.
 
 name: Release
 
@@ -25,6 +30,13 @@ env:
 jobs:
   quality-gate:
     uses: ./.github/workflows/ci.yml
+    with:
+      part: rest
+
+  mac-gate:
+    uses: ./.github/workflows/ci.yml
+    with:
+      part: mac
 
   build-linux:
     needs: quality-gate
@@ -168,13 +180,13 @@ jobs:
       version: ${{ github.ref_name }}
 
   build-macos:
-    needs: quality-gate
+    needs: mac-gate
     uses: ./.github/workflows/macos-build.yml
     with:
       version: ${{ github.ref_name }}
 
   release:
-    needs: [build-linux, test-rpm, build-windows, build-macos]
+    needs: [build-linux, test-rpm, build-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -201,3 +213,26 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           name: Meow-Chess ${{ github.ref_name }}
           body: ""
+
+  add-mac:
+    needs: [release, build-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: macos-build
+          path: mac
+
+      - name: Add the Mac download and its checksum to the release
+        run: |
+          zip="meow-chess-${TAG}-macos.zip"
+          test -s "mac/$zip"
+          gh release download "$TAG" --pattern SHA256SUMS --output listed
+          { grep -vF "$zip" listed; (cd mac && sha256sum "$zip"); } > SHA256SUMS
+          gh release upload "$TAG" "mac/$zip" SHA256SUMS --clobber
