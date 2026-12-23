@@ -14,6 +14,7 @@ import 'package:meow_chess/ui/player_panel.dart';
 import 'package:meow_chess/ui/theme.dart';
 
 import '../support.dart';
+import 'inter.dart';
 import 'workspace_host.dart';
 
 TournamentController swiss(
@@ -92,7 +93,7 @@ void main() {
   });
 
   testWidgets('typing results keeps the next boards in sight', (tester) async {
-    await loadInter(tester);
+    await tester.runAsync(loadInter);
     final c = swiss(120);
     addTearDown(c.dispose);
     c.post((await tester.runAsync(() => c.propose()))!);

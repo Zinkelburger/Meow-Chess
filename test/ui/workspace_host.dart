@@ -43,16 +43,6 @@ Future<void> mountWorkspace(
   await tester.pumpAndSettle();
 }
 
-/// Loads the app's own font, for a test where how much fits on a line
-/// matters: the test font is about twice as wide.
-Future<void> loadInter(WidgetTester tester) => tester.runAsync(() async {
-  final inter = FontLoader('Inter');
-  for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    inter.addFont(rootBundle.load('assets/fonts/Inter-$weight.ttf'));
-  }
-  await inter.load();
-});
-
 /// Chooses a section's tab (`all` for All sections).
 Future<void> pickTab(WidgetTester tester, String id) async {
   final chip = find.byKey(ValueKey('section-chip-$id'));

@@ -9,6 +9,7 @@ import 'package:meow_chess/domain/model.dart';
 import 'package:meow_chess/infrastructure/sqlite_event_repository.dart';
 import 'package:meow_chess/ui/theme.dart';
 
+import 'inter.dart';
 import 'workspace_host.dart';
 
 const laptop = Size(1366, 768);
@@ -48,7 +49,7 @@ Future<void> open(
   TournamentController c, {
   Size size = laptop,
 }) async {
-  await loadInter(tester);
+  await tester.runAsync(loadInter);
   await mountWorkspace(tester, c, size: size);
   await tester.tap(find.text('Pairings').first);
   await tester.pumpAndSettle();
